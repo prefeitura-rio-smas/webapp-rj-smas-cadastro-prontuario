@@ -14,5 +14,5 @@ def test_me_provisions_bootstrap_admin(client):
     assert response.status_code == 200
     data = response.json()
     assert data["email"] == "admin@prefeitura.rio"
-    assert data["role"] == "super_admin"
+    assert data["role"] == "admin"
     assert data["orgs"] == []

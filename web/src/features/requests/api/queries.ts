@@ -22,3 +22,26 @@ export function useCreateRequest(token: string | null) {
     },
   });
 }
+
+export function useUpdateRequestStatus(token: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      requestId,
+      status,
+      email_enviado,
+    }: {
+      requestId: number;
+      status: string;
+      email_enviado?: string;
+    }) =>
+      apiFetch<RequestRecord>(`/requests/${requestId}/status`, {
+        token,
+        method: 'PATCH',
+        body: { status, email_enviado },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['requests'] });
+    },
+  });
+}

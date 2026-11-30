@@ -29,6 +29,18 @@ Conta: `leone.smtr@gmail.com` (única com acesso ao Firebase).
 O deploy do Hosting pode ser local (`deploy/deploy_hosting.py`, com o token do gcloud) ou via CI
 (`npx firebase-tools deploy --only hosting:<target>`).
 
+O script local **aplica o `config` do `firebase.json`** (rewrite SPA `** -> /index.html` e headers)
+na versão do Hosting. Sem isso, `/` abre mas `/admin`, `/gestor` e `/solicitar` retornam 404 no
+acesso direto/refresh. Fallback manual:
+
+```bash
+cd web && VITE_API_URL=https://cadastro-prontuario-staging.152.53.195.232.nip.io npm run build
+npx --yes firebase-tools@13 deploy --only hosting:cadastro-prontuariosocial-staging \
+  --project cadastro-prontuario-smas --non-interactive
+```
+
+Smoke obrigatório após deploy: `/`, `/admin`, `/gestor`, `/solicitar`, `/minhas-solicitacoes` = 200.
+
 ## Sheets (F0/F4)
 
 - Token OAuth do `leone.abreu@prefeitura.rio` com escopos Drive + Sheets, guardado em arquivo 600

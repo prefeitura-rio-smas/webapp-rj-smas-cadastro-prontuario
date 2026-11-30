@@ -11,11 +11,17 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/_auth'
-import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthAdminRouteImport } from './routes/_auth/admin'
 import { Route as AuthGestorRouteImport } from './routes/_auth/gestor'
 import { Route as AuthMinhasSolicitacoesRouteImport } from './routes/_auth/minhas-solicitacoes'
 import { Route as AuthSolicitarRouteImport } from './routes/_auth/solicitar'
+import { Route as AuthAdminIndexRouteImport } from './routes/_auth/admin/index'
+import { Route as AuthAdminSolicitacoesRouteImport } from './routes/_auth/admin/solicitacoes'
+import { Route as AuthAdminUsuariosRouteImport } from './routes/_auth/admin/usuarios'
+import { Route as AuthGestorIndexRouteImport } from './routes/_auth/gestor/index'
+import { Route as AuthGestorSolicitacoesRouteImport } from './routes/_auth/gestor/solicitacoes'
+import { Route as AuthAdminOrgaosOrgIdRouteImport } from './routes/_auth/admin/orgaos.$orgId'
+import { Route as AuthGestorOrgaosOrgIdRouteImport } from './routes/_auth/gestor/orgaos.$orgId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -24,11 +30,6 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthAdminRoute = AuthAdminRouteImport.update({
@@ -51,65 +52,131 @@ const AuthSolicitarRoute = AuthSolicitarRouteImport.update({
   path: '/solicitar',
   getParentRoute: () => AuthRoute,
 } as any)
+const AuthAdminIndexRoute = AuthAdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthAdminRoute,
+} as any)
+const AuthAdminSolicitacoesRoute = AuthAdminSolicitacoesRouteImport.update({
+  id: '/solicitacoes',
+  path: '/solicitacoes',
+  getParentRoute: () => AuthAdminRoute,
+} as any)
+const AuthAdminUsuariosRoute = AuthAdminUsuariosRouteImport.update({
+  id: '/usuarios',
+  path: '/usuarios',
+  getParentRoute: () => AuthAdminRoute,
+} as any)
+const AuthGestorIndexRoute = AuthGestorIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthGestorRoute,
+} as any)
+const AuthGestorSolicitacoesRoute = AuthGestorSolicitacoesRouteImport.update({
+  id: '/solicitacoes',
+  path: '/solicitacoes',
+  getParentRoute: () => AuthGestorRoute,
+} as any)
+const AuthAdminOrgaosOrgIdRoute = AuthAdminOrgaosOrgIdRouteImport.update({
+  id: '/orgaos/$orgId',
+  path: '/orgaos/$orgId',
+  getParentRoute: () => AuthAdminRoute,
+} as any)
+const AuthGestorOrgaosOrgIdRoute = AuthGestorOrgaosOrgIdRouteImport.update({
+  id: '/orgaos/$orgId',
+  path: '/orgaos/$orgId',
+  getParentRoute: () => AuthGestorRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/login': typeof LoginRoute
-  '/admin': typeof AuthAdminRoute
-  '/gestor': typeof AuthGestorRoute
+  '/admin': typeof AuthAdminRouteWithChildren
+  '/gestor': typeof AuthGestorRouteWithChildren
   '/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
   '/solicitar': typeof AuthSolicitarRoute
+  '/admin/solicitacoes': typeof AuthAdminSolicitacoesRoute
+  '/admin/usuarios': typeof AuthAdminUsuariosRoute
+  '/gestor/solicitacoes': typeof AuthGestorSolicitacoesRoute
+  '/admin/': typeof AuthAdminIndexRoute
+  '/gestor/': typeof AuthGestorIndexRoute
+  '/admin/orgaos/$orgId': typeof AuthAdminOrgaosOrgIdRoute
+  '/gestor/orgaos/$orgId': typeof AuthGestorOrgaosOrgIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/login': typeof LoginRoute
-  '/admin': typeof AuthAdminRoute
-  '/gestor': typeof AuthGestorRoute
   '/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
   '/solicitar': typeof AuthSolicitarRoute
+  '/admin/solicitacoes': typeof AuthAdminSolicitacoesRoute
+  '/admin/usuarios': typeof AuthAdminUsuariosRoute
+  '/gestor/solicitacoes': typeof AuthGestorSolicitacoesRoute
+  '/admin': typeof AuthAdminIndexRoute
+  '/gestor': typeof AuthGestorIndexRoute
+  '/admin/orgaos/$orgId': typeof AuthAdminOrgaosOrgIdRoute
+  '/gestor/orgaos/$orgId': typeof AuthGestorOrgaosOrgIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_auth': typeof AuthRouteWithChildren
-  '/login': typeof LoginRoute
-  '/_auth/admin': typeof AuthAdminRoute
-  '/_auth/gestor': typeof AuthGestorRoute
+  '/_auth/admin': typeof AuthAdminRouteWithChildren
+  '/_auth/gestor': typeof AuthGestorRouteWithChildren
   '/_auth/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
   '/_auth/solicitar': typeof AuthSolicitarRoute
+  '/_auth/admin/solicitacoes': typeof AuthAdminSolicitacoesRoute
+  '/_auth/admin/usuarios': typeof AuthAdminUsuariosRoute
+  '/_auth/gestor/solicitacoes': typeof AuthGestorSolicitacoesRoute
+  '/_auth/admin/': typeof AuthAdminIndexRoute
+  '/_auth/gestor/': typeof AuthGestorIndexRoute
+  '/_auth/admin/orgaos/$orgId': typeof AuthAdminOrgaosOrgIdRoute
+  '/_auth/gestor/orgaos/$orgId': typeof AuthGestorOrgaosOrgIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/login'
     | '/admin'
     | '/gestor'
     | '/minhas-solicitacoes'
     | '/solicitar'
+    | '/admin/solicitacoes'
+    | '/admin/usuarios'
+    | '/gestor/solicitacoes'
+    | '/admin/'
+    | '/gestor/'
+    | '/admin/orgaos/$orgId'
+    | '/gestor/orgaos/$orgId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/login'
-    | '/admin'
-    | '/gestor'
     | '/minhas-solicitacoes'
     | '/solicitar'
+    | '/admin/solicitacoes'
+    | '/admin/usuarios'
+    | '/gestor/solicitacoes'
+    | '/admin'
+    | '/gestor'
+    | '/admin/orgaos/$orgId'
+    | '/gestor/orgaos/$orgId'
   id:
     | '__root__'
     | '/'
     | '/_auth'
-    | '/login'
     | '/_auth/admin'
     | '/_auth/gestor'
     | '/_auth/minhas-solicitacoes'
     | '/_auth/solicitar'
+    | '/_auth/admin/solicitacoes'
+    | '/_auth/admin/usuarios'
+    | '/_auth/gestor/solicitacoes'
+    | '/_auth/admin/'
+    | '/_auth/gestor/'
+    | '/_auth/admin/orgaos/$orgId'
+    | '/_auth/gestor/orgaos/$orgId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRouteWithChildren
-  LoginRoute: typeof LoginRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -126,13 +193,6 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth/admin': {
@@ -163,19 +223,102 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSolicitarRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/_auth/admin/': {
+      id: '/_auth/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AuthAdminIndexRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/solicitacoes': {
+      id: '/_auth/admin/solicitacoes'
+      path: '/solicitacoes'
+      fullPath: '/admin/solicitacoes'
+      preLoaderRoute: typeof AuthAdminSolicitacoesRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/usuarios': {
+      id: '/_auth/admin/usuarios'
+      path: '/usuarios'
+      fullPath: '/admin/usuarios'
+      preLoaderRoute: typeof AuthAdminUsuariosRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/gestor/': {
+      id: '/_auth/gestor/'
+      path: '/'
+      fullPath: '/gestor/'
+      preLoaderRoute: typeof AuthGestorIndexRouteImport
+      parentRoute: typeof AuthGestorRoute
+    }
+    '/_auth/gestor/solicitacoes': {
+      id: '/_auth/gestor/solicitacoes'
+      path: '/solicitacoes'
+      fullPath: '/gestor/solicitacoes'
+      preLoaderRoute: typeof AuthGestorSolicitacoesRouteImport
+      parentRoute: typeof AuthGestorRoute
+    }
+    '/_auth/admin/orgaos/$orgId': {
+      id: '/_auth/admin/orgaos/$orgId'
+      path: '/orgaos/$orgId'
+      fullPath: '/admin/orgaos/$orgId'
+      preLoaderRoute: typeof AuthAdminOrgaosOrgIdRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/gestor/orgaos/$orgId': {
+      id: '/_auth/gestor/orgaos/$orgId'
+      path: '/orgaos/$orgId'
+      fullPath: '/gestor/orgaos/$orgId'
+      preLoaderRoute: typeof AuthGestorOrgaosOrgIdRouteImport
+      parentRoute: typeof AuthGestorRoute
+    }
   }
 }
 
+interface AuthAdminRouteChildren {
+  AuthAdminSolicitacoesRoute: typeof AuthAdminSolicitacoesRoute
+  AuthAdminUsuariosRoute: typeof AuthAdminUsuariosRoute
+  AuthAdminIndexRoute: typeof AuthAdminIndexRoute
+  AuthAdminOrgaosOrgIdRoute: typeof AuthAdminOrgaosOrgIdRoute
+}
+
+const AuthAdminRouteChildren: AuthAdminRouteChildren = {
+  AuthAdminSolicitacoesRoute: AuthAdminSolicitacoesRoute,
+  AuthAdminUsuariosRoute: AuthAdminUsuariosRoute,
+  AuthAdminIndexRoute: AuthAdminIndexRoute,
+  AuthAdminOrgaosOrgIdRoute: AuthAdminOrgaosOrgIdRoute,
+}
+
+const AuthAdminRouteWithChildren = AuthAdminRoute._addFileChildren(
+  AuthAdminRouteChildren,
+)
+
+interface AuthGestorRouteChildren {
+  AuthGestorSolicitacoesRoute: typeof AuthGestorSolicitacoesRoute
+  AuthGestorIndexRoute: typeof AuthGestorIndexRoute
+  AuthGestorOrgaosOrgIdRoute: typeof AuthGestorOrgaosOrgIdRoute
+}
+
+const AuthGestorRouteChildren: AuthGestorRouteChildren = {
+  AuthGestorSolicitacoesRoute: AuthGestorSolicitacoesRoute,
+  AuthGestorIndexRoute: AuthGestorIndexRoute,
+  AuthGestorOrgaosOrgIdRoute: AuthGestorOrgaosOrgIdRoute,
+}
+
+const AuthGestorRouteWithChildren = AuthGestorRoute._addFileChildren(
+  AuthGestorRouteChildren,
+)
+
 interface AuthRouteChildren {
-  AuthAdminRoute: typeof AuthAdminRoute
-  AuthGestorRoute: typeof AuthGestorRoute
+  AuthAdminRoute: typeof AuthAdminRouteWithChildren
+  AuthGestorRoute: typeof AuthGestorRouteWithChildren
   AuthMinhasSolicitacoesRoute: typeof AuthMinhasSolicitacoesRoute
   AuthSolicitarRoute: typeof AuthSolicitarRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
-  AuthAdminRoute: AuthAdminRoute,
-  AuthGestorRoute: AuthGestorRoute,
+  AuthAdminRoute: AuthAdminRouteWithChildren,
+  AuthGestorRoute: AuthGestorRouteWithChildren,
   AuthMinhasSolicitacoesRoute: AuthMinhasSolicitacoesRoute,
   AuthSolicitarRoute: AuthSolicitarRoute,
 }
@@ -185,7 +328,6 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRouteWithChildren,
-  LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

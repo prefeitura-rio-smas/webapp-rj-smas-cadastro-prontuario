@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+Role = Literal["admin", "gestor", "preenchedor"]
+DbRole = Literal["admin", "preenchedor"]
 RequestStatus = Literal["PENDENTE", "EM_ANDAMENTO", "FEITO", "JA_EXISTENTE", "CANCELADO"]
 
 
@@ -17,7 +19,7 @@ class OrgMembership(BaseModel):
 class Me(BaseModel):
     email: str
     nome: str | None = None
-    role: str
+    role: Role
     orgs: list[OrgMembership]
 
 
@@ -43,6 +45,29 @@ class ProfessionalType(BaseModel):
     nome: str
     ativo: bool
     ordem: int = 0
+
+
+class Gestor(BaseModel):
+    user_id: int
+    email: str
+    nome: str | None = None
+    ativo: bool
+
+
+class OrgDetail(BaseModel):
+    org: Org
+    gestores: list[Gestor]
+    units: list[Unit]
+    professional_types: list[ProfessionalType]
+
+
+class AdminUser(BaseModel):
+    id: int
+    email: str
+    nome: str | None = None
+    role: DbRole
+    ativo: bool
+    orgs: list[OrgMembership]
 
 
 class RequestCreate(BaseModel):
@@ -144,6 +169,12 @@ class GestorCreate(BaseModel):
     email: EmailStr
 
 
+class UserRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: DbRole
+
+
 class UnitCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -151,8 +182,24 @@ class UnitCreate(BaseModel):
     ordem: int = 0
 
 
+class UnitUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str | None = Field(default=None, min_length=2, max_length=200)
+    ativo: bool | None = None
+    ordem: int | None = None
+
+
 class ProfessionalTypeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     nome: str = Field(min_length=2, max_length=200)
     ordem: int = 0
+
+
+class ProfessionalTypeUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str | None = Field(default=None, min_length=2, max_length=200)
+    ativo: bool | None = None
+    ordem: int | None = None

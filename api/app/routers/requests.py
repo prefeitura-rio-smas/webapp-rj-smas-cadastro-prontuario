@@ -117,7 +117,7 @@ def list_requests(
     user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ) -> list[RequestOut]:
-    if user["role"] == "super_admin":
+    if user["role"] == "admin":
         rows = db.execute(f"{_SELECT} ORDER BY r.created_at DESC, r.id DESC").fetchall()
     else:
         org_ids = [org["id"] for org in user["orgs"]]

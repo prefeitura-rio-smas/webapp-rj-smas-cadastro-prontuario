@@ -62,7 +62,11 @@ jobs:
     needs: [hosting, api]
     runs-on: ubuntu-latest
     steps:
-      - name: Health e frontend
+      - name: Health, SPA e rotas
         run: |
           curl -fsS "${{ vars.CADASTRO_PROD_API_URL }}/health"
-          curl -fsS -o /dev/null https://cadastro-prontuariosocial.web.app
+          for path in / /admin /gestor /solicitar /minhas-solicitacoes; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" "https://cadastro-prontuariosocial.web.app$path")
+            echo "$path -> $code"
+            test "$code" = "200"
+          done

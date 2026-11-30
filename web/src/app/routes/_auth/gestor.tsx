@@ -1,47 +1,40 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link, Outlet } from '@tanstack/react-router';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useAuth } from '@/features/auth/auth-provider';
+import { RequireRole } from '@/features/auth/require-role';
 
 export const Route = createFileRoute('/_auth/gestor')({
-  component: GestorPage,
+  component: GestorLayout,
 });
 
-function GestorPage() {
-  const { me } = useAuth();
-  const orgs = me?.orgs ?? [];
+const tabs = [
+  { to: '/gestor', label: 'Meus órgãos' },
+  { to: '/gestor/solicitacoes', label: 'Solicitações' },
+] as const;
 
+function GestorLayout() {
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Gestão do órgão</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Aqui ficam as unidades e os tipos de profissional do seu órgão. O processamento das
-          solicitações é feito na planilha de cada órgão.
-        </p>
-      </div>
-
-      {orgs.length === 0 ? (
-        <Card>
-          <CardContent className="text-sm text-slate-600">
-            Você ainda não está vinculado a nenhum órgão como gestor. Peça ao administrador do GDS para
-            fazer o vínculo.
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4">
-          {orgs.map((org) => (
-            <Card key={org.id}>
-              <CardHeader>
-                <CardTitle className="text-base">{org.nome}</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm text-slate-600">
-                Unidades, tipos de profissional e link da planilha entram na próxima fase.
-              </CardContent>
-            </Card>
-          ))}
+    <RequireRole roles={['admin', 'gestor']}>
+      <div className="flex flex-col gap-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Gestão do órgão</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Unidades e tipos de profissional usados no formulário do seu órgão.
+          </p>
         </div>
-      )}
-    </div>
+        <nav className="flex flex-wrap gap-1 border-b border-slate-200 pb-2">
+          {tabs.map((tab) => (
+            <Link
+              key={tab.to}
+              to={tab.to}
+              className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+              activeProps={{ className: 'bg-sky-50 text-sky-800' }}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+        <Outlet />
+      </div>
+    </RequireRole>
   );
 }

@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   email TEXT NOT NULL UNIQUE,
   nome TEXT,
-  role TEXT NOT NULL DEFAULT 'solicitante' CHECK (role IN ('super_admin', 'solicitante')),
+  role TEXT NOT NULL DEFAULT 'preenchedor' CHECK (role IN ('admin', 'preenchedor')),
   ativo INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

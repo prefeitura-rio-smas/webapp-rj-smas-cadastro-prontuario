@@ -1,0 +1,97 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { apiFetch } from '@/lib/api-client';
+import type { AdminUser, DbRole, Gestor, Org, OrgDetail } from '@/types/api';
+
+export function useAdminOrgs(token: string | null) {
+  return useQuery({
+    queryKey: ['admin-orgs', token],
+    queryFn: () => apiFetch<Org[]>('/admin/orgs', { token }),
+    enabled: Boolean(token),
+  });
+}
+
+export function useAdminOrg(token: string | null, orgId: number | null) {
+  return useQuery({
+    queryKey: ['admin-org', orgId, token],
+    queryFn: () => apiFetch<OrgDetail>(`/admin/orgs/${orgId}`, { token }),
+    enabled: Boolean(token) && Boolean(orgId),
+  });
+}
+
+export function useCreateOrg(token: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { slug: string; nome: string; sigla?: string }) =>
+      apiFetch<Org>('/admin/orgs', { token, method: 'POST', body }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-orgs'] });
+    },
+  });
+}
+
+export function useUpdateOrg(token: string | null, orgId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { nome?: string; sigla?: string; ativo?: boolean }) =>
+      apiFetch<Org>(`/admin/orgs/${orgId}`, { token, method: 'PATCH', body }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-orgs'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-org', orgId] });
+    },
+  });
+}
+
+export function useAddGestor(token: string | null, orgId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (email: string) =>
+      apiFetch<{ ok: boolean; user_id: number }>(`/admin/orgs/${orgId}/gestores`, {
+        token,
+        method: 'POST',
+        body: { email },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-org', orgId] });
+    },
+  });
+}
+
+export function useRemoveGestor(token: string | null, orgId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: number) =>
+      apiFetch<{ ok: boolean }>(`/admin/orgs/${orgId}/gestores/${userId}`, {
+        token,
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-org', orgId] });
+    },
+  });
+}
+
+export function useAdminUsers(token: string | null) {
+  return useQuery({
+    queryKey: ['admin-users', token],
+    queryFn: () => apiFetch<AdminUser[]>('/admin/users', { token }),
+    enabled: Boolean(token),
+  });
+}
+
+export function useUpdateUserRole(token: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: number; role: DbRole }) =>
+      apiFetch<AdminUser>(`/admin/users/${userId}`, {
+        token,
+        method: 'PATCH',
+        body: { role },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+    },
+  });
+}
+
+export type { Gestor };

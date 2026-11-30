@@ -22,9 +22,11 @@ import urllib.request
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[1] / "web" / "dist"
+FIREBASE_JSON = Path(__file__).resolve().parents[1] / "firebase.json"
 PROJECT = os.getenv("CADASTRO_FIREBASE_PROJECT", "cadastro-prontuario-smas")
 SITE = os.getenv("CADASTRO_FIREBASE_SITE", "cadastro-prontuariosocial-staging")
 ACCOUNT = os.getenv("CADASTRO_FIREBASE_ACCOUNT", "leone.smtr@gmail.com")
+QUOTA = os.getenv("CADASTRO_QUOTA_PROJECT", PROJECT)
 
 
 def token() -> str:
@@ -41,13 +43,53 @@ def api(method: str, url: str, body: dict | None = None) -> dict:
         headers={
             "Authorization": f"Bearer {token()}",
             "Content-Type": "application/json",
-            "X-Goog-User-Project": PROJECT,
+            "X-Goog-User-Project": QUOTA,
         },
         method=method,
     )
     with urllib.request.urlopen(req, timeout=300) as response:
         raw = response.read().decode()
         return json.loads(raw) if raw else {}
+
+
+def serving_config() -> dict:
+    """Converte o bloco do firebase.json do site em config da API do Hosting.
+
+    Sem isso a versão é criada com config vazio e as rotas SPA (/admin, /gestor,
+    /solicitar) retornam 404 no acesso direto/refresh.
+    """
+    data = json.loads(FIREBASE_JSON.read_text(encoding="utf-8"))
+    hosting = data.get("hosting", [])
+    if isinstance(hosting, dict):
+        hosting = [hosting]
+
+    entry = next((item for item in hosting if item.get("target") == SITE), None)
+    if entry is None:
+        raise SystemExit(f"target {SITE} nao encontrado no firebase.json")
+
+    config: dict = {}
+    rewrites = entry.get("rewrites", [])
+    if rewrites:
+        config["rewrites"] = [
+            {"glob": item["source"], "path": item["destination"]}
+            for item in rewrites
+            if "source" in item and "destination" in item
+        ]
+
+    headers = entry.get("headers", [])
+    if headers:
+        config["headers"] = [
+            {
+                "glob": item["source"],
+                "headers": {
+                    header["key"]: header["value"] for header in item.get("headers", [])
+                },
+            }
+            for item in headers
+            if "source" in item
+        ]
+
+    return config
 
 
 def collect_files() -> dict[str, bytes]:
@@ -72,7 +114,7 @@ def main() -> int:
     blobs = {path: gzip.compress(content) for path, content in raw.items()}
     hashes = {path: hashlib.sha256(blob).hexdigest() for path, blob in blobs.items()}
 
-    version = api("POST", f"{base}/versions", {})
+    version = api("POST", f"{base}/versions", {"config": serving_config()})
     version_name = version["name"].split("/")[-1]
     print("version:", version_name, flush=True)
 

@@ -51,10 +51,16 @@ def _verify(authorization: str) -> dict[str, Any]:
 def _ensure_user(connection: sqlite3.Connection, email: str, name: str | None) -> sqlite3.Row:
     settings = get_settings()
     row = connection.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+
     if row is not None:
+        is_bootstrap = bool(settings.bootstrap_admin) and email == settings.bootstrap_admin
+        if is_bootstrap and row["role"] != "admin":
+            with connection:
+                connection.execute("UPDATE users SET role = 'admin' WHERE id = ?", (row["id"],))
+            row = connection.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
         return row
 
-    role = "super_admin" if settings.bootstrap_admin and email == settings.bootstrap_admin else "solicitante"
+    role = "admin" if settings.bootstrap_admin and email == settings.bootstrap_admin else "preenchedor"
     with connection:
         connection.execute(
             "INSERT INTO users (email, nome, role) VALUES (?, ?, ?)",
@@ -83,28 +89,37 @@ def get_current_user(authorization: str = Header(default="")) -> dict[str, Any]:
             (user["id"],),
         ).fetchall()
 
+        db_role = str(user["role"])
+        if db_role == "admin":
+            effective_role = "admin"
+        elif orgs:
+            effective_role = "gestor"
+        else:
+            effective_role = "preenchedor"
+
         return {
             "id": user["id"],
             "email": user["email"],
             "nome": user["nome"],
-            "role": user["role"],
+            "role": effective_role,
+            "db_role": db_role,
             "orgs": [dict(row) for row in orgs],
         }
     finally:
         connection.close()
 
 
-def require_super_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    if user["role"] != "super_admin":
+def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="acesso restrito ao administrador")
     return user
 
 
-def require_org_manager(
+def require_gestor(
     org_id: int,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
-    if user["role"] == "super_admin":
+    if user["role"] == "admin":
         return user
     if not any(org["id"] == org_id for org in user["orgs"]):
         raise HTTPException(status_code=403, detail="acesso restrito ao gestor do orgao")
@@ -112,11 +127,11 @@ def require_org_manager(
 
 
 def user_manages_org(user: dict[str, Any], org_id: int) -> bool:
-    return user["role"] == "super_admin" or any(org["id"] == org_id for org in user["orgs"])
+    return user["role"] == "admin" or any(org["id"] == org_id for org in user["orgs"])
 
 
 def can_access_request(user: dict[str, Any], request_row: dict[str, Any]) -> bool:
-    if user["role"] == "super_admin":
+    if user["role"] == "admin":
         return True
     if request_row["created_by_email"] == user["email"]:
         return True

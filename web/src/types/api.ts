@@ -1,4 +1,5 @@
-export type Role = 'super_admin' | 'solicitante';
+export type Role = 'admin' | 'gestor' | 'preenchedor';
+export type DbRole = 'admin' | 'preenchedor';
 
 export type RequestStatus =
   | 'PENDENTE'
@@ -34,6 +35,7 @@ export interface Unit {
   org_id: number;
   nome: string;
   ativo: boolean;
+  ordem: number;
 }
 
 export interface ProfessionalType {
@@ -41,6 +43,30 @@ export interface ProfessionalType {
   org_id: number;
   nome: string;
   ativo: boolean;
+  ordem: number;
+}
+
+export interface Gestor {
+  user_id: number;
+  email: string;
+  nome: string | null;
+  ativo: boolean;
+}
+
+export interface OrgDetail {
+  org: Org;
+  gestores: Gestor[];
+  units: Unit[];
+  professional_types: ProfessionalType[];
+}
+
+export interface AdminUser {
+  id: number;
+  email: string;
+  nome: string | null;
+  role: DbRole;
+  ativo: boolean;
+  orgs: OrgMembership[];
 }
 
 export interface RequestRecord {

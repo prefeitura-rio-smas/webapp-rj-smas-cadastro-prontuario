@@ -4,6 +4,13 @@ import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/auth-provider';
+import type { Role } from '@/types/api';
+
+const roleLabels: Record<Role, string> = {
+  admin: 'Administrador',
+  gestor: 'Gestor local',
+  preenchedor: 'Preenchedor',
+};
 
 function Brand() {
   return (
@@ -14,7 +21,15 @@ function Brand() {
   );
 }
 
-type NavPath = '/' | '/solicitar' | '/minhas-solicitacoes' | '/gestor' | '/admin';
+type NavPath =
+  | '/'
+  | '/solicitar'
+  | '/minhas-solicitacoes'
+  | '/gestor'
+  | '/gestor/solicitacoes'
+  | '/admin'
+  | '/admin/usuarios'
+  | '/admin/solicitacoes';
 
 function NavItem({ to, children }: { to: NavPath; children: ReactNode }) {
   return (
@@ -30,8 +45,7 @@ function NavItem({ to, children }: { to: NavPath; children: ReactNode }) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, me, signOut } = useAuth();
-  const isGestor = (me?.orgs.length ?? 0) > 0;
-  const isAdmin = me?.role === 'super_admin';
+  const role = me?.role;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -39,16 +53,36 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">
           <Brand />
           <nav className="flex flex-wrap items-center gap-1">
-            <NavItem to="/solicitar">Nova solicitação</NavItem>
-            <NavItem to="/minhas-solicitacoes">Solicitações</NavItem>
-            {isGestor ? <NavItem to="/gestor">Gestão do órgão</NavItem> : null}
-            {isAdmin ? <NavItem to="/admin">Administração</NavItem> : null}
+            {role === 'admin' ? (
+              <>
+                <NavItem to="/admin">Administração</NavItem>
+                <NavItem to="/admin/usuarios">Usuários</NavItem>
+                <NavItem to="/admin/solicitacoes">Solicitações</NavItem>
+                <NavItem to="/solicitar">Nova solicitação</NavItem>
+              </>
+            ) : null}
+            {role === 'gestor' ? (
+              <>
+                <NavItem to="/gestor">Meus órgãos</NavItem>
+                <NavItem to="/gestor/solicitacoes">Solicitações</NavItem>
+                <NavItem to="/solicitar">Nova solicitação</NavItem>
+              </>
+            ) : null}
+            {role === 'preenchedor' ? (
+              <>
+                <NavItem to="/solicitar">Nova solicitação</NavItem>
+                <NavItem to="/minhas-solicitacoes">Minhas solicitações</NavItem>
+              </>
+            ) : null}
           </nav>
           <div className="flex items-center gap-3">
-            <span className="hidden text-xs text-slate-500 sm:inline">{user?.email ?? me?.email}</span>
+            <div className="hidden text-right text-xs sm:block">
+              <p className="font-medium text-slate-700">{user?.email ?? me?.email}</p>
+              {role ? <p className="text-slate-500">{roleLabels[role]}</p> : null}
+            </div>
             <Button variant="ghost" size="sm" onClick={() => void signOut()}>
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              Sair
+              Trocar de conta
             </Button>
           </div>
         </div>
