@@ -1,0 +1,26 @@
+# Snippet para o Caddy edge (/root/edge/Caddyfile) — F6
+# Substituir os hosts/portas se o layout final for outro.
+
+cadastro-prontuario.152.53.195.232.nip.io {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:3107
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        X-Frame-Options DENY
+        Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    }
+}
+
+cadastro-prontuario-staging.152.53.195.232.nip.io {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:3108
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        X-Frame-Options DENY
+        Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    }
+}

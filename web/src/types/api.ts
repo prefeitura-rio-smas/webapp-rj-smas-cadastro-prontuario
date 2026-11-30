@@ -1,0 +1,93 @@
+export type Role = 'super_admin' | 'solicitante';
+
+export type RequestStatus =
+  | 'PENDENTE'
+  | 'EM_ANDAMENTO'
+  | 'FEITO'
+  | 'JA_EXISTENTE'
+  | 'CANCELADO';
+
+export interface Org {
+  id: number;
+  slug: string;
+  nome: string;
+  sigla: string | null;
+  ativo: boolean;
+}
+
+export interface OrgMembership {
+  id: number;
+  slug: string;
+  nome: string;
+  papel: 'gestor';
+}
+
+export interface Me {
+  email: string;
+  nome: string | null;
+  role: Role;
+  orgs: OrgMembership[];
+}
+
+export interface Unit {
+  id: number;
+  org_id: number;
+  nome: string;
+  ativo: boolean;
+}
+
+export interface ProfessionalType {
+  id: number;
+  org_id: number;
+  nome: string;
+  ativo: boolean;
+}
+
+export interface RequestRecord {
+  id: number;
+  protocolo: string;
+  org_id: number;
+  org_nome: string;
+  unit_id: number;
+  unit_nome: string;
+  professional_type_id: number;
+  professional_type_nome: string;
+  tipo_solicitacao: string | null;
+  nome_completo: string;
+  nome_social: string | null;
+  email: string;
+  cpf: string | null;
+  status: RequestStatus;
+  email_enviado: string | null;
+  feito_por: string | null;
+  created_by_email: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RequestCreate {
+  org_id: number;
+  unit_id: number;
+  professional_type_id: number;
+  nome_completo: string;
+  nome_social?: string;
+  email: string;
+  cpf?: string;
+  data_nascimento?: string;
+  matricula?: string;
+  cargo?: string;
+  funcao_efetiva?: string;
+  telefone?: string;
+  cbo?: string;
+  inscricao_orgao_classe?: string;
+  sexo_biologico?: string;
+  identidade_genero?: string;
+  tipo_solicitacao?: string;
+  responsavel_unidade_nome?: string;
+  responsavel_email?: string;
+  responsavel_preenchimento?: string;
+  nome_responsavel_preenchimento?: string;
+  email_institucional_responsavel?: string;
+  declaracao_consentimento?: boolean;
+  obs?: string;
+}

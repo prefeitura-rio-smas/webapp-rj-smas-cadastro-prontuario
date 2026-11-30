@@ -1,0 +1,209 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from ..auth import can_access_request, get_current_user, user_manages_org
+from ..db import get_db
+from ..schemas import RequestCreate, RequestOut, StatusUpdate
+from ..sheets import enqueue_sheet_sync
+
+router = APIRouter(tags=["requests"])
+
+_SELECT = """
+SELECT r.*, o.nome AS org_nome, u.nome AS unit_nome, p.nome AS professional_type_nome
+FROM requests r
+JOIN orgs o ON o.id = r.org_id
+JOIN units u ON u.id = r.unit_id
+JOIN professional_types p ON p.id = r.professional_type_id
+"""
+
+
+def _fetch(db, request_id: int) -> RequestOut:
+    row = db.execute(f"{_SELECT} WHERE r.id = ?", (request_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
+    return RequestOut.model_validate(dict(row))
+
+
+@router.post("/requests", response_model=RequestOut, status_code=201)
+def create_request(
+    payload: RequestCreate,
+    user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+) -> RequestOut:
+    org = db.execute("SELECT id FROM orgs WHERE id = ? AND ativo = 1", (payload.org_id,)).fetchone()
+    if org is None:
+        raise HTTPException(status_code=400, detail="orgao invalido")
+
+    unit = db.execute(
+        "SELECT id FROM units WHERE id = ? AND org_id = ? AND ativo = 1",
+        (payload.unit_id, payload.org_id),
+    ).fetchone()
+    if unit is None:
+        raise HTTPException(status_code=400, detail="unidade invalida para o orgao")
+
+    professional_type = db.execute(
+        "SELECT id FROM professional_types WHERE id = ? AND org_id = ? AND ativo = 1",
+        (payload.professional_type_id, payload.org_id),
+    ).fetchone()
+    if professional_type is None:
+        raise HTTPException(status_code=400, detail="tipo de profissional invalido para o orgao")
+
+    with db:
+        cursor = db.execute(
+            """
+            INSERT INTO requests (
+                org_id, unit_id, professional_type_id, tipo_solicitacao,
+                nome_completo, nome_social, email, cpf, data_nascimento, matricula,
+                cargo, funcao_efetiva, telefone, cbo, inscricao_orgao_classe,
+                sexo_biologico, identidade_genero, responsavel_unidade_nome,
+                responsavel_email, responsavel_preenchimento,
+                nome_responsavel_preenchimento, email_institucional_responsavel,
+                declaracao_consentimento, obs, created_by_email
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                payload.org_id,
+                payload.unit_id,
+                payload.professional_type_id,
+                payload.tipo_solicitacao,
+                payload.nome_completo,
+                payload.nome_social,
+                str(payload.email),
+                payload.cpf,
+                payload.data_nascimento,
+                payload.matricula,
+                payload.cargo,
+                payload.funcao_efetiva,
+                payload.telefone,
+                payload.cbo,
+                payload.inscricao_orgao_classe,
+                payload.sexo_biologico,
+                payload.identidade_genero,
+                payload.responsavel_unidade_nome,
+                payload.responsavel_email,
+                payload.responsavel_preenchimento,
+                payload.nome_responsavel_preenchimento,
+                payload.email_institucional_responsavel,
+                int(payload.declaracao_consentimento),
+                payload.obs,
+                user["email"],
+            ),
+        )
+        request_id = int(cursor.lastrowid)
+        protocolo = f"PRT-{datetime.now(timezone.utc).year}-{request_id:05d}"
+        db.execute("UPDATE requests SET protocolo = ? WHERE id = ?", (protocolo, request_id))
+        db.execute(
+            """
+            INSERT INTO request_events (request_id, tipo, actor_email, origem, depois)
+            VALUES (?, 'criada', ?, 'form', ?)
+            """,
+            (
+                request_id,
+                user["email"],
+                json.dumps(payload.model_dump(mode="json"), ensure_ascii=False),
+            ),
+        )
+        enqueue_sheet_sync(db, org_id=payload.org_id, request_id=request_id, action="append")
+
+    return _fetch(db, request_id)
+
+
+@router.get("/requests", response_model=list[RequestOut])
+def list_requests(
+    user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+) -> list[RequestOut]:
+    if user["role"] == "super_admin":
+        rows = db.execute(f"{_SELECT} ORDER BY r.created_at DESC, r.id DESC").fetchall()
+    else:
+        org_ids = [org["id"] for org in user["orgs"]]
+        conditions = ["r.created_by_email = ?"]
+        params: list[object] = [user["email"]]
+        if org_ids:
+            placeholders = ", ".join("?" for _ in org_ids)
+            conditions.append(f"r.org_id IN ({placeholders})")
+            params.extend(org_ids)
+
+        rows = db.execute(
+            f"{_SELECT} WHERE {' OR '.join(conditions)} ORDER BY r.created_at DESC, r.id DESC",
+            params,
+        ).fetchall()
+
+    return [RequestOut.model_validate(dict(row)) for row in rows]
+
+
+@router.get("/requests/{request_id}", response_model=RequestOut)
+def get_request(
+    request_id: int,
+    user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+) -> RequestOut:
+    row = db.execute(f"{_SELECT} WHERE r.id = ?", (request_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
+
+    data = dict(row)
+    if not can_access_request(user, data):
+        raise HTTPException(status_code=403, detail="acesso negado")
+    return RequestOut.model_validate(data)
+
+
+@router.patch("/requests/{request_id}/status", response_model=RequestOut)
+def update_request_status(
+    request_id: int,
+    payload: StatusUpdate,
+    user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+) -> RequestOut:
+    row = db.execute("SELECT * FROM requests WHERE id = ?", (request_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
+    if not user_manages_org(user, row["org_id"]):
+        raise HTTPException(status_code=403, detail="acesso negado")
+
+    with db:
+        db.execute(
+            """
+            UPDATE requests
+            SET status = ?,
+                obs = COALESCE(?, obs),
+                feito_por = COALESCE(?, feito_por),
+                email_enviado = COALESCE(?, email_enviado),
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            WHERE id = ?
+            """,
+            (
+                payload.status,
+                payload.obs,
+                payload.feito_por or user["email"],
+                payload.email_enviado,
+                request_id,
+            ),
+        )
+        db.execute(
+            """
+            INSERT INTO request_events (request_id, tipo, actor_email, origem, antes, depois)
+            VALUES (?, 'status', ?, 'api', ?, ?)
+            """,
+            (
+                request_id,
+                user["email"],
+                json.dumps(
+                    {
+                        "status": row["status"],
+                        "obs": row["obs"],
+                        "feito_por": row["feito_por"],
+                        "email_enviado": row["email_enviado"],
+                    },
+                    ensure_ascii=False,
+                ),
+                json.dumps(payload.model_dump(mode="json"), ensure_ascii=False),
+            ),
+        )
+        enqueue_sheet_sync(db, org_id=row["org_id"], request_id=request_id, action="update")
+
+    return _fetch(db, request_id)

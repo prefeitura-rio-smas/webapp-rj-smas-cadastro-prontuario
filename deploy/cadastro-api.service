@@ -1,0 +1,21 @@
+[Unit]
+Description=Cadastro Prontuário Social API (prod)
+After=network.target
+
+[Service]
+Type=simple
+User=cadastro-api
+Group=cadastro-api
+WorkingDirectory=/opt/cadastro/prod/current
+EnvironmentFile=/etc/cadastro/cadastro-prod.env
+ExecStart=/opt/cadastro/prod/current/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 3107 --workers 1
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/cadastro
+
+[Install]
+WantedBy=multi-user.target
