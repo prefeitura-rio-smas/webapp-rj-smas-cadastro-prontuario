@@ -13,7 +13,7 @@ vi.mock('@tanstack/react-router-devtools', () => ({ TanStackRouterDevtools: () =
 
 afterEach(cleanup);
 
-function renderSession(profile: Pick<Me, 'role'>, path = '/') {
+function renderSession(profile: Pick<Me, 'role' | 'perfil'>, path = '/') {
   const email = 'teste@prefeitura.rio';
   const signOut = vi.fn().mockResolvedValue(undefined);
   vi.mocked(useAuth).mockReturnValue({
@@ -36,16 +36,26 @@ function renderSession(profile: Pick<Me, 'role'>, path = '/') {
   return signOut;
 }
 
-it.each<{ profile: Pick<Me, 'role'>; links: string[]; landing: string }>([
+it.each<{ profile: Pick<Me, 'role' | 'perfil'>; links: string[]; landing: string }>([
   {
-    profile: { role: 'admin' },
+    profile: { role: 'admin', perfil: 'master' },
     links: ['Órgãos', 'Usuários', 'Solicitações'],
     landing: 'Órgãos',
+  },
+  {
+    profile: { role: 'preenchedor', perfil: 'admin_orgao' },
+    links: ['Órgãos administrados', 'Solicitações'],
+    landing: 'Órgãos administrados',
   },
   {
     profile: { role: 'gestor' },
     links: ['Meus órgãos', 'Solicitações'],
     landing: 'Meus órgãos',
+  },
+  {
+    profile: { role: 'gestor', perfil: 'admin_orgao' },
+    links: ['Órgãos administrados', 'Órgãos sob gestão', 'Solicitações'],
+    landing: 'Órgãos administrados',
   },
   {
     profile: { role: 'preenchedor' },
@@ -66,7 +76,7 @@ it.each<{ profile: Pick<Me, 'role'>; links: string[]; landing: string }>([
 
 it('marca a seção de órgãos no detalhe e troca o destaque ao abrir solicitações', async () => {
   const user = userEvent.setup();
-  const signOut = renderSession({ role: 'admin' }, '/admin/orgaos/7');
+  const signOut = renderSession({ role: 'admin', perfil: 'master' }, '/admin/orgaos/7');
 
   const nav = within(await screen.findByRole('navigation', { name: 'Navegação principal' }));
   expect(nav.getByRole('link', { name: 'Órgãos', current: 'location' })).toBeVisible();

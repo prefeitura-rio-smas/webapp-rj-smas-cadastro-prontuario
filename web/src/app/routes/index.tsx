@@ -15,7 +15,7 @@ function HomePage() {
   if (!user) return <AuthGateMessage error={error} onRetry={() => void signIn()} />;
   if (!me) return <FullPageLoader />;
 
-  if (me.role === 'admin') return <Navigate to="/admin" />;
+  if (me.role === 'admin' || me.perfil === 'admin_orgao') return <Navigate to="/admin" />;
   if (me.role === 'gestor') return <Navigate to="/gestor" />;
   return <Navigate to="/solicitar" />;
 }

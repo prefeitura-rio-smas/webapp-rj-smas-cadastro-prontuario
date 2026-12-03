@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/auth-provider';
 
 export const Route = createFileRoute('/_auth/gestor/')({
@@ -28,7 +28,6 @@ function GestorOrgsPage() {
         <Card key={org.id}>
           <CardHeader>
             <CardTitle className="text-base">{org.nome}</CardTitle>
-            <CardDescription>{org.slug}</CardDescription>
           </CardHeader>
           <CardContent>
             <Link

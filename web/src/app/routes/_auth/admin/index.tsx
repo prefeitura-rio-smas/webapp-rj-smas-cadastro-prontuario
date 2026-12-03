@@ -13,21 +13,18 @@ export const Route = createFileRoute('/_auth/admin/')({
 });
 
 function AdminOrgsPage() {
-  const { token } = useAuth();
+  const { token, me } = useAuth();
   const orgs = useAdminOrgs(token);
   const createOrg = useCreateOrg(token);
-  const [slug, setSlug] = useState('');
   const [nome, setNome] = useState('');
   const [sigla, setSigla] = useState('');
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     await createOrg.mutateAsync({
-      slug: slug.trim().toLowerCase(),
       nome: nome.trim(),
       sigla: sigla.trim() || undefined,
     });
-    setSlug('');
     setNome('');
     setSigla('');
   }
@@ -46,10 +43,11 @@ function AdminOrgsPage() {
               <li key={org.id} className="flex items-center justify-between gap-3 py-3">
                 <div>
                   <p className="text-sm font-medium text-slate-900">{org.nome}</p>
-                  <p className="text-xs text-slate-500">
-                    {org.slug} {org.sigla ? `· ${org.sigla}` : ''}{' '}
-                    {org.ativo ? '' : '· inativo'}
-                  </p>
+                  {org.sigla || !org.ativo ? (
+                    <p className="text-xs text-slate-500">
+                      {[org.sigla, org.ativo ? null : 'inativo'].filter(Boolean).join(' · ')}
+                    </p>
+                  ) : null}
                 </div>
                 <Link
                   to="/admin/orgaos/$orgId"
@@ -67,22 +65,12 @@ function AdminOrgsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      {me?.role === 'admin' && <Card>
         <CardHeader>
           <CardTitle>Novo órgão</CardTitle>
         </CardHeader>
         <CardContent>
           <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="slug">Slug</Label>
-              <Input
-                id="slug"
-                value={slug}
-                onChange={(event) => setSlug(event.target.value)}
-                placeholder="smas"
-                required
-              />
-            </div>
             <div className="flex flex-col gap-1">
               <Label htmlFor="nome">Nome</Label>
               <Input
@@ -105,7 +93,7 @@ function AdminOrgsPage() {
             </Button>
           </form>
         </CardContent>
-      </Card>
+      </Card>}
     </div>
   );
 }

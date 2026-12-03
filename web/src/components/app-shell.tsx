@@ -7,7 +7,7 @@ import { useAuth } from '@/features/auth/auth-provider';
 import type { Role } from '@/types/api';
 
 const roleLabels: Record<Role, string> = {
-  admin: 'Administrador',
+  admin: 'Master',
   gestor: 'Gestor local',
   preenchedor: 'Preenchedor',
 };
@@ -61,8 +61,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user, me, signOut } = useAuth();
   const matchRoute = useMatchRoute();
   const isMaster = me?.role === 'admin';
+  const isOrgAdmin = me?.perfil === 'admin_orgao';
   const isGestor = me?.role === 'gestor';
-  const roleLabel = me && roleLabels[me.role];
+  const roleLabel = isOrgAdmin ? 'Administrador de órgão' : me && roleLabels[me.role];
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -87,18 +88,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2"
             >
               <div className="flex flex-wrap items-center gap-1">
-                {isMaster && (
+                {(isMaster || isOrgAdmin) && (
                   <NavItem to="/admin" sectionActive={Boolean(matchRoute({ to: '/admin/orgaos/$orgId' }))}>
-                    Órgãos
+                    {isMaster ? 'Órgãos' : 'Órgãos administrados'}
                   </NavItem>
                 )}
                 {isMaster && <NavItem to="/admin/usuarios">Usuários</NavItem>}
                 {isGestor && (
                   <NavItem to="/gestor" sectionActive={Boolean(matchRoute({ to: '/gestor/orgaos/$orgId' }))}>
-                    Meus órgãos
+                    {isOrgAdmin ? 'Órgãos sob gestão' : 'Meus órgãos'}
                   </NavItem>
                 )}
-                {isMaster ? (
+                {isMaster || isOrgAdmin ? (
                   <NavItem to="/admin/solicitacoes" sectionActive={Boolean(matchRoute({ to: '/gestor/solicitacoes' }))}>
                     Solicitações
                   </NavItem>

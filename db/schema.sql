@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS requests (
   org_id INTEGER NOT NULL REFERENCES orgs(id),
   unit_id INTEGER NOT NULL REFERENCES units(id),
   professional_type_id INTEGER NOT NULL REFERENCES professional_types(id),
+  tipo_conta TEXT,
   tipo_solicitacao TEXT,
   carimbo_data_hora TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   nome_completo TEXT NOT NULL,
@@ -119,3 +120,40 @@ CREATE TABLE IF NOT EXISTS sheet_sync (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sheet_sync_status ON sheet_sync(status);
+
+CREATE TABLE IF NOT EXISTS org_admins (
+  org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (org_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS form_versions (
+  id INTEGER PRIMARY KEY,
+  org_id INTEGER NOT NULL REFERENCES orgs(id),
+  model TEXT NOT NULL CHECK (model IN ('current', 'smas')),
+  questions TEXT NOT NULL,
+  UNIQUE (org_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS org_forms (
+  org_id INTEGER PRIMARY KEY REFERENCES orgs(id),
+  published_id INTEGER,
+  draft TEXT NOT NULL DEFAULT '[]',
+  FOREIGN KEY (org_id, published_id) REFERENCES form_versions(org_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS request_form_answers (
+  request_id INTEGER PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+  version_id INTEGER NOT NULL REFERENCES form_versions(id),
+  answers TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS form_optional_drafts (
+  org_id INTEGER PRIMARY KEY REFERENCES org_forms(org_id) ON DELETE CASCADE,
+  hidden_fields TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS form_optional_versions (
+  version_id INTEGER PRIMARY KEY REFERENCES form_versions(id) ON DELETE CASCADE,
+  hidden_fields TEXT NOT NULL
+);
