@@ -62,7 +62,7 @@ jobs:
       - name: Health, SPA e rotas
         run: |
           curl -fsS "${{ vars.CADASTRO_PROD_API_URL }}/health"
-          for path in / /admin /gestor /solicitar /minhas-solicitacoes; do
+          for path in / /admin /gestor /solicitar /minhas-solicitacoes /manifest.webmanifest /sw.js; do
             code=$(curl -sS -o /dev/null -w "%{http_code}" "https://cadastro-prontuariosocial.web.app$path")
             echo "$path -> $code"
             test "$code" = "200"

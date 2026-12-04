@@ -27,6 +27,10 @@
       });
     }
     root.dataset.theme = preference;
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) {
+      themeColor.setAttribute('content', preference === 'dark' ? '#0e1624' : '#193257');
+    }
     for (const toggle of document.querySelectorAll('button[data-theme-toggle]')) {
       toggle.setAttribute('aria-checked', String(preference === 'dark'));
     }

@@ -1,5 +1,5 @@
 [Unit]
-Description=Prontuário Carioca API (prod)
+Description=Cadastro Prontuário Social API (prod)
 After=network.target
 
 [Service]

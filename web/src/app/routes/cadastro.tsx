@@ -12,7 +12,6 @@ import { Spinner } from '@/components/ui/spinner';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { portalName } from '@/config/brand';
 import { useOrgs, useProfessionalTypes, useUnits } from '@/features/catalog/api/queries';
 import { useAuth } from '@/features/auth/auth-provider';
 import { CadastroGate } from '@/features/auth/cadastro-gate';
@@ -263,7 +262,7 @@ function SolicitarForm() {
     <div className="flex flex-col gap-5">
       <PageHeading
         title="Nova solicitação"
-        description={`Solicite o cadastro ou a alteração de uma conta de acesso ao ${portalName}.`}
+        description="Solicite o cadastro ou a alteração de uma conta de acesso ao Prontuário Carioca."
       />
       <Card className="p-4 sm:p-6">
         <form ref={formElement} className="space-y-6" onSubmit={onSubmit} noValidate>

@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth/auth-provider';
 import { DomainWarningDialog } from '@/features/auth/domain-warning-dialog';
 import { EmailEntry } from '@/features/auth/email-entry';
 import { cancelOneTap } from '@/features/auth/one-tap';
+import { InstallAppButton } from '@/features/pwa/install-app-button';
 
 export function CadastroGate({ children }: { children: ReactNode }) {
   const {
@@ -49,12 +50,27 @@ export function CadastroGate({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <InstitutionalLogo className="w-40" />
-        {user && me ? (
-          <Link to="/minhas-solicitacoes" className="text-sm font-semibold text-brand underline">
-            Minhas solicitações
-          </Link>
-        ) : null}
+        <div className="flex items-center gap-3">
+          <InstitutionalLogo className="w-40" />
+          <span className="hidden items-center gap-2 border-l border-line pl-3 text-sm font-semibold text-brand sm:inline-flex">
+            <img
+              src="/icons/icon.svg"
+              alt=""
+              width={24}
+              height={24}
+              className="size-6 shrink-0 rounded-md"
+            />
+            Cadastro PCSS
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          <InstallAppButton compact />
+          {user && me ? (
+            <Link to="/minhas-solicitacoes" className="text-sm font-semibold text-brand underline">
+              Minhas solicitações
+            </Link>
+          ) : null}
+        </div>
       </header>
 
       <Card id="conta-solicitante" className="border-t-4 border-t-brand p-4">

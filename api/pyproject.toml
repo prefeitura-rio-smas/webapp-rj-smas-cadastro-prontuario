@@ -1,7 +1,7 @@
 [project]
 name = "cadastro-prontuario-api"
 version = "0.1.0"
-description = "API do Prontuário Carioca"
+description = "API do Cadastro Prontuário Social"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115",

@@ -5,11 +5,11 @@ import { PageHeading } from '@/components/page-heading';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Card } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
-import { portalName } from '@/config/brand';
 import { useAuth } from '@/features/auth/auth-provider';
 import { DomainWarningDialog } from '@/features/auth/domain-warning-dialog';
 import { EmailEntry } from '@/features/auth/email-entry';
 import { cancelOneTap } from '@/features/auth/one-tap';
+import { InstallAppButton } from '@/features/pwa/install-app-button';
 import type { Role } from '@/types/api';
 
 export function AccessDenied() {
@@ -45,10 +45,19 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
       <div className="service-entry-layout">
         <header className="service-hero service-entry-hero">
           <div className="service-hero-pattern" aria-hidden="true" />
-          <InstitutionalLogo onBlue className="w-56 max-w-full sm:w-72" />
-          <h1>{portalName}</h1>
+          <div className="flex items-center gap-3">
+            <InstitutionalLogo onBlue className="w-56 max-w-full sm:w-72" />
+            <img
+              src="/icons/icon.svg"
+              alt=""
+              width={44}
+              height={44}
+              className="size-10 shrink-0 rounded-xl ring-1 ring-white/25 sm:size-11"
+            />
+          </div>
+          <h1>Cadastro Prontuário Social</h1>
           <p className="service-hero-copy text-sm sm:text-base">
-            Solicite e acompanhe o acesso das equipes da Assistência Social.
+            Solicite e acompanhe o acesso das equipes da Assistência Social ao Prontuário Carioca.
           </p>
         </header>
         <section className="service-entry-panel space-y-4" aria-labelledby="acesso-institucional">
@@ -56,7 +65,10 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
             <h2 id="acesso-institucional" className="pt-1 text-xl font-bold tracking-tight text-brand sm:text-2xl">
               Acesso institucional
             </h2>
-            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              <InstallAppButton compact />
+              <ThemeToggle />
+            </div>
           </div>
           <p className="text-sm leading-relaxed text-muted">
             {isGoogleConfigured ? 'Entre com sua conta oficial @prefeitura.rio.' : 'Informe seu e-mail @prefeitura.rio.'}

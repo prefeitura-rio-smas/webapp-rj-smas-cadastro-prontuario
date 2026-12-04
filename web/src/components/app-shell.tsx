@@ -6,8 +6,8 @@ import { InstitutionalLogo } from '@/components/institutional-logo';
 import { profileNavigation } from '@/components/profile-navigation';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
-import { portalName } from '@/config/brand';
 import { useAuth } from '@/features/auth/auth-provider';
+import { InstallAppButton } from '@/features/pwa/install-app-button';
 import type { Me, Role } from '@/types/api';
 
 const roleLabels: Record<Role, string> = {
@@ -83,12 +83,20 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           <Link to="/" onClick={closeOnNavigation}
             className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
             <InstitutionalLogo className="w-44 max-w-full sm:w-60" />
-            <span className="text-xs font-semibold wrap-anywhere text-brand sm:border-l sm:border-line sm:pl-4 sm:text-base">
-              {portalName}
+            <span className="flex items-center gap-2 text-xs font-semibold wrap-anywhere text-brand sm:border-l sm:border-line sm:pl-4 sm:text-base">
+              <img
+                src="/icons/icon.svg"
+                alt=""
+                width={28}
+                height={28}
+                className="size-6 shrink-0 rounded-md sm:size-7"
+              />
+              Cadastro Prontuário Social
             </span>
           </Link>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <div className="hidden lg:block">{account}</div>
+            <InstallAppButton compact />
             <ThemeToggle />
             <Button ref={menuButton} variant="outline" aria-label="Menu" aria-expanded={menuOpen}
               aria-controls="navegacao-principal" className="w-11 px-0 lg:hidden"
@@ -133,7 +141,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
       </header>
       <main ref={main} id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
       <footer className="border-t border-line px-4 py-4 text-center text-xs text-muted">
-        {portalName} · SMAS/Prefeitura do Rio
+        Cadastro Prontuário Social · SMAS/Prefeitura do Rio
       </footer>
     </div>
   );
