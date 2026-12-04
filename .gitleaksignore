@@ -1,0 +1,2 @@
+# JWT sintético com assinatura fictícia usado pelo teste que simula o verificador do Google.
+d7f28bdc68621170c9cc6c8bea129492fead4a65:api/tests/test_security.py:jwt:14
