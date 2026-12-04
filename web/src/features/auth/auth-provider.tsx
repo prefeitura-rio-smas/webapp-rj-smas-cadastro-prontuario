@@ -1,130 +1,109 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  browserLocalPersistence,
-  getRedirectResult,
-  onIdTokenChanged,
-  setPersistence,
-  signInWithRedirect,
-  signOut as firebaseSignOut,
-  type User,
-} from 'firebase/auth';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { auth, googleProvider, isAllowedEmail } from '@/lib/firebase';
-import { apiFetch } from '@/lib/api-client';
+import { cancelOneTap, isOneTapConfigured, renderGoogleButton, signOutGoogle, startOneTap } from '@/features/auth/one-tap';
+import { ApiError, apiFetch } from '@/lib/api-client';
 import type { Me } from '@/types/api';
 
-const REDIRECT_FLAG = 'cadastro.auth.redirecting';
+const STORAGE_KEY = 'cadastro.session';
+const ALLOWED_EMAIL_DOMAIN = 'prefeitura.rio';
+
+type Session = { token: string; email: string; expiresAt: number };
+type AuthUser = { email: string };
 
 type AuthContextValue = {
-  user: User | null;
+  user: AuthUser | null;
   token: string | null;
   me: Me | null;
   isLoading: boolean;
-  redirecting: boolean;
   error: string | null;
-  signIn: () => Promise<void>;
+  canSignIn: boolean;
+  isGoogleConfigured: boolean;
+  oneTapFallback: boolean;
+  rejectedEmail: string | null;
+  promptGoogle: (button?: HTMLElement | null) => Promise<void>;
+  exchangeWorkspaceTicket: (ticket: string) => Promise<void>;
+  loginWithEmail: (email: string) => Promise<void>;
+  clearRejection: () => void;
   signOut: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function loadSession(): Session | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const session = JSON.parse(raw) as Session;
+    if (!session.token || session.expiresAt <= Date.now()) {
+      localStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+function emailFromCredential(credential: string): string {
+  try {
+    const base64 = credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const json = JSON.parse(atob(padded)) as { email?: string };
+    return json.email ?? '';
+  } catch {
+    return '';
+  }
+}
+
+type SessionResponse = { token: string; expires_in: number; email: string };
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [initializing, setInitializing] = useState(true);
-  const [redirecting, setRedirecting] = useState(false);
+  const [session, setSession] = useState<Session | null>(loadSession);
   const [error, setError] = useState<string | null>(null);
-  const attemptedRef = useRef(false);
+  const [rejectedEmail, setRejectedEmail] = useState<string | null>(null);
+  const [exchanging, setExchanging] = useState(false);
+  const [oneTapFallback, setOneTapFallback] = useState(false);
 
-  const startRedirect = useCallback(async () => {
-    attemptedRef.current = true;
-    setRedirecting(true);
-    sessionStorage.setItem(REDIRECT_FLAG, '1');
+  const token = session?.token ?? null;
+
+  const clearSession = useCallback(() => {
+    localStorage.removeItem(STORAGE_KEY);
+    setSession(null);
+    queryClient.removeQueries({ queryKey: ['me'] });
+  }, [queryClient]);
+
+  const exchangeCredential = useCallback(async (credential: string) => {
+    setExchanging(true);
+    setError(null);
     try {
-      await signInWithRedirect(auth, googleProvider);
+      const response = await apiFetch<SessionResponse>('/auth/google', {
+        method: 'POST',
+        body: { credential },
+      });
+      const next: Session = {
+        token: response.token,
+        email: response.email,
+        expiresAt: Date.now() + response.expires_in * 1000,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      setRejectedEmail(null);
+      setOneTapFallback(false);
+      setSession(next);
     } catch (cause) {
-      sessionStorage.removeItem(REDIRECT_FLAG);
-      setRedirecting(false);
+      if (cause instanceof ApiError && cause.status === 403 && cause.detail === 'dominio nao autorizado') {
+        signOutGoogle();
+        setRejectedEmail(emailFromCredential(credential));
+        return;
+      }
       setError(cause instanceof Error ? cause.message : 'Falha ao entrar.');
+    } finally {
+      setExchanging(false);
     }
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    let unsubscribe: (() => void) | undefined;
-    const wasRedirecting = sessionStorage.getItem(REDIRECT_FLAG) === '1';
-
-    (async () => {
-      try {
-        await setPersistence(auth, browserLocalPersistence);
-      } catch {
-        // segue com a persistência padrão
-      }
-
-      let redirectUser: User | null = null;
-      try {
-        const result = await getRedirectResult(auth);
-        redirectUser = result?.user ?? null;
-        if (redirectUser && !isAllowedEmail(redirectUser.email)) {
-          await firebaseSignOut(auth);
-          redirectUser = null;
-          if (!cancelled) setError('Use sua conta @prefeitura.rio.');
-        }
-      } catch (cause) {
-        if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : 'Falha ao entrar.');
-        }
-      }
-
-      if (cancelled) return;
-
-      if (redirectUser) {
-        sessionStorage.removeItem(REDIRECT_FLAG);
-      } else if (wasRedirecting) {
-        sessionStorage.removeItem(REDIRECT_FLAG);
-        attemptedRef.current = true;
-        if (!cancelled) {
-          setError((previous) => previous ?? 'Não foi possível concluir o login. Tente novamente.');
-        }
-      }
-
-      unsubscribe = onIdTokenChanged(auth, async (nextUser) => {
-        if (nextUser && !isAllowedEmail(nextUser.email)) {
-          await firebaseSignOut(auth);
-          setUser(null);
-          setToken(null);
-          setError('Use sua conta @prefeitura.rio.');
-          setInitializing(false);
-          return;
-        }
-
-        setUser(nextUser);
-        setToken(nextUser ? await nextUser.getIdToken() : null);
-        setInitializing(false);
-
-        if (nextUser) {
-          sessionStorage.removeItem(REDIRECT_FLAG);
-          attemptedRef.current = true;
-          setRedirecting(false);
-          setError(null);
-          return;
-        }
-
-        if (!attemptedRef.current && !wasRedirecting) {
-          await startRedirect();
-        }
-      });
-    })();
-
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
-  }, [startRedirect]);
-
-  const { data: me = null, isLoading: meLoading } = useQuery({
+  const { data: me = null, isLoading: meLoading, error: meError } = useQuery({
     queryKey: ['me', token],
     queryFn: () => apiFetch<Me>('/me', { token }),
     enabled: Boolean(token),
@@ -132,38 +111,128 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     retry: false,
   });
 
-  const signIn = useCallback(async () => {
+  useEffect(() => {
+    if (meError instanceof ApiError && (meError.status === 401 || meError.status === 403)) clearSession();
+  }, [meError, clearSession]);
+
+  const exchangeWorkspaceTicket = useCallback(async (ticket: string) => {
+    setExchanging(true);
     setError(null);
-    await startRedirect();
-  }, [startRedirect]);
+    try {
+      const response = await apiFetch<SessionResponse>('/auth/workspace-ticket', {
+        method: 'POST',
+        body: { ticket },
+      });
+      const next: Session = {
+        token: response.token,
+        email: response.email,
+        expiresAt: Date.now() + response.expires_in * 1000,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      setRejectedEmail(null);
+      setOneTapFallback(false);
+      setSession(next);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403 && cause.detail === 'dominio nao autorizado') {
+        setRejectedEmail('');
+        return;
+      }
+      setError(cause instanceof Error ? cause.message : 'Falha ao validar sua conta.');
+    } finally {
+      setExchanging(false);
+    }
+  }, []);
+
+  const loginWithEmail = useCallback(async (raw: string) => {
+    const email = raw.trim().toLowerCase();
+    setError(null);
+    if (!email.endsWith(`@${ALLOWED_EMAIL_DOMAIN}`) || email.split('@').length !== 2 || email.startsWith('@')) {
+      setRejectedEmail(email);
+      return;
+    }
+    setExchanging(true);
+    try {
+      const response = await apiFetch<SessionResponse>('/auth/email', { method: 'POST', body: { email } });
+      const next: Session = {
+        token: response.token,
+        email: response.email,
+        expiresAt: Date.now() + response.expires_in * 1000,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      setRejectedEmail(null);
+      setSession(next);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403 && cause.detail === 'dominio nao autorizado') {
+        setRejectedEmail(email);
+      } else {
+        setError(cause instanceof Error ? cause.message : 'Falha ao entrar.');
+      }
+    } finally {
+      setExchanging(false);
+    }
+  }, []);
+
+  const clearRejection = useCallback(() => {
+    setRejectedEmail(null);
+    setError(null);
+  }, []);
+
+  const promptGoogle = useCallback(async (button?: HTMLElement | null) => {
+    if (!isOneTapConfigured) {
+      setError('O login institucional ainda não está configurado neste ambiente.');
+      return;
+    }
+    setOneTapFallback(false);
+    try {
+      const google = await startOneTap(
+        (credential) => void exchangeCredential(credential),
+        {
+          autoSelect: rejectedEmail === null,
+          onFallback: () => setOneTapFallback(true),
+        },
+      );
+      if (button) renderGoogleButton(google, button);
+    } catch (cause) {
+      setOneTapFallback(true);
+      setError(cause instanceof Error ? cause.message : 'Falha ao carregar o login do Google.');
+    }
+  }, [exchangeCredential, rejectedEmail]);
 
   const signOut = useCallback(async () => {
-    queryClient.removeQueries({ queryKey: ['me'] });
+    const current = token;
+    clearSession();
     setError(null);
-    await firebaseSignOut(auth);
-    setRedirecting(true);
-    sessionStorage.setItem(REDIRECT_FLAG, '1');
-    try {
-      await signInWithRedirect(auth, googleProvider);
-    } catch (cause) {
-      sessionStorage.removeItem(REDIRECT_FLAG);
-      setRedirecting(false);
-      setError(cause instanceof Error ? cause.message : 'Falha ao trocar de conta.');
+    cancelOneTap();
+    signOutGoogle();
+    if (current) {
+      try {
+        await apiFetch('/auth/logout', { method: 'POST', token: current });
+      } catch {
+        // a sessão local já foi removida
+      }
     }
-  }, [queryClient]);
+    window.location.assign('/cadastro');
+  }, [token, clearSession]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      user,
+      user: session ? { email: session.email } : null,
       token,
       me,
-      isLoading: initializing || redirecting || (Boolean(token) && meLoading),
-      redirecting,
-      error,
-      signIn,
+      isLoading: exchanging || (Boolean(token) && meLoading),
+      error: error ?? (meError && !(meError instanceof ApiError && meError.status < 500 && meError.status >= 400)
+        ? 'Não foi possível verificar seu perfil.' : null),
+      canSignIn: true,
+      isGoogleConfigured: isOneTapConfigured,
+      oneTapFallback,
+      rejectedEmail,
+      promptGoogle,
+      exchangeWorkspaceTicket,
+      loginWithEmail,
+      clearRejection,
       signOut,
     }),
-    [user, token, me, initializing, redirecting, meLoading, error, signIn, signOut],
+    [session, token, me, exchanging, meLoading, error, meError, oneTapFallback, rejectedEmail, promptGoogle, exchangeWorkspaceTicket, loginWithEmail, clearRejection, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

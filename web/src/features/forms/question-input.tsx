@@ -5,25 +5,38 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import type { Answer, Question } from './model';
 
-export function QuestionInput({ question, value, onChange }: {
+export function QuestionInput({ id: inputId, question, value, error, onChange }: {
+  id?: string;
   question: Question;
+  error?: string;
   value?: Answer;
   onChange: (value: Answer) => void;
 }) {
-  const id = useId();
+  const generatedId = useId();
+  const id = inputId ?? generatedId;
+  const descriptionId = question.description ? `${id}-description` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+  const accessibility = {
+    'aria-describedby': [descriptionId, errorId].filter(Boolean).join(' ') || undefined,
+    'aria-invalid': Boolean(error),
+  };
+  const description = question.description && <p id={descriptionId} className="text-sm text-muted">{question.description}</p>;
+  const feedback = error && <p id={errorId} className="text-sm text-error">{error}</p>;
   const label = question.label + (question.required ? ' *' : '');
   const selected = Array.isArray(value) ? value : [];
   const text = typeof value === 'string' || typeof value === 'number' ? value : '';
 
   if (question.type === 'single' || question.type === 'multiple') {
     return (
-      <fieldset className="space-y-2">
+      <fieldset className="min-w-0 space-y-1">
         <legend className="text-sm font-medium">{label}</legend>
-        {question.description && <p className="text-sm text-slate-600">{question.description}</p>}
-        {question.options.map((option) => (
-          <label key={option} className="flex items-center gap-2 text-sm">
+        {description}
+        {question.options.map((option, index) => (
+          <label key={option} className="flex min-h-11 items-center gap-3 text-sm">
             <input
               type={question.type === 'single' ? 'radio' : 'checkbox'}
+              id={index === 0 ? id : undefined}
+              {...accessibility}
               name={id}
               checked={question.type === 'single' ? value === option : selected.includes(option)}
               onChange={(event) => onChange(question.type === 'single' ? option
@@ -32,25 +45,26 @@ export function QuestionInput({ question, value, onChange }: {
             {option}
           </label>
         ))}
+        {feedback}
       </fieldset>
     );
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
-      {question.description && <p className="text-sm text-slate-600">{question.description}</p>}
+      {description}
       {question.type === 'select' ? (
-        <Select id={id} value={text} onChange={(event) => onChange(event.target.value)}>
+        <Select id={id} {...accessibility} aria-required={question.required} value={text} onChange={(event) => onChange(event.target.value)}>
           <option value="">Selecione</option>
           {question.options.map((option) => <option key={option}>{option}</option>)}
         </Select>
       ) : question.type === 'paragraph' ? (
-        <textarea id={id} value={text} maxLength={2000}
-          className="min-h-24 rounded-lg border border-slate-300 p-3"
+        <textarea id={id} {...accessibility} aria-required={question.required} value={text} maxLength={2000}
+          className="min-h-24 rounded-lg border border-control p-3 text-base sm:text-sm"
           onChange={(event) => onChange(event.target.value)} />
       ) : (
-        <Input id={id} value={text} maxLength={200}
+        <Input id={id} {...accessibility} aria-required={question.required} value={text} maxLength={200}
           type={question.type === 'number' || question.type === 'date' ? question.type : 'text'}
           step={question.type === 'number' ? 'any' : undefined}
           onChange={(event) => {
@@ -59,6 +73,7 @@ export function QuestionInput({ question, value, onChange }: {
           }}
         />
       )}
+      {feedback}
     </div>
   );
 }

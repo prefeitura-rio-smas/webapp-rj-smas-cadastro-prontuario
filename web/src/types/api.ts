@@ -2,6 +2,7 @@ import type { Answer } from '@/features/forms/model';
 
 export type Role = 'admin' | 'gestor' | 'preenchedor';
 export type DbRole = 'admin' | 'preenchedor';
+export type Profile = 'master' | 'admin_orgao' | 'gestor' | 'preenchedor';
 
 export type RequestStatus =
   | 'PENDENTE'
@@ -29,8 +30,9 @@ export interface Me {
   email: string;
   nome: string | null;
   role: Role;
-  perfil?: "master" | "admin_orgao" | "gestor" | "preenchedor";
+  perfil?: Profile;
   orgaos_administrados?: OrgMembership[];
+  pode_solicitar_para_qualquer_orgao?: boolean;
   orgs: OrgMembership[];
 }
 
@@ -71,6 +73,8 @@ export interface AdminUser {
   role: DbRole;
   ativo: boolean;
   orgs: OrgMembership[];
+  perfil: Profile;
+  orgaos_administrados: OrgMembership[];
 }
 
 export interface RequestRecord {

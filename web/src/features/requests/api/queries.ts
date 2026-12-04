@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api-client';
 import type { RequestCreate, RequestRecord } from '@/types/api';
 
+// Default page size of GET /requests.
+export const REQUESTS_PAGE_LIMIT = 500;
+
 export function useRequests(token: string | null) {
   return useQuery({
     queryKey: ['requests', token],
@@ -40,8 +43,13 @@ export function useUpdateRequestStatus(token: string | null) {
         method: 'PATCH',
         body: { status, email_enviado },
       }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['requests'] });
+    onSuccess: async (updated) => {
+      const queryKey = ['requests', token];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<RequestRecord[]>(queryKey, (records) =>
+        records?.map((record) => record.id === updated.id ? updated : record),
+      );
+      await queryClient.invalidateQueries({ queryKey });
     },
   });
 }

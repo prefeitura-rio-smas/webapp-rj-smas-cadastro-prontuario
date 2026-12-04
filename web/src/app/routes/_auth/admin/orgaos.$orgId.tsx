@@ -1,11 +1,14 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { Link, createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import { PageHeading } from '@/components/page-heading';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { OrgAdmins } from '@/features/admin/org-admins';
+import { orgSectionControl, orgSectionIdle, orgSections } from '@/features/admin/org-sections';
 import {
   useAddGestor,
   useAdminOrg,
@@ -23,16 +26,25 @@ import {
 } from '@/features/catalog/api/queries';
 import { CatalogSection } from '@/features/catalog/components/catalog-section';
 import { FormEditor } from '@/features/forms/form-editor';
+import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 
+type AdminOrgTab = (typeof orgSections)[number]['id'];
+
 export const Route = createFileRoute('/_auth/admin/orgaos/$orgId')({
+  validateSearch: (search: Record<string, unknown>): { secao?: AdminOrgTab } => {
+    const section = search.secao;
+    return {
+      secao: orgSections.find(({ id }) => id === section)?.id,
+    };
+  },
   component: AdminOrgDetailPage,
 });
 
-type AdminOrgTab = 'unidades' | 'profissoes' | 'formulario' | 'gestao';
-
 function AdminOrgDetailPage() {
   const { orgId: rawOrgId } = Route.useParams();
+  const { secao } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const orgId = Number(rawOrgId);
   const { token, me } = useAuth();
   const detail = useAdminOrg(token, orgId);
@@ -47,68 +59,62 @@ function AdminOrgDetailPage() {
   const createType = useCreateProfessionalType(token, orgId);
   const updateType = useUpdateProfessionalType(token, orgId);
 
-  const [tab, setTab] = useState<AdminOrgTab>('unidades');
   const [nome, setNome] = useState('');
   const [sigla, setSigla] = useState('');
   const [gestorEmail, setGestorEmail] = useState('');
 
-  if (detail.isLoading) return <p className="text-sm text-slate-600">Carregando…</p>;
-  if (detail.isError) return <p className="text-sm text-red-700">Órgão não encontrado.</p>;
+  if (detail.isLoading) return <Spinner label="Carregando órgão…" />;
+  if (detail.isError) {
+    const notFound = detail.error instanceof ApiError && detail.error.status === 404;
+    return <p role="alert" className="text-sm text-error">{notFound ? 'Órgão não encontrado.' : 'Falha ao carregar o órgão.'}</p>;
+  }
   if (!detail.data) return null;
 
   const org = detail.data.org;
   const isMaster = me?.role === 'admin';
-  const activeUnitsCount = (units.data ?? []).filter((unit) => unit.ativo).length;
-  const activeTypesCount = (types.data ?? []).filter((type) => type.ativo).length;
-  const activeGestoresCount = detail.data.gestores.filter((gestor) => gestor.ativo).length;
-
-  const tabs: { id: AdminOrgTab; label: string; badge?: number }[] = [
-    { id: 'unidades', label: 'Unidades', badge: activeUnitsCount },
-    { id: 'profissoes', label: 'Tipos de profissional', badge: activeTypesCount },
-    ...(isMaster
-      ? [
-          { id: 'formulario' as const, label: 'Formulário' },
-          { id: 'gestao' as const, label: 'Equipe e órgão', badge: activeGestoresCount },
-        ]
-      : []),
-  ];
+  const counts: Partial<Record<AdminOrgTab, number>> = {
+    unidades: units.data?.filter((unit) => unit.ativo).length,
+    profissoes: types.data?.filter((type) => type.ativo).length,
+  };
+  const tabs = orgSections.filter(({ masterOnly }) => isMaster || !masterOnly);
+  const tab = tabs.find((item) => item.id === secao)?.id ?? 'unidades';
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5">
+      <Link to="/admin" className="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-brand underline">Voltar aos órgãos</Link>
+      <div className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">{org.nome}</h2>
+          <PageHeading title={org.nome} />
           {org.sigla || !org.ativo ? (
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-muted">
               {[org.sigla, org.ativo ? null : 'inativo'].filter(Boolean).join(' · ')}
             </p>
           ) : null}
         </div>
 
-        <div role="tablist" aria-label="Seções do órgão" className="flex flex-wrap gap-1 border-t border-slate-100 pt-3">
+        <div role="group" aria-label="Seções do órgão" className={cn('flex flex-wrap border-t border-line pt-3', isMaster ? 'gap-2' : 'gap-1')}>
           {tabs.map((item) => (
             <button
               key={item.id}
               type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              onClick={() => setTab(item.id)}
+              aria-pressed={tab === item.id}
+              onClick={() => void navigate({ search: { secao: item.id }, replace: true })}
               className={cn(
-                'inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
-                tab === item.id
-                  ? 'bg-sky-50 text-sky-800'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                isMaster ? orgSectionControl : 'inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                isMaster
+                  ? (tab === item.id ? 'border-action bg-action text-on-action hover:bg-action-hover' : orgSectionIdle)
+                  : (tab === item.id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-surface-muted hover:text-ink'),
               )}
             >
               <span>{item.label}</span>
-              {item.badge !== undefined ? (
+              {counts[item.id] !== undefined ? (
                 <span
                   className={cn(
                     'rounded-full px-2 py-0.5 text-xs',
-                    tab === item.id ? 'bg-sky-100 text-sky-900' : 'bg-slate-100 text-slate-600',
+                    tab === item.id ? 'bg-brand-soft text-brand' : 'bg-surface-muted text-muted',
                   )}
                 >
-                  {item.badge}
+                  {counts[item.id]}
                 </span>
               ) : null}
             </button>
@@ -116,7 +122,8 @@ function AdminOrgDetailPage() {
         </div>
       </div>
 
-      {tab === 'unidades' ? (
+      {tab === 'unidades' && units.isError && <p role="alert" className="text-sm text-error">Falha ao carregar as unidades.</p>}
+      {tab === 'unidades' && (!units.isError || units.data) ? (
         <CatalogSection
           title="Unidades"
           description="Lista usada no formulário deste órgão."
@@ -135,7 +142,8 @@ function AdminOrgDetailPage() {
         />
       ) : null}
 
-      {tab === 'profissoes' ? (
+      {tab === 'profissoes' && types.isError && <p role="alert" className="text-sm text-error">Falha ao carregar os tipos de profissional.</p>}
+      {tab === 'profissoes' && (!types.isError || types.data) ? (
         <CatalogSection
           title="Tipos de profissional (profissões)"
           description="Profissões exibidas no formulário deste órgão."
@@ -159,7 +167,7 @@ function AdminOrgDetailPage() {
       ) : null}
 
       {tab === 'gestao' && isMaster ? (
-        <div className="flex flex-col gap-6">
+        <section aria-label="Equipe e órgão" className="flex flex-col gap-6">
           <Card>
             <CardHeader>
               <CardTitle>Dados do órgão</CardTitle>
@@ -168,14 +176,17 @@ function AdminOrgDetailPage() {
             <CardContent>
               <form
                 className="flex flex-wrap items-end gap-3"
-                onSubmit={async (event) => {
+                onSubmit={(event) => {
                   event.preventDefault();
-                  await updateOrg.mutateAsync({
+                  updateOrg.mutate({
                     nome: nome.trim() || undefined,
                     sigla: sigla.trim() || undefined,
+                  }, {
+                    onSuccess: () => {
+                      setNome('');
+                      setSigla('');
+                    },
                   });
-                  setNome('');
-                  setSigla('');
                 }}
               >
                 <div className="flex flex-col gap-1">
@@ -202,13 +213,14 @@ function AdminOrgDetailPage() {
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={updateOrg.isPending}
                   onClick={() => updateOrg.mutate({ ativo: !org.ativo })}
                 >
                   {org.ativo ? 'Desativar órgão' : 'Reativar órgão'}
                 </Button>
               </form>
               {updateOrg.isError ? (
-                <p className="mt-2 text-sm text-red-700">{updateOrg.error.message}</p>
+                <p role="alert" className="mt-2 text-sm text-error">{updateOrg.error.message}</p>
               ) : null}
             </CardContent>
           </Card>
@@ -219,18 +231,17 @@ function AdminOrgDetailPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Gestores</CardTitle>
-                <CardDescription>Quem gerencia as solicitações deste órgão.</CardDescription>
+                <CardDescription>Quem pode consultar e abrir solicitações neste órgão.</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
                 <form
-                  className="flex items-end gap-2"
-                  onSubmit={async (event) => {
+                  className="flex flex-col items-start gap-2 sm:flex-row sm:items-end"
+                  onSubmit={(event) => {
                     event.preventDefault();
-                    await addGestor.mutateAsync(gestorEmail.trim());
-                    setGestorEmail('');
+                    addGestor.mutate(gestorEmail.trim(), { onSuccess: () => setGestorEmail('') });
                   }}
                 >
-                  <div className="flex flex-1 flex-col gap-1">
+                  <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:flex-1">
                     <Label htmlFor="gestor">E-mail @prefeitura.rio</Label>
                     <Input
                       id="gestor"
@@ -244,21 +255,21 @@ function AdminOrgDetailPage() {
                     Adicionar
                   </Button>
                 </form>
-                {addGestor.isError ? (
-                  <p className="text-sm text-red-700">{addGestor.error.message}</p>
-                ) : null}
-                <ul className="divide-y divide-slate-100">
+                {addGestor.isError && <p role="alert" className="text-sm text-error">{addGestor.error.message}</p>}
+                {removeGestor.isError && <p role="alert" className="text-sm text-error">{removeGestor.error.message}</p>}
+                <ul className="divide-y divide-line">
                   {detail.data.gestores.map((gestor) => (
-                    <li key={gestor.user_id} className="flex items-center justify-between gap-3 py-2">
+                    <li key={gestor.user_id} className="flex flex-wrap items-center justify-between gap-3 py-2">
                       <div>
-                        <p className="text-sm text-slate-800">{gestor.email}</p>
-                        {!gestor.ativo ? <p className="text-xs text-slate-500">inativo</p> : null}
+                        <p className="text-sm wrap-anywhere text-ink">{gestor.email}</p>
+                        {!gestor.ativo ? <p className="text-xs text-subtle">inativo</p> : null}
                       </div>
                       {gestor.ativo ? (
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => void removeGestor.mutateAsync(gestor.user_id)}
+                          disabled={removeGestor.isPending}
+                          onClick={() => removeGestor.mutate(gestor.user_id)}
                         >
                           Remover
                         </Button>
@@ -266,13 +277,13 @@ function AdminOrgDetailPage() {
                     </li>
                   ))}
                   {detail.data.gestores.length === 0 ? (
-                    <li className="py-2 text-sm text-slate-600">Nenhum gestor vinculado.</li>
+                    <li className="py-2 text-sm text-muted">Nenhum gestor vinculado.</li>
                   ) : null}
                 </ul>
               </CardContent>
             </Card>
           </div>
-        </div>
+        </section>
       ) : null}
     </div>
   );

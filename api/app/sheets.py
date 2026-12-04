@@ -1,6 +1,19 @@
 from __future__ import annotations
 
 import sqlite3
+from typing import Any
+
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def sanitize_sheet_cell(value: Any) -> Any:
+    """Neutraliza Formula/CSV Injection antes de gravar em Google Sheets ou CSV."""
+    if not isinstance(value, str) or not value:
+        return value
+    stripped = value.lstrip(" ")
+    if value.startswith(_FORMULA_PREFIXES) or stripped.startswith(_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
 
 
 def enqueue_sheet_sync(

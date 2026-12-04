@@ -78,7 +78,7 @@ export function FormEditor({ orgId, token, master, active = true }: { orgId: num
         {draft.isError && <p role="alert">{draft.error.message}</p>}
         {draft.data && (
           <>
-            <details className="rounded-lg border border-slate-200 p-3 text-sm">
+            <details className="rounded-lg border border-line p-3 text-sm">
               <summary className="cursor-pointer font-medium">Base obrigatória</summary>
               <p className="mt-2">E-mail do solicitante, órgão, unidade, tipo de profissional, tipo de conta, tipo de solicitação,
                 nome, e-mail do profissional e declaração de ciência{draft.data.published.model === 'smas' ? ', CPF' : ''}.</p>
@@ -89,8 +89,8 @@ export function FormEditor({ orgId, token, master, active = true }: { orgId: num
                 Ativar modelo SMAS
               </Button>
             )}
-            <fieldset disabled={action.isPending} className="space-y-4">
-              <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+            <fieldset disabled={action.isPending} className="min-w-0 space-y-4">
+              <fieldset className="min-w-0 space-y-2 rounded-lg border border-line p-3">
                 <legend className="px-1 text-sm font-medium">Perguntas opcionais do modelo</legend>
                 {optionalFields(draft.data.published.model).map((field) => (
                   <label key={field} className="flex items-center gap-2 text-sm">
@@ -103,8 +103,8 @@ export function FormEditor({ orgId, token, master, active = true }: { orgId: num
                 ))}
               </fieldset>
               {questions.map((question, index) => (
-                <fieldset key={question.id} className="space-y-2 rounded-lg border border-slate-200 p-3">
-                  <legend className="px-1 text-sm font-medium break-words">
+                <fieldset key={question.id} className="min-w-0 space-y-2 rounded-lg border border-line p-3">
+                  <legend className="px-1 text-sm font-medium wrap-anywhere">
                     {question.label.trim() || `Pergunta extra ${index + 1}`}
                   </legend>
                   <Input aria-label="Enunciado" placeholder="Enunciado da pergunta" value={question.label} maxLength={200}
@@ -119,7 +119,7 @@ export function FormEditor({ orgId, token, master, active = true }: { orgId: num
                   </Select>
                   {hasOptions(question.type) && (
                     <textarea aria-label="Opções, uma por linha" placeholder="Uma opção por linha"
-                      className="w-full rounded-lg border p-2" value={question.options.join('\n')}
+                      className="w-full rounded-lg border border-control bg-surface p-2 text-ink" value={question.options.join('\n')}
                       onChange={(event) => update(question.id, { options: event.target.value.split('\n') })} />
                   )}
                   <label className="flex gap-2 text-sm">
@@ -137,7 +137,7 @@ export function FormEditor({ orgId, token, master, active = true }: { orgId: num
                   </div>
                 </fieldset>
               ))}
-              <div className="flex flex-wrap gap-2">
+              <div className="grid gap-2 border-t border-line pt-4 sm:flex sm:flex-wrap">
                 <Button variant="outline" onClick={() => {
                   setChanges([...questions, {
                     id: crypto.randomUUID(), label: '', description: '', type: 'text', required: false, options: [],
@@ -147,15 +147,17 @@ export function FormEditor({ orgId, token, master, active = true }: { orgId: num
                 <Button variant="outline" aria-expanded={preview} onClick={() => setPreview(!preview)}>
                   {preview ? 'Fechar prévia' : 'Prévia das perguntas extras'}
                 </Button>
-                <Button onClick={() => action.mutate('publish')}>Publicar formulário</Button>
+                <Button onClick={() => action.mutate('publish')}>
+                  {action.isPending && action.variables === 'publish' ? 'Publicando…' : 'Publicar formulário'}
+                </Button>
               </div>
             </fieldset>
             {preview && questions.filter((question) => question.label.trim()).map((question) => (
               <QuestionInput key={question.id} question={question} value={answers[question.id]}
                 onChange={(value) => setAnswers({ ...answers, [question.id]: value })} />
             ))}
-            {message && <p role="status">{message}</p>}
-            {action.isError && <p role="alert">{action.error.message}</p>}
+            {message && <p role="status" className="rounded-lg bg-success-soft p-3 text-sm text-success">{message}</p>}
+            {action.isError && <p role="alert" className="rounded-lg bg-error-soft p-3 text-sm text-error">{action.error.message}</p>}
           </>
         )}
       </CardContent>

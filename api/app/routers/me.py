@@ -17,4 +17,5 @@ def read_me(user: dict = Depends(get_current_user)) -> Me:
         orgs=user["orgs"],
         perfil=user["perfil"],
         orgaos_administrados=user["orgaos_administrados"],
+        pode_solicitar_para_qualquer_orgao=user["pode_solicitar_para_qualquer_orgao"],
     )

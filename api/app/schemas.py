@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+from datetime import date
+from math import isfinite
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, TypeAdapter, field_validator
@@ -9,6 +11,7 @@ from .forms import ACCOUNT_TYPES
 
 Role = Literal["admin", "gestor", "preenchedor"]
 DbRole = Literal["admin", "preenchedor"]
+Profile = Literal["master", "admin_orgao", "gestor", "preenchedor"]
 RequestStatus = Literal["PENDENTE", "EM_ANDAMENTO", "FEITO", "JA_EXISTENTE", "CANCELADO"]
 
 _EMAIL_ADAPTER = TypeAdapter(EmailStr)
@@ -37,8 +40,9 @@ class Me(BaseModel):
     nome: str | None = None
     role: Role
     orgs: list[OrgMembership]
-    perfil: Literal["master", "admin_orgao", "gestor", "preenchedor"]
+    perfil: Profile
     orgaos_administrados: list[OrgMembership]
+    pode_solicitar_para_qualquer_orgao: bool
 
 
 class Org(BaseModel):
@@ -86,10 +90,12 @@ class AdminUser(BaseModel):
     role: DbRole
     ativo: bool
     orgs: list[OrgMembership]
+    perfil: Profile
+    orgaos_administrados: list[OrgMembership]
 
 
 class RequestCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     org_id: int = Field(gt=0)
     unit_id: int = Field(gt=0)
@@ -124,7 +130,7 @@ class RequestCreate(BaseModel):
     @classmethod
     def validate_cpf(cls, value: str | None) -> str | None:
         if value is None or not value.strip():
-            return value
+            return None
 
         cpf = value.strip()
         if not re.fullmatch(r"(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})", cpf):
@@ -138,13 +144,28 @@ class RequestCreate(BaseModel):
             total = sum(digit * (length + 1 - index) for index, digit in enumerate(digits[:length]))
             if (total * 10 % 11) % 10 != digits[length]:
                 raise ValueError("CPF inválido.")
-        return value
+        return cpf
+
+    @field_validator("data_nascimento")
+    @classmethod
+    def validate_data_nascimento(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+
+        text = value.strip()
+        try:
+            parsed = date.fromisoformat(text)
+        except ValueError as exc:
+            raise ValueError("Data de nascimento inválida.") from exc
+        if parsed.isoformat() != text or parsed.year < 1900 or parsed > date.today():
+            raise ValueError("Data de nascimento inválida.")
+        return text
 
     @field_validator("telefone")
     @classmethod
     def validate_telefone(cls, value: str | None) -> str | None:
         if value is None or not value.strip():
-            return value
+            return None
 
         phone = value.strip()
         if not re.fullmatch(r"\+?[0-9\s().-]+", phone):
@@ -165,13 +186,13 @@ class RequestCreate(BaseModel):
             raise ValueError("Telefone inválido.")
         if len(digits) == 10 and subscriber[0] not in "2345":
             raise ValueError("Telefone inválido.")
-        return value
+        return phone
 
     @field_validator("tipo_conta")
     @classmethod
     def validate_tipo_conta(cls, value: str | None) -> str | None:
         if value is None or not value.strip():
-            return value
+            return None
         if value not in ACCOUNT_TYPES:
             raise ValueError("Tipo de conta inválido.")
         return value
@@ -180,8 +201,28 @@ class RequestCreate(BaseModel):
     @classmethod
     def validate_optional_email(cls, value: str | None) -> str | None:
         if value is None or not value.strip():
-            return value
-        _EMAIL_ADAPTER.validate_python(value.strip())
+            return None
+        normalized = value.strip().lower()
+        _EMAIL_ADAPTER.validate_python(normalized)
+        return normalized
+
+    @field_validator("respostas_extras")
+    @classmethod
+    def validate_respostas_extras(
+        cls, value: dict[str, str | int | float | list[str] | None]
+    ) -> dict[str, str | int | float | list[str] | None]:
+        if len(value) > 100:
+            raise ValueError("Número máximo de respostas extras excedido.")
+        for key, item in value.items():
+            if not key or len(key) > 64:
+                raise ValueError("Identificador de pergunta inválido.")
+            if isinstance(item, str) and len(item) > 2000:
+                raise ValueError("Resposta excede o tamanho máximo permitido.")
+            if isinstance(item, float) and not isfinite(item):
+                raise ValueError("Valor numérico inválido.")
+            if isinstance(item, list):
+                if len(item) > 50 or any(len(entry) > 200 for entry in item):
+                    raise ValueError("Lista de respostas excede o limite permitido.")
         return value
 
 
@@ -228,7 +269,7 @@ class RequestOut(BaseModel):
 
 
 class StatusUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     status: RequestStatus
     obs: str | None = Field(default=None, max_length=2000)
@@ -237,7 +278,7 @@ class StatusUpdate(BaseModel):
 
 
 class OrgCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     slug: str | None = Field(default=None, pattern=r"^[a-z0-9-]{2,50}$")
     nome: str = Field(min_length=2, max_length=200)
@@ -245,7 +286,7 @@ class OrgCreate(BaseModel):
 
 
 class OrgUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     nome: str | None = Field(default=None, min_length=2, max_length=200)
     sigla: str | None = Field(default=None, max_length=30)
@@ -253,7 +294,7 @@ class OrgUpdate(BaseModel):
 
 
 class GestorCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     email: EmailStr
 
@@ -265,14 +306,14 @@ class UserRoleUpdate(BaseModel):
 
 
 class UnitCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     nome: str = Field(min_length=2, max_length=200)
     ordem: int = 0
 
 
 class UnitUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     nome: str | None = Field(default=None, min_length=2, max_length=200)
     ativo: bool | None = None
@@ -280,14 +321,14 @@ class UnitUpdate(BaseModel):
 
 
 class ProfessionalTypeCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     nome: str = Field(min_length=2, max_length=200)
     ordem: int = 0
 
 
 class ProfessionalTypeUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     nome: str | None = Field(default=None, min_length=2, max_length=200)
     ativo: bool | None = None

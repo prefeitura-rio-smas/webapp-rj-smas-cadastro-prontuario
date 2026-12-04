@@ -1,0 +1,87 @@
+import { Link } from '@tanstack/react-router';
+import { ArrowRight, Building2, ClipboardList, UsersRound } from 'lucide-react';
+
+import { PageHeading } from '@/components/page-heading';
+import { Card } from '@/components/ui/card';
+import { Spinner } from '@/components/ui/spinner';
+import { useAdminOrgs } from '@/features/admin/api/queries';
+import { REQUESTS_PAGE_LIMIT, useRequests } from '@/features/requests/api/queries';
+
+const actionClass = 'inline-flex min-h-11 w-fit items-center gap-2 rounded-lg text-sm font-semibold text-brand hover:underline';
+const iconClass = 'size-9 shrink-0 rounded-lg bg-brand-soft p-2 text-brand';
+const metricClass = 'mt-1 text-2xl font-bold tabular-nums text-ink';
+
+export function MasterDashboard({ token }: { token: string | null }) {
+  const orgs = useAdminOrgs(token);
+  const requests = useRequests(token);
+  const active = orgs.data?.filter((org) => org.ativo).length ?? 0;
+  const indicators = [
+    { label: 'Pendentes', value: requests.data?.filter((request) => request.status === 'PENDENTE').length },
+    { label: 'Em andamento', value: requests.data?.filter((request) => request.status === 'EM_ANDAMENTO').length },
+    { label: 'Concluídas', value: requests.data?.filter((request) => request.status === 'FEITO').length },
+    { label: 'Total carregado', value: requests.data?.length },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <PageHeading title="Painel Master" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Card className="flex flex-col gap-3 p-4 sm:p-5">
+          <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
+            <Building2 className={iconClass} aria-hidden="true" />
+            Órgãos
+          </h2>
+          {orgs.isLoading && <Spinner label="Carregando órgãos…" />}
+          {orgs.isError && <p role="alert" className="text-sm text-error">Falha ao carregar os órgãos.</p>}
+          {orgs.data && (
+            <dl className="flex gap-8">
+              <div><dt className="text-sm text-muted">Ativos</dt><dd className={metricClass}>{active}</dd></div>
+              <div><dt className="text-sm text-muted">Inativos</dt><dd className={metricClass}>{orgs.data.length - active}</dd></div>
+            </dl>
+          )}
+          <Link to="/admin" hash="novo-orgao" className={`${actionClass} mt-auto`}>
+            Cadastro de órgãos <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+          </Link>
+        </Card>
+        <Card className="flex flex-col gap-3 p-4 sm:p-5">
+          <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
+            <UsersRound className={iconClass} aria-hidden="true" />
+            Usuários e permissões
+          </h2>
+          <p className="text-sm text-muted">Consulte perfis e vínculos por órgão e gerencie o acesso Master.</p>
+          <Link to="/admin/usuarios" className={`${actionClass} mt-auto`}>
+            Gerenciar usuários <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+          </Link>
+        </Card>
+      </div>
+      <Card className="space-y-3 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+          <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
+            <ClipboardList className={iconClass} aria-hidden="true" />
+            Fila global de solicitações
+          </h2>
+          <Link to="/admin/solicitacoes" className={actionClass}>
+            Abrir fila global <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+          </Link>
+        </div>
+        {requests.isLoading && <Spinner label="Carregando indicadores…" />}
+        {requests.isError && <p role="alert" className="text-sm text-error">Falha ao carregar os indicadores da fila.</p>}
+        {requests.data && (
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {indicators.map(({ label, value }) => (
+              <div key={label} className="rounded-lg bg-surface-muted p-3">
+                <dt className="text-sm text-muted">{label}</dt>
+                <dd className={metricClass}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {requests.data && requests.data.length >= REQUESTS_PAGE_LIMIT && (
+          <p className="text-sm text-muted">
+            Os indicadores consideram os {REQUESTS_PAGE_LIMIT} registros carregados mais recentes.
+          </p>
+        )}
+      </Card>
+    </div>
+  );
+}

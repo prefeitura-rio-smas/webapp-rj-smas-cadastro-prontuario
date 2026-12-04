@@ -72,7 +72,7 @@ export function CatalogSection({
           <CardTitle>{title}</CardTitle>
           <CardDescription>{description}</CardDescription>
         </div>
-        <span className="inline-flex w-fit items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+        <span className="inline-flex w-fit items-center rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-muted">
           {activeCount} {activeCount === 1 ? 'ativo' : 'ativos'} de {items.length}
         </span>
       </CardHeader>
@@ -88,7 +88,7 @@ export function CatalogSection({
               setNewName('');
             }}
           >
-            <div className="flex min-w-56 flex-1 flex-col gap-1">
+            <div className="flex w-full min-w-0 flex-col sm:w-auto sm:flex-1 gap-1">
               <Label htmlFor={inputId}>{addLabel}</Label>
               <Input
                 id={inputId}
@@ -104,12 +104,12 @@ export function CatalogSection({
           </form>
         ) : null}
 
-        {addError ? <p className="text-sm text-red-700">{addError}</p> : null}
+        {addError ? <p className="text-sm text-error">{addError}</p> : null}
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-52 flex-1">
+          <div className="relative w-full min-w-0 sm:w-auto sm:flex-1">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle"
               aria-hidden="true"
             />
             <Input
@@ -124,14 +124,14 @@ export function CatalogSection({
                 type="button"
                 aria-label="Limpar busca"
                 onClick={() => setQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-subtle hover:bg-surface-muted hover:text-muted"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             ) : null}
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-surface-muted p-1 text-xs">
             {(
               [
                 ['all', `Todos (${items.length})`],
@@ -142,12 +142,13 @@ export function CatalogSection({
               <button
                 key={key}
                 type="button"
+                aria-pressed={filter === key}
                 onClick={() => setFilter(key)}
                 className={cn(
-                  'rounded-md px-2.5 py-1 font-medium transition-colors',
+                  'min-h-10 rounded-md px-2.5 font-medium transition-colors',
                   filter === key
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900',
+                    ? 'bg-surface text-ink shadow-xs'
+                    : 'text-muted hover:text-ink',
                 )}
               >
                 {label}
@@ -157,13 +158,13 @@ export function CatalogSection({
         </div>
 
         {isLoading ? (
-          <p className="text-sm text-slate-600">Carregando…</p>
+          <p className="text-sm text-muted">Carregando…</p>
         ) : filtered.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-slate-200 py-6 text-center text-sm text-slate-600">
+          <p className="rounded-lg border border-dashed border-line py-6 text-center text-sm text-muted">
             {items.length === 0 ? emptyMessage : 'Nenhum item encontrado para o filtro atual.'}
           </p>
         ) : (
-          <div className="max-h-96 overflow-y-auto pr-1">
+          <div className="lg:max-h-96 lg:overflow-y-auto lg:pr-1">
             <ul className="grid gap-2 sm:grid-cols-2">
               {filtered.map((item) => (
                 <li
@@ -171,19 +172,19 @@ export function CatalogSection({
                   className={cn(
                     'flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm',
                     item.ativo
-                      ? 'border-slate-200 bg-white text-slate-800'
-                      : 'border-slate-200 bg-slate-50 text-slate-400',
+                      ? 'border-line bg-surface text-ink'
+                      : 'border-line bg-surface-muted text-muted',
                   )}
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span
                       className={cn(
                         'h-2 w-2 shrink-0 rounded-full',
-                        item.ativo ? 'bg-emerald-500' : 'bg-slate-300',
+                        item.ativo ? 'bg-active-dot' : 'bg-inactive-dot',
                       )}
                       aria-hidden="true"
                     />
-                    <span className="truncate" title={item.nome}>
+                    <span className="wrap-anywhere">
                       {item.nome}
                     </span>
                   </div>
@@ -204,7 +205,7 @@ export function CatalogSection({
         )}
 
         {query || filter !== 'all' ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-subtle">
             Exibindo {filtered.length} de {items.length}.
           </p>
         ) : null}

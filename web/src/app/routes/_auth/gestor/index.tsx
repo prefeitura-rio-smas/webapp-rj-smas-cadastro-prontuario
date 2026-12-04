@@ -1,6 +1,8 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link, Navigate } from '@tanstack/react-router';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeading } from '@/components/page-heading';
+import { Card, CardContent } from '@/components/ui/card';
+import { OrgCard, orgCardLink } from '@/features/admin/org-card';
 import { useAuth } from '@/features/auth/auth-provider';
 
 export const Route = createFileRoute('/_auth/gestor/')({
@@ -11,34 +13,26 @@ function GestorOrgsPage() {
   const { me } = useAuth();
   const orgs = me?.orgs ?? [];
 
-  if (orgs.length === 0) {
-    return (
-      <Card>
-        <CardContent className="text-sm text-slate-600">
-          Você ainda não está vinculado a nenhum órgão como gestor. Peça ao administrador do GDS para
-          fazer o vínculo.
-        </CardContent>
-      </Card>
-    );
-  }
+  if (me?.perfil === 'admin_orgao') return <Navigate to="/admin" replace />;
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      {orgs.map((org) => (
-        <Card key={org.id}>
-          <CardHeader>
-            <CardTitle className="text-base">{org.nome}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Link
-              to="/gestor/orgaos/$orgId"
-              params={{ orgId: String(org.id) }}
-              className="text-sm font-medium text-sky-700 hover:underline"
-            >
-              Gerenciar unidades, tipos e solicitações
-            </Link>
+      <div className="sm:col-span-2">
+        <PageHeading title="Meus órgãos" />
+      </div>
+      {orgs.length === 0 && (
+        <Card className="sm:col-span-2">
+          <CardContent className="text-sm text-muted">
+            Você ainda não está vinculado a nenhum órgão como gestor. Peça ao administrador do GDS para revisar seu vínculo.
           </CardContent>
         </Card>
+      )}
+      {orgs.map((org) => (
+        <OrgCard key={org.id} name={org.nome}>
+          <Link to="/gestor/orgaos/$orgId" params={{ orgId: String(org.id) }} className={orgCardLink}>
+            Ver solicitações
+          </Link>
+        </OrgCard>
       ))}
     </div>
   );

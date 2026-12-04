@@ -1,9 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import type { RequestRecord } from '@/types/api';
 import { RequestsTable } from './requests-table';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const request: RequestRecord = {
   id: 1, protocolo: 'PRT-1', org_id: 1, org_nome: 'Órgão Teste',
@@ -15,6 +20,9 @@ const request: RequestRecord = {
 };
 
 it('abre por teclado, mostra os dados do registro e mantém a ação de status', async () => {
+  const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+  vi.spyOn(media, 'matches', 'get').mockReturnValue(true);
+  vi.spyOn(window, 'matchMedia').mockReturnValue(media);
   const user = userEvent.setup();
   const onStatusChange = vi.fn();
   render(<RequestsTable requests={[
@@ -41,4 +49,25 @@ it('abre por teclado, mostra os dados do registro e mantém a ação de status',
 
   await user.click(screen.getByRole('button', { name: 'Fechar detalhes de PRT-2' }));
   expect(screen.queryByText('Dados para criar a conta')).not.toBeInTheDocument();
+});
+
+it('oculta o painel durante o fechamento e cancela o descarte se ele for reaberto', async () => {
+  const user = userEvent.setup();
+  render(<RequestsTable requests={[request]} />);
+
+  const button = screen.getByRole('button', { name: 'Ver detalhes de PRT-1' });
+  await user.click(button);
+  const panel = document.getElementById(button.getAttribute('aria-controls') ?? '');
+  expect(panel).not.toBeNull();
+
+  await user.click(button);
+  expect(button).toHaveFocus();
+  expect(panel).toHaveAttribute('aria-hidden', 'true');
+  expect(panel).toHaveAttribute('inert');
+  await user.click(button);
+  expect(panel).not.toHaveAttribute('aria-hidden');
+  expect(panel).not.toHaveAttribute('inert');
+
+  await user.click(button);
+  await waitFor(() => expect(panel).not.toBeInTheDocument());
 });

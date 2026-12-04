@@ -1,38 +1,39 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { useMemo } from 'react';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
-import { useRequests, useUpdateRequestStatus } from '@/features/requests/api/queries';
-import { RequestsTable } from '@/features/requests/components/requests-table';
+import { useRequests } from '@/features/requests/api/queries';
+import { RequestsPanel } from '@/features/requests/components/requests-panel';
+import { readRequestTypeFilter, type RequestTypeFilter } from '@/features/requests/request-type';
 
 export const Route = createFileRoute('/_auth/gestor/solicitacoes')({
+  validateSearch: (search: Record<string, unknown>): { tipo?: RequestTypeFilter } => ({
+    tipo: readRequestTypeFilter(search.tipo),
+  }),
   component: GestorRequestsPage,
 });
 
 function GestorRequestsPage() {
-  const { token } = useAuth();
+  const { token, me } = useAuth();
+  const { tipo } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const requests = useRequests(token);
-  const updateStatus = useUpdateRequestStatus(token);
+  const orgRequests = useMemo(
+    () => requests.data?.filter((request) => me?.role === 'admin' || me?.orgs.some((org) => org.id === request.org_id)),
+    [requests.data, me],
+  );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Solicitações dos meus órgãos</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {requests.isLoading ? <Spinner /> : null}
-        {requests.isError ? (
-          <p className="text-sm text-red-700">Falha ao carregar: {requests.error.message}</p>
-        ) : null}
-        {updateStatus.isError ? (
-          <p className="mb-2 text-sm text-red-700">{updateStatus.error.message}</p>
-        ) : null}
-        <RequestsTable
-          requests={requests.data ?? []}
-          onStatusChange={(requestId, status) => updateStatus.mutate({ requestId, status })}
-        />
-      </CardContent>
-    </Card>
+    <RequestsPanel
+      title="Solicitações dos meus órgãos"
+      listTitle="Fila de solicitações"
+      requests={orgRequests}
+      loading={requests.isLoading}
+      error={requests.error}
+      typeFilter={{
+        value: tipo,
+        onChange: (value) => void navigate({ search: { tipo: value } }),
+      }}
+    />
   );
 }

@@ -2,7 +2,7 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..auth import get_current_user, require_admin
+from ..auth import require_admin
 from ..db import SCHEMA_PATH, get_db
 from ..forms import Draft, OPTIONAL_FIELDS, published_form, seed_smas_professional_types
 
@@ -54,7 +54,7 @@ def publish(db, org_id, model, questions, hidden_fields):
 
 
 @router.get("")
-def get_form(org_id: int, user: dict = Depends(get_current_user), db=Depends(get_db)):
+def get_form(org_id: int, db=Depends(get_db)):
     find_org(db, org_id, active=True)
     return published_form(db, org_id)
 

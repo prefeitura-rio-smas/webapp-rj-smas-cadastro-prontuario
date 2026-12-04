@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 from .config import get_settings
@@ -33,9 +34,12 @@ def get_db() -> Iterator[sqlite3.Connection]:
 
 def init_db() -> None:
     schema = SCHEMA_PATH.read_text(encoding="utf-8")
-    with connect() as connection:
+    with closing(connect()) as connection, connection:
         connection.executescript(schema)
         columns = {row["name"] for row in connection.execute("PRAGMA table_info(requests)")}
         if "tipo_conta" not in columns:
             connection.execute("ALTER TABLE requests ADD COLUMN tipo_conta TEXT")
+        session_columns = {row["name"] for row in connection.execute("PRAGMA table_info(sessions)")}
+        if "verified" not in session_columns:
+            connection.execute("ALTER TABLE sessions ADD COLUMN verified INTEGER NOT NULL DEFAULT 1")
         seed_smas_professional_types(connection)

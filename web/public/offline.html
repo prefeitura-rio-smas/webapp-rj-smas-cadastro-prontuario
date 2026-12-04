@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#193257" />
+    <title>Sem conexão — Cadastro Prontuário Social</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --canvas: #f4f6f9;
+        --surface: #ffffff;
+        --ink: #142239;
+        --muted: #465972;
+        --line: #d7e0eb;
+        --action: #193257;
+        --action-hover: #122541;
+        --on-action: #ffffff;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --canvas: #0e1624;
+          --surface: #152133;
+          --ink: #eef4fc;
+          --muted: #b7c7da;
+          --line: #32455f;
+          --action: #a9ccff;
+          --action-hover: #c8dfff;
+          --on-action: #12243e;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      main {
+        width: min(100%, 26rem);
+        padding: 2rem;
+        border: 1px solid var(--line);
+        border-radius: 1rem;
+        background: var(--surface);
+        text-align: center;
+      }
+
+      img {
+        width: 4.5rem;
+        height: 4.5rem;
+        border-radius: 1rem;
+        margin-bottom: 1rem;
+      }
+
+      h1 {
+        margin: 0 0 0.75rem;
+        font-size: 1.35rem;
+        line-height: 1.25;
+      }
+
+      p {
+        margin: 0 0 1.5rem;
+        font-size: 0.95rem;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 2.75rem;
+        padding: 0.625rem 1.25rem;
+        border: 0;
+        border-radius: 0.5rem;
+        background: var(--action);
+        color: var(--on-action);
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: var(--action-hover);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" width="72" height="72" />
+      <h1>Você está sem conexão</h1>
+      <p>
+        O Cadastro Prontuário Social precisa de acesso à internet para validar sua conta
+        @prefeitura.rio e enviar ou consultar solicitações.
+      </p>
+      <button type="button" onclick="window.location.reload()">Tentar novamente</button>
+    </main>
+  </body>
+</html>

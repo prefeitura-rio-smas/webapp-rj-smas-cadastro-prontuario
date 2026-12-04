@@ -1,7 +1,5 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router';
 
-import { AppShell } from '@/components/app-shell';
-import { FullPageLoader } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
 import { AuthGateMessage } from '@/features/auth/require-role';
 
@@ -10,14 +8,11 @@ export const Route = createFileRoute('/_auth')({
 });
 
 function AuthLayout() {
-  const { user, isLoading, error, signIn } = useAuth();
+  const { user, me, isLoading, error, canSignIn } = useAuth();
 
-  if (isLoading) return <FullPageLoader />;
-  if (!user) return <AuthGateMessage error={error} onRetry={() => void signIn()} />;
+  if (isLoading || !user || !me) {
+    return <AuthGateMessage loading={isLoading} error={error} canSignIn={canSignIn} />;
+  }
 
-  return (
-    <AppShell>
-      <Outlet />
-    </AppShell>
-  );
+  return <Outlet />;
 }

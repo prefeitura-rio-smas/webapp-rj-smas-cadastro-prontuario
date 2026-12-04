@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ..auth import can_access_request, get_current_user, user_manages_org
+from ..auth import can_access_request, get_current_user, request_org_ids, user_can_administer_org
 from ..db import get_db
 from ..schemas import RequestCreate, RequestOut, StatusUpdate
 from ..forms import validate_submission
@@ -49,6 +49,9 @@ def create_request(
     user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ) -> RequestOut:
+    if not user["pode_solicitar_para_qualquer_orgao"] and payload.org_id not in request_org_ids(user):
+        raise HTTPException(status_code=403, detail="acesso negado")
+
     org = db.execute("SELECT id FROM orgs WHERE id = ? AND ativo = 1", (payload.org_id,)).fetchone()
     if org is None:
         raise HTTPException(status_code=400, detail="orgao invalido")
@@ -90,7 +93,7 @@ def create_request(
                 payload.tipo_solicitacao,
                 payload.nome_completo,
                 payload.nome_social,
-                str(payload.email),
+                str(payload.email).strip().lower(),
                 payload.cpf,
                 payload.data_nascimento,
                 payload.matricula,
@@ -137,22 +140,33 @@ def create_request(
 
 @router.get("/requests", response_model=list[RequestOut])
 def list_requests(
+    limit: int = Query(default=500, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ) -> list[RequestOut]:
     if user["role"] == "admin":
-        rows = db.execute(f"{_SELECT} ORDER BY r.created_at DESC, r.id DESC").fetchall()
+        rows = db.execute(
+            f"{_SELECT} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?",
+            (limit, offset),
+        ).fetchall()
     else:
-        org_ids = [org["id"] for org in user["orgs"] + user["orgaos_administrados"]]
-        conditions = ["r.created_by_email = ?"]
-        params: list[object] = [user["email"]]
+        org_ids = sorted(request_org_ids(user))
+        conditions = []
+        params: list[object] = []
+        if user["pode_solicitar_para_qualquer_orgao"]:
+            conditions.append("r.created_by_email = ?")
+            params.append(user["email"])
         if org_ids:
             placeholders = ", ".join("?" for _ in org_ids)
             conditions.append(f"r.org_id IN ({placeholders})")
             params.extend(org_ids)
+        if not conditions:
+            return []
 
+        params.extend((limit, offset))
         rows = db.execute(
-            f"{_SELECT} WHERE {' OR '.join(conditions)} ORDER BY r.created_at DESC, r.id DESC",
+            f"{_SELECT} WHERE {' OR '.join(conditions)} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?",
             params,
         ).fetchall()
 
@@ -185,7 +199,7 @@ def update_request_status(
     row = db.execute("SELECT * FROM requests WHERE id = ?", (request_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
-    if not user_manages_org(user, row["org_id"]):
+    if not user_can_administer_org(user, row["org_id"]):
         raise HTTPException(status_code=403, detail="acesso negado")
 
     with db:
@@ -202,7 +216,7 @@ def update_request_status(
             (
                 payload.status,
                 payload.obs,
-                payload.feito_por or user["email"],
+                user["email"],
                 payload.email_enviado,
                 request_id,
             ),

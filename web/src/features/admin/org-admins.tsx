@@ -21,6 +21,7 @@ export function OrgAdmins({ orgId, token }: { orgId: number; token: string }) {
     onSuccess: () => {
       setEmail('');
       void client.invalidateQueries({ queryKey: key });
+      void client.invalidateQueries({ queryKey: ['admin-users'] });
     },
   });
   return (
@@ -31,18 +32,19 @@ export function OrgAdmins({ orgId, token }: { orgId: number; token: string }) {
           event.preventDefault();
           change.mutate(undefined);
         }}>
-          <div className="flex flex-1 flex-col gap-1">
+          <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:flex-1">
             <Label htmlFor="org-admin-email">E-mail institucional</Label>
             <Input id="org-admin-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
           </div>
           <Button type="submit" disabled={change.isPending}>Vincular administrador</Button>
         </form>
-        {admins.isPending && <p>Carregando…</p>}
-        {(admins.error || change.error) && <p role="alert">{(admins.error ?? change.error)?.message}</p>}
-        <ul className="divide-y">
+        {admins.isPending && <p role="status" className="text-sm text-muted">Carregando…</p>}
+        {(admins.error || change.error) && <p role="alert" className="text-sm text-error">{(admins.error ?? change.error)?.message}</p>}
+        {admins.data?.length === 0 && <p className="text-sm text-muted">Nenhum administrador vinculado.</p>}
+        <ul className="divide-y divide-line">
           {(admins.data ?? []).map((admin) => (
-            <li className="flex items-center justify-between gap-2 py-2" key={admin.user_id}>
-              <span>{admin.email}</span>
+            <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={admin.user_id}>
+              <span className="text-sm wrap-anywhere">{admin.email}</span>
               <Button variant="outline" size="sm" disabled={change.isPending}
                 onClick={() => change.mutate(admin.user_id)}>Revogar vínculo</Button>
             </li>
