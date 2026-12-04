@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { OrgAdmins } from '@/features/admin/org-admins';
-import { orgSections } from '@/features/admin/org-sections';
+import { orgSectionControl, orgSectionIdle, orgSections } from '@/features/admin/org-sections';
 import {
   useAddGestor,
   useAdminOrg,
@@ -92,7 +92,7 @@ function AdminOrgDetailPage() {
           ) : null}
         </div>
 
-        <div role="group" aria-label="Seções do órgão" className="flex flex-wrap gap-1 border-t border-line pt-3">
+        <div role="group" aria-label="Seções do órgão" className={cn('flex flex-wrap border-t border-line pt-3', isMaster ? 'gap-2' : 'gap-1')}>
           {tabs.map((item) => (
             <button
               key={item.id}
@@ -100,10 +100,10 @@ function AdminOrgDetailPage() {
               aria-pressed={tab === item.id}
               onClick={() => void navigate({ search: { secao: item.id }, replace: true })}
               className={cn(
-                'inline-flex items-center gap-2 min-h-11 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                tab === item.id
-                  ? 'bg-brand-soft text-brand'
-                  : 'text-muted hover:bg-surface-muted hover:text-ink',
+                isMaster ? orgSectionControl : 'inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                isMaster
+                  ? (tab === item.id ? 'border-action bg-action text-on-action hover:bg-action-hover' : orgSectionIdle)
+                  : (tab === item.id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-surface-muted hover:text-ink'),
               )}
             >
               <span>{item.label}</span>

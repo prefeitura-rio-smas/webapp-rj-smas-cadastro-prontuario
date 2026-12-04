@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
+import { ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { PageHeading } from '@/components/page-heading';
@@ -12,8 +13,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
 import { useAdminOrgs, useCreateOrg } from '@/features/admin/api/queries';
 import { OrgCard, orgCardLink } from '@/features/admin/org-card';
-import { orgSections } from '@/features/admin/org-sections';
-import { normalizeSearch } from '@/lib/utils';
+import { orgSectionControl, orgSectionIdle, orgSections } from '@/features/admin/org-sections';
+import { cn, normalizeSearch } from '@/lib/utils';
 import type { Me } from '@/types/api';
 
 export const Route = createFileRoute('/_auth/admin/')({
@@ -125,11 +126,12 @@ function MasterOrgsPage() {
                     {org.ativo ? 'Ativo' : 'Inativo'}
                   </span>
                 </div>
-                <nav aria-label={`Seções de ${org.nome}`} className="flex flex-wrap gap-x-4">
+                <nav aria-label={`Seções de ${org.nome}`} className="flex flex-wrap gap-2">
                   {orgSections.map(({ id: secao, label }) => (
                     <Link key={secao} to="/admin/orgaos/$orgId" params={{ orgId: String(org.id) }}
-                      search={{ secao }} className={orgCardLink}>
-                      {label}
+                      search={{ secao }} className={cn(orgSectionControl, orgSectionIdle)}>
+                      <span>{label}</span>
+                      <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
                     </Link>
                   ))}
                 </nav>
