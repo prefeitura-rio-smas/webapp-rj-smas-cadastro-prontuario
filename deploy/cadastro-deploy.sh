@@ -96,15 +96,15 @@ echo "==> Compilando frontend (web/dist)"
   rm -rf node_modules
 )
 
-echo "==> Instalando dependencias da API (uv sync)"
-(
-  cd "$TMP_DIR/api"
-  uv sync --frozen --no-dev
-)
-
 rm -rf "$RELEASE_DIR"
 mv "$TMP_DIR" "$RELEASE_DIR"
 trap - EXIT
+
+echo "==> Instalando dependencias da API (uv sync)"
+(
+  cd "$RELEASE_DIR/api"
+  uv sync --frozen --no-dev
+)
 
 chown -R root:cadastro-api "$RELEASE_DIR"
 chmod -R a+rX,go-w "$RELEASE_DIR"
