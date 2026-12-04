@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import threading
@@ -14,7 +15,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .config import get_settings
+from .config import get_settings, resolve_smtp_security
+from .completion_mail import run_completion_mail
 from .db import init_db
 from .routers import admin, auth_routes, catalog, forms, me, requests
 
@@ -213,11 +215,45 @@ class _SecurityHeadersMiddleware:
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_db()
-    yield
+    settings = get_settings()
+    if not settings.smtp_host and not settings.mail_webhook_url:
+        yield
+        return
+    stop = asyncio.Event()
+    worker = asyncio.create_task(run_completion_mail(settings, stop))
+    try:
+        yield
+    finally:
+        stop.set()
+        await worker
 
 
 def _validate_security_settings() -> None:
     settings = get_settings()
+    if settings.smtp_security not in {"auto", "starttls", "ssl", "none"}:
+        raise RuntimeError("CADASTRO_SMTP_SECURITY deve ser auto, starttls, ssl ou none")
+    if bool(settings.smtp_user) != bool(settings.smtp_password):
+        raise RuntimeError("Configure CADASTRO_SMTP_USER e CADASTRO_SMTP_PASSWORD em conjunto")
+    if settings.smtp_user and not settings.smtp_host:
+        raise RuntimeError("Configure CADASTRO_SMTP_HOST para usar autenticacao SMTP")
+    if bool(settings.smtp_host) != bool(settings.smtp_from):
+        raise RuntimeError("Configure CADASTRO_SMTP_HOST e CADASTRO_SMTP_FROM em conjunto")
+    if (
+        settings.smtp_user
+        and resolve_smtp_security(settings) == "none"
+        and settings.smtp_host not in {"127.0.0.1", "localhost", "::1"}
+    ):
+        raise RuntimeError("Autenticacao SMTP externa exige TLS (starttls ou ssl)")
+    if bool(settings.mail_webhook_url) != bool(settings.mail_webhook_secret):
+        raise RuntimeError("Configure CADASTRO_MAIL_WEBHOOK_URL e CADASTRO_MAIL_WEBHOOK_SECRET em conjunto")
+    if settings.mail_webhook_url and not (
+        settings.mail_webhook_url.startswith("https://")
+        or (
+            settings.env not in {"prod", "production"}
+            and settings.mail_webhook_url.startswith(("http://127.0.0.1", "http://localhost"))
+        )
+    ):
+        raise RuntimeError("CADASTRO_MAIL_WEBHOOK_URL deve usar HTTPS")
     if settings.noauth:
         if settings.env in {"prod", "production"}:
             raise RuntimeError("CADASTRO_NOAUTH=1 nao e permitido em producao")

@@ -67,7 +67,74 @@ curl -fsS -o /dev/null https://cadastro-prontuariosocial.web.app
 systemctl is-active cadastro-api
 ```
 
+## E-mails de conclusão
+
+Ao marcar uma solicitação como **Concluída (`FEITO`)**, a API enfileira o aviso em
+`request_completion_mail` para o solicitante e o profissional (sem duplicar se forem o mesmo
+e-mail) informando que a conta foi criada (ou atualizada, no caso de alteração). Deixe
+`CADASTRO_MAIL_WEBHOOK_URL` e `CADASTRO_SMTP_HOST` vazios para manter a fila pausada.
+
+### Opção 1 — Ponte Google Apps Script sobre HTTPS (recomendada em VPS sem porta SMTP)
+
+Veja o guia completo e o código `Code.gs` em [docs/apps-script-email.md](apps-script-email.md).
+Configure `CADASTRO_MAIL_WEBHOOK_URL` e `CADASTRO_MAIL_WEBHOOK_SECRET` no `.env` da API (`chmod 600`).
+
+### Opção 2 — SMTP do Google (Gmail / Google Workspace)
+
+1. Na conta Google emissora (ex.: conta institucional `@prefeitura.rio` ou Gmail dedicado), ative a
+   **Verificação em duas etapas** e gere uma **Senha de app** (16 caracteres) em
+   *Conta Google → Segurança → Senhas de app*.
+2. Configure no `.env` da API (arquivo `600`, fora do repositório):
+
+~~~ini
+CADASTRO_SMTP_HOST=smtp.gmail.com
+CADASTRO_SMTP_PORT=587
+CADASTRO_SMTP_SECURITY=auto
+CADASTRO_SMTP_USER=seu-remetente@prefeitura.rio
+CADASTRO_SMTP_PASSWORD=senha-de-app-de-16-caracteres
+CADASTRO_SMTP_FROM=Cadastro Prontuário Social <seu-remetente@prefeitura.rio>
+~~~
+
+- `CADASTRO_SMTP_SECURITY=auto` ativa **STARTTLS** automaticamente na porta `587` (ou **SSL/TLS**
+  direto na porta `465`).
+- Se `CADASTRO_SMTP_FROM` ficar vazio com `CADASTRO_SMTP_USER` preenchido, o remetente usa o
+  próprio `CADASTRO_SMTP_USER`.
+- Em caso de falha de autenticação (`535`), o item vai direto para `verificar` sem retentar em
+  loop; falhas temporárias (`4xx`/rede) seguem a fila de retentativas (`60s`, `5min`, `30min`).
+
+### Opção 3 — Prévia local ou Postfix próprio
+
+Na prévia, configure `CADASTRO_SMTP_HOST=127.0.0.1`, `CADASTRO_SMTP_PORT` com a porta de uma caixa
+SMTP de teste (ex.: `25` ou `1025`, com `CADASTRO_SMTP_SECURITY=none`) e `CADASTRO_SMTP_FROM` com um
+endereço de teste. Use uma cópia com dados sintéticos.
+
+Para a entrega real, instale os pacotes postfix, opendkim e opendkim-tools na VPS de envio.
+No Postfix, configure myhostname com o nome público associado ao IP de saída e aplique estes
+parâmetros no main.cf.
+
+~~~ini
+inet_interfaces = loopback-only
+mynetworks = 127.0.0.0/8, [::1]/128
+smtpd_relay_restrictions = permit_mynetworks, reject
+mydestination = localhost
+relayhost =
+smtp_tls_security_level = may
+smtpd_milters = inet:127.0.0.1:8891
+milter_default_action = tempfail
+~~~
+
+Configure o OpenDKIM em modo de assinatura com socket inet:8891@127.0.0.1 e uma chave para o
+domínio autorizado de CADASTRO_SMTP_FROM. Inclua o seletor e a chave pública no DNS. Antes de
+habilitar o worker, verifique TCP/25 de saída, DNS direto e reverso do host, SPF, DKIM e DMARC.
+Use um remetente monitorado para receber devoluções. Na API, aponte o SMTP para 127.0.0.1:25
+e confirme o recebimento em caixas controladas.
+
+O painel indica quando o Postfix aceitou a mensagem. Para acompanhar a entrega ao servidor
+destinatário, consulte a fila com postqueue -p e os logs do Postfix. Para uma notificação que
+requer verificação, confira os logs antes de autorizar qualquer reenvio.
+
 ## Backup/restore (F6)
+
 
 ```bash
 sqlite3 /var/lib/cadastro/prod/cadastro.sqlite ".backup '/var/backups/cadastro-$(date +%F).sqlite'"

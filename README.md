@@ -1,4 +1,4 @@
-# Prontuário Carioca
+# Cadastro Prontuário Social
 
 Plataforma multi-órgão para solicitações de acesso ao **Prontuário Carioca de Proteção Social**.
 

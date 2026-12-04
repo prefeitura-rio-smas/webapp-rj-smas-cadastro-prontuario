@@ -288,6 +288,7 @@ def get_current_user(
     return {
         "id": user["id"],
         "email": user["email"],
+        "email_verified": verified,
         "nome": user["nome"],
         "role": effective_role,
         "db_role": db_role,

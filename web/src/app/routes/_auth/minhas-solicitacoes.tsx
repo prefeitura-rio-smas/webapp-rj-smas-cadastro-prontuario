@@ -5,7 +5,7 @@ import { PageHeading } from '@/components/page-heading';
 import { Card, CardContent } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
-import { useRequests } from '@/features/requests/api/queries';
+import { useRequests, useRequestStatusActions } from '@/features/requests/api/queries';
 import { RequestsTable } from '@/features/requests/components/requests-table';
 
 export const Route = createFileRoute('/_auth/minhas-solicitacoes')({
@@ -15,6 +15,7 @@ export const Route = createFileRoute('/_auth/minhas-solicitacoes')({
 function RequestsPage() {
   const { token } = useAuth();
   const requests = useRequests(token);
+  const actions = useRequestStatusActions(token);
   const submittedProtocol = useLocation({ select: (location) => location.state.submittedProtocol });
   const confirmation = useRef<HTMLDivElement>(null);
 
@@ -54,7 +55,7 @@ function RequestsPage() {
             </div>
           )}
           {requests.data && requests.data.length > 0 && (
-            <RequestsTable requests={requests.data} tracking highlightProtocol={submittedProtocol} />
+            <RequestsTable {...actions} requests={requests.data} tracking highlightProtocol={submittedProtocol} />
           )}
         </CardContent>
       </Card>

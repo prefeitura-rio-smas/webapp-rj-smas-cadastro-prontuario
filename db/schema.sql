@@ -117,6 +117,19 @@ CREATE TABLE IF NOT EXISTS request_events (
 
 CREATE INDEX IF NOT EXISTS idx_request_events_request ON request_events(request_id);
 
+CREATE TABLE IF NOT EXISTS request_completion_mail (
+  request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  recipient TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'sending', 'accepted', 'review')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  available_at INTEGER NOT NULL DEFAULT 0,
+  claimed_at INTEGER,
+  PRIMARY KEY (request_id, recipient)
+);
+
+CREATE INDEX IF NOT EXISTS idx_completion_mail_queue ON request_completion_mail(status, available_at);
+
 CREATE TABLE IF NOT EXISTS sheet_sync (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,

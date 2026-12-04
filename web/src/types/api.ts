@@ -78,7 +78,11 @@ export interface AdminUser {
 }
 
 export interface RequestRecord {
+  pode_concluir?: boolean;
+  pode_cancelar?: boolean;
+  notificacao_conclusao?: 'pendente' | 'aceita' | 'verificar' | null;
   respostas_extras?: { label: string; value: Answer }[];
+  declaracao_consentimento?: boolean;
   sexo_biologico?: string | null;
   identidade_genero?: string | null;
   responsavel_preenchimento?: string | null;

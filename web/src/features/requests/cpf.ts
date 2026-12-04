@@ -1,9 +1,13 @@
+export function cpfDigits(value: string) {
+  return value.replace(/\D/g, '');
+}
+
 export function isValidCpf(value: string): boolean {
   if (!/^(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})$/.test(value)) {
     return false;
   }
 
-  const digits = value.replace(/[.-]/g, '');
+  const digits = cpfDigits(value);
   if (/^([0-9])\1{10}$/.test(digits)) return false;
 
   function checkDigit(length: number) {

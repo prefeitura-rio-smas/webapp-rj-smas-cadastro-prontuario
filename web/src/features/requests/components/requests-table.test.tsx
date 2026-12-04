@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -8,6 +8,7 @@ import { RequestsTable } from './requests-table';
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const request: RequestRecord = {
@@ -27,7 +28,7 @@ it('abre por teclado, mostra os dados do registro e mantém a ação de status',
   const onStatusChange = vi.fn();
   render(<RequestsTable requests={[
     request, { ...request, id: 2, protocolo: 'PRT-2', cpf: null, matricula: null },
-  ]} onStatusChange={onStatusChange} />);
+  ]} canChangeStatus={() => true} onStatusChange={onStatusChange} />);
 
   expect(screen.queryByText('00123456789')).not.toBeInTheDocument();
   const first = screen.getByRole('button', { name: 'Ver detalhes de PRT-1' });
@@ -39,8 +40,8 @@ it('abre por teclado, mostra os dados do registro e mantém a ação de status',
   expect(screen.getByText('00123456789')).toBeVisible();
   expect(screen.getByText('001')).toBeVisible();
 
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Status de PRT-1' }), 'FEITO');
-  expect(onStatusChange).toHaveBeenCalledWith(1, 'FEITO');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Status de PRT-1' }), 'EM_ANDAMENTO');
+  expect(onStatusChange).toHaveBeenCalledWith(1, 'EM_ANDAMENTO');
   await user.click(screen.getByRole('button', { name: 'Ver detalhes de PRT-2' }));
   expect(first).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText('00123456789')).not.toBeInTheDocument();
@@ -49,6 +50,32 @@ it('abre por teclado, mostra os dados do registro e mantém a ação de status',
 
   await user.click(screen.getByRole('button', { name: 'Fechar detalhes de PRT-2' }));
   expect(screen.queryByText('Dados para criar a conta')).not.toBeInTheDocument();
+});
+
+it('permite concluir na gestão e confirma cancelamento pelo solicitante', async () => {
+  const user = userEvent.setup();
+  const onStatusChange = vi.fn();
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  vi.stubGlobal('confirm', confirm);
+  const available = { ...request, pode_concluir: true, pode_cancelar: true };
+  const { rerender } = render(<RequestsTable requests={[available]} onStatusChange={onStatusChange} />);
+  await user.click(screen.getByRole('button', { name: 'Marcar PRT-1 como feita' }));
+  expect(onStatusChange).toHaveBeenCalledWith(1, 'FEITO');
+  onStatusChange.mockClear();
+
+  rerender(<RequestsTable requests={[available]} onStatusChange={onStatusChange} tracking />);
+  expect(screen.queryByRole('button', { name: /como feita/ })).not.toBeInTheDocument();
+  const cancel = screen.getByRole('button', { name: 'Cancelar solicitação PRT-1' });
+  await user.click(cancel);
+  expect(onStatusChange).not.toHaveBeenCalled();
+  await user.click(cancel);
+  expect(confirm).toHaveBeenCalledWith('Cancelar a solicitação PRT-1?');
+  expect(onStatusChange).toHaveBeenCalledWith(1, 'CANCELADO');
+
+  rerender(<RequestsTable requests={[{ ...available, status: 'CANCELADO' }]} onStatusChange={onStatusChange} tracking />);
+  expect(screen.getByText('Cancelado')).toBeVisible();
+  expect(screen.getByText(request.nome_completo)).toHaveClass('line-through');
+  expect(screen.queryByRole('button', { name: 'Cancelar solicitação PRT-1' })).not.toBeInTheDocument();
 });
 
 it('oculta o painel durante o fechamento e cancela o descarte se ele for reaberto', async () => {
@@ -70,4 +97,73 @@ it('oculta o painel durante o fechamento e cancela o descarte se ele for reabert
 
   await user.click(button);
   await waitFor(() => expect(panel).not.toBeInTheDocument());
+});
+
+it('restringe a cópia à identificação e exibe os responsáveis em uma seção própria', async () => {
+  const user = userEvent.setup();
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+  render(<RequestsTable requests={[{
+    ...request, cpf: '012.345.678-90', data_nascimento: '2000-02-29', telefone: '+55 (21) 2976-1234',
+    nome_social: 'Não informado', email_enviado: 'E-mail de acompanhamento', cargo: 'Analista',
+    responsavel_preenchimento: 'Diretor(a)', nome_responsavel_preenchimento: 'Responsável fictício',
+    declaracao_consentimento: true,
+    respostas_extras: [
+      { label: 'Turnos', value: ['Manhã', 'Tarde'] },
+      { label: 'Quantidade', value: 0 },
+      { label: 'Observação', value: 'Linha 1\nLinha 2' },
+      { label: 'Campo sem resposta', value: [] },
+    ],
+  }]} />);
+
+  await user.click(screen.getByRole('button', { name: 'Ver detalhes de PRT-1' }));
+  expect(screen.getByText('29/02/2000')).toBeVisible();
+  expect(screen.getByText('2129761234')).toBeVisible();
+  const identification = within(screen.getByRole('heading', { name: 'Identificação e contato' }).closest('section')!);
+  const responsible = within(screen.getByRole('heading', { name: 'Responsáveis' }).closest('section')!);
+  expect(responsible.getByText('Diretor(a)')).toBeVisible();
+  expect(responsible.getByText('Responsável fictício')).toBeVisible();
+  expect(identification.queryByText('Responsável fictício')).not.toBeInTheDocument();
+  expect(screen.getByText('Manhã, Tarde')).toBeVisible();
+  expect(screen.getByText('Aceita')).toBeVisible();
+  expect(screen.getAllByRole('button', { name: /^Copiar/ })).toEqual(identification.getAllByRole('button', { name: /^Copiar/ }));
+  expect(identification.queryByRole('button', { name: 'Copiar Nome social' })).not.toBeInTheDocument();
+
+  for (const [label, value] of [['CPF', '01234567890'], ['Data de nascimento', '29/02/2000']]) {
+    await user.click(screen.getByRole('button', { name: `Copiar ${label}` }));
+    expect(write).toHaveBeenLastCalledWith(value);
+  }
+  await user.click(identification.getByRole('button', { name: 'Copiar identificação' }));
+  expect(write).toHaveBeenLastCalledWith([
+    'Nome completo: Profissional Teste',
+    'CPF: 01234567890', 'E-mail profissional: teste@example.com', 'Telefone: 2129761234',
+    'Data de nascimento: 29/02/2000',
+  ].join('\n'));
+  expect(screen.getByRole('status')).toHaveTextContent('Dados de identificação copiados');
+});
+
+it('seleciona o texto para cópia manual quando a área de transferência falha', async () => {
+  const user = userEvent.setup();
+  vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('Bloqueado'));
+  render(<RequestsTable requests={[{ ...request, data_nascimento: '29/02/2000' }]} />);
+
+  await user.click(screen.getByRole('button', { name: 'Ver detalhes de PRT-1' }));
+  await user.click(screen.getByRole('button', { name: 'Copiar Data de nascimento' }));
+  const text = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Texto para copiar' });
+  expect(text).toHaveValue('29/02/2000');
+  expect(text).toHaveFocus();
+  expect([text.selectionStart, text.selectionEnd]).toEqual([0, text.value.length]);
+  expect(screen.getByRole('status')).toHaveTextContent('Copie o texto selecionado.');
+
+  await user.click(screen.getByRole('button', { name: 'Copiar identificação' }));
+  expect(text.value).toContain('Data de nascimento: 29/02/2000');
+  expect(text.value).not.toContain('Matrícula');
+});
+
+it('mantém o acompanhamento sem expor as respostas nem ações de cópia', async () => {
+  const user = userEvent.setup();
+  render(<RequestsTable requests={[{ ...request, email_enviado: 'Enviado' }]} tracking />);
+  await user.click(screen.getByRole('button', { name: 'Ver detalhes de PRT-1' }));
+  expect(screen.getByText('Enviado')).toBeVisible();
+  expect(screen.queryByText('CPF')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Copiar/ })).not.toBeInTheDocument();
 });

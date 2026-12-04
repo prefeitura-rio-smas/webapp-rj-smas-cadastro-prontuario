@@ -31,15 +31,19 @@ export function isValidEmail(value: string): boolean {
   return /^[a-zA-Z]{2,}$/.test(labels[labels.length - 1]);
 }
 
-export function isValidPhone(value: string): boolean {
-  const phone = value.trim();
-  if (!phone || !/^\+?[0-9\s().-]+$/.test(phone)) return false;
+export function phoneDigits(value: string, { allowBareCountryCode = false } = {}) {
+  const digits = value.replace(/\D/g, '');
+  const hasBareCountryCode = allowBareCountryCode && digits.startsWith('55') && (digits.length === 12 || digits.length === 13);
+  return value.trimStart().startsWith('+55') || hasBareCountryCode ? digits.slice(2) : digits;
+}
 
-  let digits = phone.replace(/\D/g, '');
-  if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
-    digits = digits.slice(2);
-  }
-  if (digits.length !== 10 && digits.length !== 11) return false;
+export function isValidPhone(value: string): boolean {
+  if (!/^\+?[0-9\s().-]+$/.test(value.trim())) return false;
+  return isValidNationalPhone(phoneDigits(value, { allowBareCountryCode: true }));
+}
+
+export function isValidNationalPhone(digits: string): boolean {
+  if (!/^[0-9]{10,11}$/.test(digits)) return false;
 
   const ddd = digits.slice(0, 2);
   if (!VALID_DDDS.has(ddd)) return false;

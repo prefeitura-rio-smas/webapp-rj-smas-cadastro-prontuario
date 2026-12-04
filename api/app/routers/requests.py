@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import can_access_request, get_current_user, request_org_ids, user_can_administer_org
+from ..completion_mail import enqueue_completion_mail
 from ..db import get_db
 from ..schemas import RequestCreate, RequestOut, StatusUpdate
 from ..forms import validate_submission
@@ -15,7 +16,10 @@ router = APIRouter(tags=["requests"])
 
 _SELECT = """
 SELECT r.*, o.nome AS org_nome, u.nome AS unit_nome, p.nome AS professional_type_nome, a.version_id AS form_version_id,
-       a.answers AS form_answers, v.questions AS form_questions
+       a.answers AS form_answers, v.questions AS form_questions,
+       (SELECT CASE MAX(CASE m.status WHEN 'review' THEN 3 WHEN 'accepted' THEN 1 ELSE 2 END)
+               WHEN 3 THEN 'verificar' WHEN 2 THEN 'pendente' WHEN 1 THEN 'aceita' END
+        FROM request_completion_mail m WHERE m.request_id = r.id) AS notificacao_conclusao
 FROM requests r
 JOIN orgs o ON o.id = r.org_id
 JOIN units u ON u.id = r.unit_id
@@ -24,9 +28,23 @@ LEFT JOIN request_form_answers a ON a.request_id = r.id
 LEFT JOIN form_versions v ON v.id = a.version_id
 """
 
+_OPEN_STATUSES = {"PENDENTE", "EM_ANDAMENTO"}
 
-def _record(row):
+
+def _status_permissions(user, row):
+    can_manage = user["role"] == "admin" or row["org_id"] in request_org_ids(user)
+    is_author = user.get("email_verified", False) and row["created_by_email"] == user["email"]
+    return can_manage, can_manage or is_author
+
+
+def _record(row, user):
     data = dict(row)
+    can_complete, can_cancel = _status_permissions(user, data)
+    is_open = data["status"] in _OPEN_STATUSES
+    data["pode_concluir"] = can_complete and is_open
+    data["pode_cancelar"] = can_cancel and is_open
+    if not can_complete:
+        data["notificacao_conclusao"] = None
     if data["form_version_id"] is not None:
         answers = json.loads(data["form_answers"])
         data["respostas_extras"] = [
@@ -36,11 +54,11 @@ def _record(row):
     return RequestOut.model_validate(data)
 
 
-def _fetch(db, request_id: int) -> RequestOut:
+def _fetch(db, request_id: int, user) -> RequestOut:
     row = db.execute(f"{_SELECT} WHERE r.id = ?", (request_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
-    return _record(row)
+    return _record(row, user)
 
 
 @router.post("/requests", response_model=RequestOut, status_code=201)
@@ -135,7 +153,7 @@ def create_request(
         )
         enqueue_sheet_sync(db, org_id=payload.org_id, request_id=request_id, action="append")
 
-    return _fetch(db, request_id)
+    return _fetch(db, request_id, user)
 
 
 @router.get("/requests", response_model=list[RequestOut])
@@ -170,7 +188,7 @@ def list_requests(
             params,
         ).fetchall()
 
-    return [_record(row) for row in rows]
+    return [_record(row, user) for row in rows]
 
 
 @router.get("/requests/{request_id}", response_model=RequestOut)
@@ -186,7 +204,7 @@ def get_request(
     data = dict(row)
     if not can_access_request(user, data):
         raise HTTPException(status_code=403, detail="acesso negado")
-    return _record(row)
+    return _record(row, user)
 
 
 @router.patch("/requests/{request_id}/status", response_model=RequestOut)
@@ -196,13 +214,29 @@ def update_request_status(
     user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ) -> RequestOut:
-    row = db.execute("SELECT * FROM requests WHERE id = ?", (request_id,)).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
-    if not user_can_administer_org(user, row["org_id"]):
-        raise HTTPException(status_code=403, detail="acesso negado")
-
     with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT * FROM requests WHERE id = ?", (request_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
+
+        can_complete, can_cancel = _status_permissions(user, row)
+        can_administer = user_can_administer_org(user, row["org_id"])
+        if payload.status == "FEITO":
+            allowed = can_complete
+        elif payload.status == "CANCELADO":
+            allowed = can_cancel
+        else:
+            allowed = can_administer
+        if not allowed or (not can_administer and any(
+            value is not None for value in (payload.obs, payload.feito_por, payload.email_enviado)
+        )):
+            raise HTTPException(status_code=403, detail="acesso negado")
+        if row["status"] == payload.status:
+            return _fetch(db, request_id, user)
+        if row["status"] not in _OPEN_STATUSES:
+            raise HTTPException(status_code=409, detail="A solicitação já foi finalizada.")
+
         db.execute(
             """
             UPDATE requests
@@ -221,6 +255,8 @@ def update_request_status(
                 request_id,
             ),
         )
+        if payload.status == "FEITO":
+            enqueue_completion_mail(db, row)
         db.execute(
             """
             INSERT INTO request_events (request_id, tipo, actor_email, origem, antes, depois)
@@ -243,4 +279,4 @@ def update_request_status(
         )
         enqueue_sheet_sync(db, org_id=row["org_id"], request_id=request_id, action="update")
 
-    return _fetch(db, request_id)
+    return _fetch(db, request_id, user)

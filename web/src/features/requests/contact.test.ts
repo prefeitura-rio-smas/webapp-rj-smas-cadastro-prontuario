@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { isValidEmail, isValidPhone } from './contact';
+import { isValidEmail, isValidNationalPhone, isValidPhone, phoneDigits } from './contact';
 
 it('valida formatos de e-mail', () => {
   expect(isValidEmail('maria@example.com')).toBe(true);
@@ -16,6 +16,16 @@ it('valida formatos de e-mail', () => {
   expect(isValidEmail('.user@example.com')).toBe(false);
   expect(isValidEmail('user.@example.com')).toBe(false);
   expect(isValidEmail('user@-dominio.com')).toBe(false);
+});
+
+it('normaliza telefones colados sem descartar dígitos excedentes nem confundir DDD 55 com DDI', () => {
+  expect(phoneDigits('+55 (21) 2976-1234')).toBe('2129761234');
+  expect(phoneDigits('+55 (21) 98765-4321')).toBe('21987654321');
+  expect(phoneDigits('+55 (21) 98765-4321 0')).toBe('219876543210');
+  expect(phoneDigits('+55 2976-1234')).toBe('29761234');
+  expect(phoneDigits('559876543210')).toBe('559876543210');
+  expect(isValidNationalPhone('559876543210')).toBe(false);
+  expect(isValidNationalPhone('55987654321')).toBe(true);
 });
 
 it('valida telefones brasileiros com e sem formatação', () => {

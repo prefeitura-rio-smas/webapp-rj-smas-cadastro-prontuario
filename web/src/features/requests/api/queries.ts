@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { apiFetch } from '@/lib/api-client';
-import type { RequestCreate, RequestRecord } from '@/types/api';
+import { ApiError, apiFetch } from '@/lib/api-client';
+import type { RequestCreate, RequestRecord, RequestStatus } from '@/types/api';
 
 // Default page size of GET /requests.
 export const REQUESTS_PAGE_LIMIT = 500;
@@ -11,6 +11,7 @@ export function useRequests(token: string | null) {
     queryKey: ['requests', token],
     queryFn: () => apiFetch<RequestRecord[]>('/requests', { token }),
     enabled: Boolean(token),
+    refetchInterval: ({ state }) => state.data?.some((request) => request.notificacao_conclusao === 'pendente') ? 10_000 : false,
   });
 }
 
@@ -35,7 +36,7 @@ export function useUpdateRequestStatus(token: string | null) {
       email_enviado,
     }: {
       requestId: number;
-      status: string;
+      status: RequestStatus;
       email_enviado?: string;
     }) =>
       apiFetch<RequestRecord>(`/requests/${requestId}/status`, {
@@ -51,5 +52,19 @@ export function useUpdateRequestStatus(token: string | null) {
       );
       await queryClient.invalidateQueries({ queryKey });
     },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['requests', token] });
+      }
+    },
   });
+}
+
+export function useRequestStatusActions(token: string | null) {
+  const update = useUpdateRequestStatus(token);
+  return {
+    updatingId: update.isPending ? update.variables.requestId : undefined,
+    statusError: update.error,
+    onStatusChange: (requestId: number, status: RequestStatus) => update.mutate({ requestId, status }),
+  };
 }

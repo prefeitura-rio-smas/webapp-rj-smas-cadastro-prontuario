@@ -1,4 +1,4 @@
-# Web do Prontuário Carioca
+# Web — Cadastro Prontuário Social
 
 React + Vite + TypeScript + TanStack Router (file-based) + TanStack Query + Zod/RHF + Tailwind,
 organizado por features (Bulletproof React).

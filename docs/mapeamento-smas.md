@@ -1,4 +1,4 @@
-# Mapeamento SMAS → Prontuário Carioca
+# Mapeamento SMAS → Cadastro Prontuário Social
 
 > **Status:** proposta para aprovação (F0). Nada foi copiado/alterado na planilha da SMAS.
 

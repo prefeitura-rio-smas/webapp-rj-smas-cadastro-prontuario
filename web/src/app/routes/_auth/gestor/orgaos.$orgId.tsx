@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/auth-provider';
-import { useRequests } from '@/features/requests/api/queries';
+import { useRequests, useRequestStatusActions } from '@/features/requests/api/queries';
 import { RequestsPanel } from '@/features/requests/components/requests-panel';
 
 export const Route = createFileRoute('/_auth/gestor/orgaos/$orgId')({
@@ -17,6 +17,7 @@ function GestorOrgDetailPage() {
   const org = me?.orgs.find((item) => item.id === orgId);
   const isOrgAdmin = me?.perfil === 'admin_orgao';
   const requests = useRequests(token);
+  const actions = useRequestStatusActions(token);
 
   const orgRequests = useMemo(
     () => requests.data?.filter((request) => request.org_id === orgId),
@@ -39,6 +40,7 @@ function GestorOrgDetailPage() {
         {isOrgAdmin ? 'Voltar aos órgãos' : 'Voltar aos meus órgãos'}
       </Link>
       <RequestsPanel
+        {...actions}
         key={orgId}
         title={org?.nome ?? `Órgão #${orgId}`}
         listTitle="Solicitações do órgão"

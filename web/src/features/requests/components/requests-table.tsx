@@ -9,8 +9,14 @@ import type { RequestRecord, RequestStatus } from '@/types/api';
 import { RequestDetails } from './request-details';
 
 const statuses: RequestStatus[] = [
-  'PENDENTE', 'EM_ANDAMENTO', 'FEITO', 'JA_EXISTENTE', 'CANCELADO',
+  'PENDENTE', 'EM_ANDAMENTO', 'JA_EXISTENTE',
 ];
+
+const notificationLabels = {
+  pendente: 'E-mail pendente',
+  aceita: 'E-mail aceito pelo SMTP',
+  verificar: 'E-mail requer verificação',
+};
 
 interface RequestsTableProps {
   requests: RequestRecord[];
@@ -19,6 +25,7 @@ interface RequestsTableProps {
   showOrg?: boolean;
   emptyMessage?: string;
   updatingId?: number;
+  statusError?: Error | null;
   tracking?: boolean;
   highlightProtocol?: string;
 }
@@ -30,6 +37,7 @@ export function RequestsTable({
   showOrg = true,
   emptyMessage = 'Nenhuma solicitação.',
   updatingId,
+  statusError,
   tracking = false,
   highlightProtocol,
 }: RequestsTableProps) {
@@ -60,6 +68,10 @@ export function RequestsTable({
   }
 
   return (
+    <>
+    {statusError && <p role="alert" className="mb-3 rounded-lg bg-error-soft p-3 text-error">
+      Não foi possível atualizar a solicitação. {statusError.message}
+    </p>}
     <table role="table" aria-label="Solicitações" className="block w-full space-y-3 text-left text-sm lg:table lg:table-fixed">
       <thead role="rowgroup" className="sr-only text-xs font-semibold text-muted lg:not-sr-only lg:table-header-group">
         <tr role="row" className="border-b border-line">
@@ -76,6 +88,8 @@ export function RequestsTable({
         const detailsId = `${tableId}-${request.id}`;
         const detailsLabel = expanded ? 'Fechar detalhes' : 'Ver detalhes';
         const highlighted = highlightProtocol === request.protocolo;
+        const open = request.status === 'PENDENTE' || request.status === 'EM_ANDAMENTO';
+        const updating = updatingId !== undefined;
 
         return (
           <tbody key={request.id} role="rowgroup" className="block overflow-hidden rounded-xl border border-line lg:table-row-group lg:border-0 lg:border-b">
@@ -87,26 +101,47 @@ export function RequestsTable({
                 )}
               </td>
               <td role="cell" className="col-span-2 row-start-2 wrap-anywhere lg:px-3 lg:py-4">
-                <p className="font-semibold text-ink">{request.nome_completo}</p>
+                <p className={`font-semibold text-ink ${request.status === 'CANCELADO' ? 'line-through' : ''}`}>{request.nome_completo}</p>
                 <p className="text-xs text-muted">{request.email}</p>
               </td>
               <td role="cell" className="col-span-2 row-start-3 wrap-anywhere lg:px-3 lg:py-4">
                 {showOrg && <p className="font-medium text-ink">{request.org_nome}</p>}
                 <p className={showOrg ? 'text-xs text-muted' : undefined}>{request.unit_nome}</p>
               </td>
-              <td role="cell" className="col-start-2 row-start-1 lg:px-3 lg:py-4"><StatusBadge status={request.status} /></td>
+              <td role="cell" className="col-start-2 row-start-1 lg:px-3 lg:py-4">
+                <StatusBadge status={request.status} />
+                {!tracking && request.notificacao_conclusao && (
+                  <p className="mt-1 text-xs text-muted">{notificationLabels[request.notificacao_conclusao]}</p>
+                )}
+              </td>
               <td role="cell" className="col-span-2 row-start-4 border-t border-line pt-2 lg:border-0 lg:px-3 lg:py-4">
                 <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center lg:flex-col lg:items-start">
-                  {onStatusChange && (canChangeStatus?.(request) ?? true) ? (
+                  {open && onStatusChange && canChangeStatus?.(request) ? (
                     <Select
                       value={request.status}
-                      disabled={updatingId !== undefined}
+                      disabled={updating}
                       aria-label={`Status de ${request.protocolo}`}
                       onChange={(event) => onStatusChange(request.id, event.target.value as RequestStatus)}
                     >
                       {statuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
                     </Select>
                   ) : null}
+                  {open && !tracking && onStatusChange && request.pode_concluir && (
+                    <Button size="sm" variant="outline" disabled={updating}
+                      aria-label={`Marcar ${request.protocolo} como feita`}
+                      onClick={() => onStatusChange(request.id, 'FEITO')}>
+                      Marcar como feita
+                    </Button>
+                  )}
+                  {open && onStatusChange && request.pode_cancelar && (
+                    <Button size="sm" variant="ghost" className="text-error" disabled={updating}
+                      aria-label={`Cancelar solicitação ${request.protocolo}`}
+                      onClick={() => {
+                        if (window.confirm(`Cancelar a solicitação ${request.protocolo}?`)) onStatusChange(request.id, 'CANCELADO');
+                      }}>
+                      Cancelar solicitação
+                    </Button>
+                  )}
                   {updatingId === request.id && <span role="status" className="text-xs text-muted">Atualizando status…</span>}
                   <Button
                     variant="ghost"
@@ -131,6 +166,7 @@ export function RequestsTable({
         );
       })}
     </table>
+    </>
   );
 }
 

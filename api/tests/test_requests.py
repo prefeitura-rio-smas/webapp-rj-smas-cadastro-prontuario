@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+
 from fastapi.testclient import TestClient
+
+from app.db import connect
 
 ADMIN_EMAIL = "admin@prefeitura.rio"
 
@@ -140,8 +145,10 @@ def test_gestor_can_read_and_create_requests_only_in_assigned_org(client, monkey
         assert gestor.get(previous_path).status_code == 403
         assert gestor.post("/requests", json=_payload(org_id, unit_id, type_id)).status_code == 201
         assert gestor.post("/requests", json=other_payload).status_code == 403
-        assert gestor.patch(f"{first_path}/status", json={"status": "FEITO"}).status_code == 403
-        assert gestor.get(first_path).json()["status"] == "PENDENTE"
+        assert gestor.get(first_path).json()["pode_concluir"] is True
+        assert gestor.patch(f"{previous_path}/status", json={"status": "FEITO"}).status_code == 403
+        assert gestor.patch(f"{first_path}/status", json={"status": "FEITO"}).status_code == 200
+        assert gestor.get(first_path).json()["status"] == "FEITO"
 
         forbidden_admin = gestor.post(
             "/admin/orgs", json={"slug": "nope", "nome": "Nope", "sigla": "N"}
@@ -344,10 +351,10 @@ def test_mixed_org_roles_grant_status_and_catalog_permissions_per_org(client, mo
         assert [response.status_code for response in created] == [201, 201]
         request_ids = [response.json()["id"] for response in created]
         assert {record["id"] for record in user.get("/requests").json()} == set(request_ids)
-        for request_id, expected in zip(request_ids, (200, 403), strict=True):
+        for request_id in request_ids:
             path = f"/requests/{request_id}"
             assert user.get(path).status_code == 200
-            assert user.patch(f"{path}/status", json={"status": "FEITO"}).status_code == expected
+            assert user.patch(f"{path}/status", json={"status": "FEITO"}).status_code == 200
 
         for resource in ("units", "professional-types"):
             payload = {"nome": "Novo item"}
@@ -387,7 +394,7 @@ def test_mixed_org_roles_grant_status_and_catalog_permissions_per_org(client, mo
         assert me["orgaos_administrados"] == []
         assert [org["id"] for org in me["orgs"]] == [admin_org_id, managed_org_id]
         assert user.get(f"/requests/{request_ids[0]}").status_code == 200
-        assert user.patch(f"/requests/{request_ids[0]}/status", json={"status": "FEITO"}).status_code == 403
+        assert user.patch(f"/requests/{request_ids[0]}/status", json={"status": "FEITO"}).status_code == 200
 
     _restore_admin(monkeypatch)
     for org_id in (admin_org_id, managed_org_id):
@@ -395,6 +402,486 @@ def test_mixed_org_roles_grant_status_and_catalog_permissions_per_org(client, mo
     assert client.get("/admin/users?limit=1").json()[0] == {
         **listed, "perfil": "preenchedor", "orgaos_administrados": [], "orgs": [],
     }
+
+
+def test_author_and_manager_can_cancel_open_requests(client, monkeypatch):
+    org = _create_catalog(client)
+    owner = "solicitante@prefeitura.rio"
+    manager = "gestor@prefeitura.rio"
+    assert client.post(f"/admin/orgs/{org[0]}/gestores", json={"email": manager}).status_code == 200
+    with _client_as(monkeypatch, owner) as author:
+        own, managed = [author.post("/requests", json=_payload(*org)).json() for _ in range(2)]
+        assert own["pode_cancelar"] and not own["pode_concluir"]
+    own_path = f"/requests/{own['id']}/status"
+    with _client_as(monkeypatch, "outra@prefeitura.rio") as other:
+        assert other.patch(own_path, json={"status": "CANCELADO"}).status_code == 403
+    with _client_as(monkeypatch, owner) as author:
+        assert author.patch(own_path, json={"status": "FEITO"}).status_code == 403
+        for _ in range(2):
+            cancelled = author.patch(own_path, json={"status": "CANCELADO"})
+            assert cancelled.status_code == 200
+            assert cancelled.json()["pode_cancelar"] is False
+    with _client_as(monkeypatch, manager) as gestor:
+        assert gestor.patch(f"/requests/{managed['id']}/status", json={"status": "CANCELADO"}).status_code == 200
+    with closing(connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM request_events WHERE tipo = 'status'").fetchone()[0] == 2
+        assert db.execute("SELECT COUNT(*) FROM request_completion_mail").fetchone()[0] == 0
+
+
+def test_completion_and_cancellation_are_serialized(client):
+    org = _create_catalog(client)
+    request = client.post("/requests", json=_payload(*org)).json()
+    path = f"/requests/{request['id']}/status"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda status: client.patch(path, json={"status": status}), ("FEITO", "CANCELADO")))
+    assert sorted(result.status_code for result in results) == [200, 409]
+    winner = next(result.json()["status"] for result in results if result.status_code == 200)
+    assert client.patch(path, json={"status": winner}).status_code == 200
+    with closing(connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM request_events WHERE tipo = 'status'").fetchone()[0] == 1
+        recipients = db.execute("SELECT recipient FROM request_completion_mail ORDER BY recipient").fetchall()
+        assert [row["recipient"] for row in recipients] == (
+            ["admin@prefeitura.rio", "maria@example.com"] if winner == "FEITO" else []
+        )
+
+
+def test_unverified_owner_cannot_cancel(client, monkeypatch):
+    org = _create_catalog(client)
+    owner = "solicitante@prefeitura.rio"
+    with _client_as(monkeypatch, owner) as author:
+        record = author.post("/requests", json=_payload(*org)).json()
+    monkeypatch.setenv("CADASTRO_NOAUTH", "0")
+    monkeypatch.setenv("CADASTRO_EMAIL_LOGIN", "1")
+    with _client_as(monkeypatch, owner) as unverified:
+        token = unverified.post("/auth/email", json={"email": owner}).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        path = f"/requests/{record['id']}"
+        assert unverified.get(path, headers=headers).json()["pode_cancelar"] is False
+        assert unverified.patch(f"{path}/status", json={"status": "CANCELADO"}, headers=headers).status_code == 403
+
+
+def test_completion_mail_deduplicates_and_keeps_partial_delivery(client, monkeypatch):
+    import smtplib
+    from dataclasses import replace
+
+    from app.completion_mail import send_next
+    from app.config import get_settings
+
+    org = _create_catalog(client)
+    same = client.post("/requests", json={**_payload(*org), "email": ADMIN_EMAIL}).json()
+    distinct = client.post("/requests", json=_payload(*org)).json()
+    for record in (same, distinct):
+        path = f"/requests/{record['id']}/status"
+        assert client.patch(path, json={"status": "FEITO"}).json()["notificacao_conclusao"] == "pendente"
+        assert client.patch(path, json={"status": "CANCELADO"}).status_code == 409
+
+    sent = []
+
+    class Mailbox:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def send_message(self, message):
+            if message["To"] == "maria@example.com":
+                raise smtplib.SMTPServerDisconnected()
+            sent.append(str(message["To"]))
+            assert "PRT-" in str(message["Subject"])
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(smtplib, "SMTP", Mailbox)
+    settings = replace(get_settings(), smtp_host="127.0.0.1", smtp_from="avisos@example.com")
+    assert [send_next(settings) for _ in range(4)] == [True, True, True, False]
+    assert sent == [ADMIN_EMAIL, ADMIN_EMAIL]
+    assert client.get(f"/requests/{same['id']}").json()["notificacao_conclusao"] == "aceita"
+    assert client.get(f"/requests/{distinct['id']}").json()["notificacao_conclusao"] == "verificar"
+
+
+def test_completion_mail_resumes_retry_and_flags_interrupted_attempt(client, monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from app import completion_mail
+    from app.config import get_settings
+
+    org = _create_catalog(client)
+    record = client.post("/requests", json=_payload(*org)).json()
+    assert client.patch(f"/requests/{record['id']}/status", json={"status": "FEITO"}).status_code == 200
+    now = 100
+    monkeypatch.setattr(completion_mail, "time", SimpleNamespace(time=lambda: now))
+    monkeypatch.setattr(completion_mail, "_smtp_result", lambda *_: "pending")
+    settings = replace(get_settings(), smtp_host="127.0.0.1", smtp_from="avisos@example.com")
+    assert completion_mail.send_next(settings)
+    with closing(connect()) as db, db:
+        interrupted = completion_mail._claim(db, now)
+        assert interrupted["recipient"] == "maria@example.com"
+    assert not completion_mail.send_next(settings)
+    now += completion_mail.STALE_AFTER
+    monkeypatch.setattr(completion_mail, "_smtp_result", lambda *_: "accepted")
+    assert completion_mail.send_next(settings)
+    assert not completion_mail.send_next(settings)
+    with closing(connect()) as db:
+        assert [tuple(row) for row in db.execute(
+            "SELECT recipient, status, attempts FROM request_completion_mail ORDER BY recipient"
+        )] == [(ADMIN_EMAIL, "accepted", 2), ("maria@example.com", "review", 1)]
+
+
+def test_completion_mail_google_smtp_starttls_login_and_account_created_body(client, monkeypatch):
+    import smtplib
+    from dataclasses import replace
+
+    from app.completion_mail import send_next
+    from app.config import get_settings
+
+    org = _create_catalog(client)
+    payload = {**_payload(*org), "email": ADMIN_EMAIL, "tipo_solicitacao": "Cadastro"}
+    record = client.post("/requests", json=payload).json()
+    assert client.patch(f"/requests/{record['id']}/status", json={"status": "FEITO"}).status_code == 200
+
+    events: list[tuple] = []
+
+    class FakeGoogleSMTP:
+        def __init__(self, host, port, timeout=None):
+            events.append(("connect", host, port, timeout))
+
+        def ehlo(self):
+            events.append(("ehlo",))
+
+        def starttls(self, context=None):
+            events.append(("starttls", context is not None))
+
+        def login(self, user, password):
+            events.append(("login", user, password))
+
+        def send_message(self, message):
+            plain = message.get_body(preferencelist=("plain",)).get_content()
+            html_part = message.get_body(preferencelist=("html",)).get_content()
+            events.append(("send", str(message["From"]), str(message["To"]), str(message["Subject"]), plain, html_part))
+
+        def close(self):
+            events.append(("close",))
+
+    monkeypatch.setattr(smtplib, "SMTP", FakeGoogleSMTP)
+    settings = replace(
+        get_settings(),
+        smtp_host="smtp.gmail.com",
+        smtp_port=587,
+        smtp_security="auto",
+        smtp_user="avisos@prefeitura.rio",
+        smtp_password="app-password-teste",
+        smtp_from="Cadastro Prontuário Social <avisos@prefeitura.rio>",
+    )
+    assert send_next(settings) is True
+    assert send_next(settings) is False
+
+    assert events[0] == ("connect", "smtp.gmail.com", 587, 10)
+    assert ("starttls", True) in events
+    assert ("login", "avisos@prefeitura.rio", "app-password-teste") in events
+    send_event = next(ev for ev in events if ev[0] == "send")
+    assert send_event[1] == "Cadastro Prontuário Social <avisos@prefeitura.rio>"
+    assert send_event[2] == ADMIN_EMAIL
+    assert send_event[3] == f"Conta criada no Prontuário Carioca — {record['protocolo']}"
+    assert "credenciais de login" in send_event[4]
+    assert (record["nome_social"] or record["nome_completo"]) in send_event[4]
+    assert record["org_nome"] in send_event[4]
+    assert record["unit_nome"] in send_event[4]
+    assert "#193257" in send_event[5]
+    assert "credenciais de login" in send_event[5]
+    assert client.get(f"/requests/{record['id']}").json()["notificacao_conclusao"] == "aceita"
+
+
+def test_completion_mail_google_smtp_ssl_465_and_alteracao_subject(client, monkeypatch):
+    import smtplib
+    from dataclasses import replace
+
+    from app.completion_mail import send_next
+    from app.config import get_settings
+
+    org = _create_catalog(client)
+    payload = {**_payload(*org), "email": ADMIN_EMAIL, "tipo_solicitacao": "Alteração"}
+    record = client.post("/requests", json=payload).json()
+    assert client.patch(f"/requests/{record['id']}/status", json={"status": "FEITO"}).status_code == 200
+
+    sent_subjects: list[str] = []
+    ssl_calls: list[tuple] = []
+
+    class FakeGoogleSMTPSSL:
+        def __init__(self, host, port, timeout=None, context=None):
+            ssl_calls.append((host, port, context is not None))
+
+        def login(self, user, password):
+            ssl_calls.append(("login", user, password))
+
+        def send_message(self, message):
+            sent_subjects.append(str(message["Subject"]))
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", FakeGoogleSMTPSSL)
+    settings = replace(
+        get_settings(),
+        smtp_host="smtp.gmail.com",
+        smtp_port=465,
+        smtp_security="auto",
+        smtp_user="avisos@prefeitura.rio",
+        smtp_password="app-password-teste",
+        smtp_from="avisos@prefeitura.rio",
+    )
+    assert send_next(settings) is True
+    assert ssl_calls == [("smtp.gmail.com", 465, True), ("login", "avisos@prefeitura.rio", "app-password-teste")]
+    assert sent_subjects == [f"Conta atualizada no Prontuário Carioca — {record['protocolo']}"]
+
+
+def test_completion_mail_auth_failure_marks_review_without_retry(client, monkeypatch):
+    import smtplib
+    from dataclasses import replace
+
+    from app.completion_mail import send_next
+    from app.config import get_settings
+
+    org = _create_catalog(client)
+    record = client.post("/requests", json={**_payload(*org), "email": ADMIN_EMAIL}).json()
+    assert client.patch(f"/requests/{record['id']}/status", json={"status": "FEITO"}).status_code == 200
+
+    class AuthErrorSMTP:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def ehlo(self):
+            pass
+
+        def starttls(self, context=None):
+            pass
+
+        def login(self, *_args):
+            raise smtplib.SMTPAuthenticationError(535, b"Username and Password not accepted")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(smtplib, "SMTP", AuthErrorSMTP)
+    settings = replace(
+        get_settings(),
+        smtp_host="smtp.gmail.com",
+        smtp_port=587,
+        smtp_user="avisos@prefeitura.rio",
+        smtp_password="wrong-password",
+        smtp_from="avisos@prefeitura.rio",
+    )
+    assert send_next(settings) is True
+    assert client.get(f"/requests/{record['id']}").json()["notificacao_conclusao"] == "verificar"
+
+
+def test_smtp_security_settings_validation(monkeypatch):
+    import pytest
+
+    from app.config import get_settings
+    from app.main import _validate_security_settings
+
+    monkeypatch.setenv("CADASTRO_NOAUTH", "1")
+    monkeypatch.setenv("CADASTRO_SMTP_HOST", "smtp.gmail.com")
+    monkeypatch.setenv("CADASTRO_SMTP_PORT", "587")
+    monkeypatch.setenv("CADASTRO_SMTP_USER", "avisos@prefeitura.rio")
+    monkeypatch.delenv("CADASTRO_SMTP_PASSWORD", raising=False)
+    monkeypatch.delenv("CADASTRO_SMTP_FROM", raising=False)
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError, match="CADASTRO_SMTP_USER e CADASTRO_SMTP_PASSWORD"):
+        _validate_security_settings()
+
+    monkeypatch.setenv("CADASTRO_SMTP_PASSWORD", "senha-app-teste")
+    monkeypatch.setenv("CADASTRO_SMTP_SECURITY", "invalido")
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError, match="CADASTRO_SMTP_SECURITY"):
+        _validate_security_settings()
+
+    monkeypatch.setenv("CADASTRO_SMTP_SECURITY", "none")
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError, match="Autenticacao SMTP externa exige TLS"):
+        _validate_security_settings()
+
+    monkeypatch.setenv("CADASTRO_SMTP_SECURITY", "auto")
+    get_settings.cache_clear()
+    _validate_security_settings()
+    assert get_settings().smtp_from == "avisos@prefeitura.rio"
+
+
+def test_completion_mail_apps_script_webhook_signs_payload_and_marks_accepted(client, monkeypatch):
+    import base64
+    import hashlib
+    import hmac
+    import json
+    import urllib.request
+    from dataclasses import replace
+
+    from app.completion_mail import send_next
+    from app.config import get_settings
+
+    org = _create_catalog(client)
+    record = client.post("/requests", json={**_payload(*org), "email": ADMIN_EMAIL}).json()
+    assert client.patch(f"/requests/{record['id']}/status", json={"status": "FEITO"}).status_code == 200
+
+    captured: list[tuple] = []
+
+    class FakeResponse:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return json.dumps({"ok": True}).encode("utf-8")
+
+    def fake_urlopen(request, timeout=None):
+        captured.append((request.full_url, request.get_method(), request.data, timeout))
+        return FakeResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    secret = "segredo-webhook-teste-123"
+    settings = replace(
+        get_settings(),
+        mail_webhook_url="https://script.google.com/macros/s/demo/exec",
+        mail_webhook_secret=secret,
+    )
+    assert send_next(settings) is True
+    assert send_next(settings) is False
+
+    assert len(captured) == 1
+    url, method, raw_body, timeout = captured[0]
+    assert url == "https://script.google.com/macros/s/demo/exec"
+    assert method == "POST"
+    assert timeout == 15
+
+    envelope = json.loads(raw_body.decode("utf-8"))
+    payload_b64 = envelope["payload"]
+    expected_sig = base64.urlsafe_b64encode(
+        hmac.new(secret.encode("utf-8"), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    ).rstrip(b"=").decode("ascii")
+    assert envelope["sig"] == expected_sig
+
+    padded = payload_b64 + "=" * (-len(payload_b64) % 4)
+    decoded = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+    assert decoded["to"] == ADMIN_EMAIL
+    assert decoded["subject"] == f"Conta criada no Prontuário Carioca — {record['protocolo']}"
+    assert "credenciais de login" in decoded["body"]
+    assert "credenciais de login" in decoded["html_body"]
+    assert record["protocolo"] in decoded["html_body"]
+    assert "#193257" in decoded["html_body"]
+    assert decoded["sender_name"] == "Cadastro Prontuário Social"
+    assert isinstance(decoded["ts"], int)
+    assert client.get(f"/requests/{record['id']}").json()["notificacao_conclusao"] == "aceita"
+
+
+def test_completion_mail_escapes_html_fields():
+    from app.completion_mail import _compose_content
+
+    _subject, _text, html_body = _compose_content(
+        {
+            "protocolo": "PRT-2026-00099",
+            "tipo_solicitacao": "Cadastro",
+            "nome_completo": "Maria <script>alert(1)</script>",
+            "nome_social": None,
+            "profissional_email": "maria@prefeitura.rio",
+            "org_nome": "SMAS & GDS",
+            "unit_nome": 'CRAS "Centro"',
+        }
+    )
+    assert "<script>" not in html_body
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_body
+    assert "SMAS &amp; GDS" in html_body
+    assert "CRAS &quot;Centro&quot;" in html_body
+
+
+def test_completion_mail_apps_script_webhook_error_classification(client, monkeypatch):
+    import json
+    import urllib.error
+    import urllib.request
+    from dataclasses import replace
+
+    from app.completion_mail import _webhook_result
+    from app.config import get_settings
+
+    item = {
+        "protocolo": "PRT-2026-00001",
+        "tipo_solicitacao": "Cadastro",
+        "nome_completo": "Maria Silva",
+        "nome_social": None,
+        "profissional_email": "maria@example.com",
+        "org_nome": "SMAS",
+        "unit_nome": "CRAS",
+        "recipient": "maria@example.com",
+    }
+    settings = replace(
+        get_settings(),
+        mail_webhook_url="https://script.google.com/macros/s/demo/exec",
+        mail_webhook_secret="segredo",
+    )
+
+    def make_resp(body: bytes):
+        class Resp:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return body
+
+        return Resp()
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_kw: make_resp(json.dumps({"ok": False, "retryable": True}).encode()))
+    assert _webhook_result(settings, item) == "pending"
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_kw: make_resp(json.dumps({"ok": False, "error": "invalid_signature"}).encode()))
+    assert _webhook_result(settings, item) == "review"
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_kw: make_resp(b"<html>Login Google</html>"))
+    assert _webhook_result(settings, item) == "review"
+
+    def raise_http(code: int):
+        def _raiser(*_a, **_kw):
+            raise urllib.error.HTTPError("https://script.google.com/exec", code, "err", {}, None)
+        return _raiser
+
+    monkeypatch.setattr(urllib.request, "urlopen", raise_http(503))
+    assert _webhook_result(settings, item) == "pending"
+
+    monkeypatch.setattr(urllib.request, "urlopen", raise_http(403))
+    assert _webhook_result(settings, item) == "review"
+
+
+def test_mail_webhook_settings_validation(monkeypatch):
+    import pytest
+
+    from app.config import get_settings
+    from app.main import _validate_security_settings
+
+    monkeypatch.setenv("CADASTRO_NOAUTH", "1")
+    monkeypatch.setenv("CADASTRO_ENV", "production")
+    monkeypatch.setenv("CADASTRO_NOAUTH", "0")
+    monkeypatch.setenv("CADASTRO_EMAIL_LOGIN", "1")
+    monkeypatch.setenv("CADASTRO_MAIL_WEBHOOK_URL", "https://script.google.com/macros/s/demo/exec")
+    monkeypatch.delenv("CADASTRO_MAIL_WEBHOOK_SECRET", raising=False)
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError, match="CADASTRO_MAIL_WEBHOOK_URL e CADASTRO_MAIL_WEBHOOK_SECRET"):
+        _validate_security_settings()
+
+    monkeypatch.setenv("CADASTRO_MAIL_WEBHOOK_URL", "http://example.com/hook")
+    monkeypatch.setenv("CADASTRO_MAIL_WEBHOOK_SECRET", "segredo")
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError, match="deve usar HTTPS"):
+        _validate_security_settings()
+
+    monkeypatch.setenv("CADASTRO_MAIL_WEBHOOK_URL", "https://script.google.com/macros/s/demo/exec")
+    get_settings.cache_clear()
+    _validate_security_settings()
 
 
 def test_publish_preserves_historical_labels_and_rejects_stale_submissions(client, monkeypatch):

@@ -227,6 +227,9 @@ class RequestCreate(BaseModel):
 
 
 class RequestOut(BaseModel):
+    pode_concluir: bool = False
+    pode_cancelar: bool = False
+    notificacao_conclusao: Literal["pendente", "aceita", "verificar"] | None = None
     id: int
     protocolo: str
     org_id: int

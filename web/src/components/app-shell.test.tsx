@@ -273,8 +273,7 @@ it('abre a fila Master com todos os registros e preserva órgão e tipo ao combi
   const details = screen.getByRole('button', { name: 'Ver detalhes de PRT-2' });
   await user.click(details);
   expect(details).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByRole('combobox', { name: 'Status de PRT-2' })).toBeEnabled();
-  expect(screen.getAllByRole('combobox', { name: /^Status de/ })).toHaveLength(1);
+  expect(screen.queryByRole('combobox', { name: 'Status de PRT-2' })).not.toBeInTheDocument();
 });
 
 it.each([
@@ -657,7 +656,8 @@ it('foca a pergunta obrigatória e confirma o protocolo retornado depois do envi
   await user.selectOptions(screen.getByRole('combobox', { name: /^Tipo de profissional/ }), '1');
   await user.selectOptions(screen.getByRole('combobox', { name: /^Tipo de conta/ }), 'Nível médio');
   await user.type(screen.getByRole('textbox', { name: /^Nome completo/ }), 'Pessoa fictícia');
-  await user.type(screen.getByRole('textbox', { name: /^E-mail do profissional/ }), 'pessoa@example.test');
+  await user.type(screen.getByRole('textbox', { name: /^E-mail profissional/ }), 'pessoa@example.test');
+  expect(screen.getByRole('textbox', { name: 'CPF (opcional)' })).not.toBeRequired();
   await user.click(screen.getByRole('checkbox'));
 
   const question = screen.getByRole('textbox', { name: /^Pergunta de teste/ });
@@ -674,5 +674,77 @@ it('foca a pergunta obrigatória e confirma o protocolo retornado depois do envi
   expect(JSON.parse(String(submission?.body))).toMatchObject({
     form_version_id: 3,
     respostas_extras: { q1: 'Resposta fictícia' },
+  });
+});
+
+it('normaliza os dados do formulário SMAS e envia apenas datas e identificadores válidos', async () => {
+  const user = userEvent.setup();
+  const token = 'token-ficticio';
+  const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  queryClient.setQueryData(['orgs', token], [{ ...managedOrg, ativo: true }]);
+  queryClient.setQueryData(['units', 1, token], [{ id: 1, nome: 'Unidade A' }]);
+  queryClient.setQueryData(['professional-types', 1, token], [{ id: 1, nome: 'Educador social' }]);
+  queryClient.setQueryData(['published-form', 1, token], {
+    id: 4, model: 'smas', consent: 'Declaração de teste', questions: [],
+    choices: {
+      sexo_biologico: ['Feminino'],
+      identidade_genero: ['Não desejo informar'],
+      responsavel_preenchimento: ['Diretor(a)'],
+    },
+  });
+  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+    Response.json(init?.method === 'POST' ? { protocolo: 'PRT-FICTICIO-2' } : []),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  renderSession({ role: 'preenchedor' }, '/cadastro', queryClient, token);
+
+  await user.selectOptions(await screen.findByRole('combobox', { name: /^Órgão/ }), '1');
+  await user.selectOptions(await screen.findByRole('combobox', { name: /^Equipamento de referência/ }), '1');
+  await user.selectOptions(screen.getByRole('combobox', { name: /^Tipo de profissional/ }), '1');
+  await user.selectOptions(screen.getByRole('combobox', { name: /^Tipo de conta/ }), 'Nível médio');
+  await user.type(screen.getByRole('textbox', { name: /^Nome completo/ }), 'Pessoa fictícia');
+  await user.type(screen.getByRole('textbox', { name: /^E-mail profissional/ }), 'pessoa@example.test');
+  await user.type(screen.getByRole('textbox', { name: /^Cargo/ }), 'Analista');
+  await user.selectOptions(screen.getByRole('combobox', { name: /^Sexo biológico/ }), 'Feminino');
+  await user.selectOptions(screen.getByRole('combobox', { name: /^Identidade de gênero/ }), 'Não desejo informar');
+  await user.selectOptions(screen.getByRole('combobox', { name: /^Responsável pelo preenchimento/ }), 'Diretor(a)');
+  await user.type(screen.getByRole('textbox', { name: /^Nome do responsável/ }), 'Responsável fictício');
+  await user.click(screen.getByRole('checkbox'));
+
+  const cpf = screen.getByRole('textbox', { name: /^CPF/ });
+  const birthDate = screen.getByRole('textbox', { name: /^Data de nascimento/ });
+  const phone = screen.getByRole('textbox', { name: /^Telefone/ });
+  const submit = screen.getByRole('button', { name: 'Enviar solicitação' });
+  expect(cpf).toBeRequired();
+  await user.click(submit);
+  expect(await screen.findByText('Informe o CPF.')).toBeVisible();
+
+  await user.click(cpf);
+  await user.paste('012.345.678-91');
+  expect(cpf).toHaveValue('01234567891');
+  await user.type(birthDate, '31022000');
+  expect(birthDate).toHaveValue('31/02/2000');
+  await user.click(phone);
+  await user.paste('+55 (21) 98765-4321 0');
+  expect(phone).toHaveValue('219876543210');
+  await user.click(submit);
+  expect(await screen.findByText('CPF inválido.')).toBeVisible();
+  expect(screen.getByText(/^Informe uma data válida/)).toBeVisible();
+  expect(screen.getByText(/^Telefone inválido/)).toBeVisible();
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  await user.clear(cpf);
+  await user.paste('012.345.678-90');
+  await user.clear(birthDate);
+  await user.type(birthDate, '29022000');
+  await user.clear(phone);
+  await user.paste('+55 (21) 98765-4321');
+  expect(phone).toHaveValue('21987654321');
+  await user.click(submit);
+
+  expect(await screen.findByRole('heading', { name: 'Solicitação enviada' })).toBeVisible();
+  const submission = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')?.[1];
+  expect(JSON.parse(String(submission?.body))).toMatchObject({
+    cpf: '01234567890', data_nascimento: '2000-02-29', telefone: '21987654321',
   });
 });

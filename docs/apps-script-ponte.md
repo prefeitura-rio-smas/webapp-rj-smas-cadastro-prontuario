@@ -1,4 +1,4 @@
-# Ponte do Google Apps Script para o Prontuário Carioca
+# Ponte Google Apps Script (reconhecimento 100% automático, igual ao Google Forms)
 
 Como o Google Forms roda no domínio `docs.google.com`, ele lê a conta Google Workspace logada no navegador sem pedir nenhum clique de OAuth.
 

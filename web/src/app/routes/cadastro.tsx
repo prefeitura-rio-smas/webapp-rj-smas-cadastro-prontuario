@@ -19,8 +19,9 @@ import { useCreateRequest } from '@/features/requests/api/queries';
 import { accountTypes, smasFields, type Answer, type PublishedForm } from '@/features/forms/model';
 import { QuestionInput } from '@/features/forms/question-input';
 import { ApiError, apiFetch } from '@/lib/api-client';
-import { isValidEmail, isValidPhone } from '@/features/requests/contact';
-import { isValidCpf } from '@/features/requests/cpf';
+import { formatBirthDateInput, parseBirthDate } from '@/features/requests/birth-date';
+import { isValidEmail, isValidNationalPhone, phoneDigits } from '@/features/requests/contact';
+import { cpfDigits, isValidCpf } from '@/features/requests/cpf';
 import type { RequestCreate } from '@/types/api';
 
 const schema = z.object({
@@ -33,7 +34,14 @@ const schema = z.object({
   nome_social: z.string().trim().optional(),
   email: z.string().trim().refine(isValidEmail, 'E-mail inválido.'),
   cpf: z.string().trim().refine((value) => !value || isValidCpf(value), 'CPF inválido.').optional(),
-  telefone: z.string().trim().refine((value) => !value || isValidPhone(value), 'Telefone inválido. Informe DDD e número.').optional(),
+  telefone: z.string().refine((value) => !value || isValidNationalPhone(value), 'Telefone inválido. Informe DDD e número.'),
+  data_nascimento: z.string().transform((value, context) => {
+    if (!value) return undefined;
+    const iso = parseBirthDate(value);
+    if (iso) return iso;
+    context.addIssue({ code: 'custom', message: 'Informe uma data válida em DD/MM/AAAA, a partir de 1900 e até hoje.' });
+    return z.NEVER;
+  }),
   declaracao_consentimento: z.boolean().refine((value) => value, 'É necessário aceitar a declaração.'),
 });
 
@@ -128,6 +136,7 @@ function SolicitarForm() {
       email: '',
       cpf: '',
       telefone: '',
+      data_nascimento: '',
       declaracao_consentimento: false,
     },
   });
@@ -150,11 +159,13 @@ function SolicitarForm() {
   const cpf = form.watch('cpf')?.trim();
   const email = form.watch('email')?.trim();
   const telefone = form.watch('telefone')?.trim();
+  const birthDate = form.watch('data_nascimento');
 
   useEffect(() => {
     form.setValue('unit_id', 0);
     form.setValue('professional_type_id', 0);
     form.resetField('telefone');
+    form.resetField('data_nascimento');
     setExtra({});
     setStandard({});
     setDetailsValidated(false);
@@ -167,7 +178,7 @@ function SolicitarForm() {
   const visibleSmasFields = isSmas ? smasFields.filter(({ key }) => !hiddenFields?.includes(key)) : [];
   const questions = published?.questions ?? [];
   const missingStandard = visibleSmasFields.filter(({ key, required }) =>
-    required && key !== 'telefone' && !standard[key]?.trim(),
+    required && key !== 'telefone' && key !== 'data_nascimento' && !standard[key]?.trim(),
   );
   const missingQuestions = questions.filter(({ id, required }) => {
     const value = extra[id];
@@ -186,6 +197,10 @@ function SolicitarForm() {
       form.setError('telefone', { message: 'Informe o telefone.' });
       invalid.add('telefone');
     }
+    if (isSmas && !birthDate) {
+      form.setError('data_nascimento', { message: 'Informe a data de nascimento.' });
+      invalid.add('data_nascimento');
+    }
     missingStandard.forEach(({ key }) => invalid.add(key));
     missingQuestions.forEach(({ id }) => invalid.add(`question-${id}`));
 
@@ -195,6 +210,24 @@ function SolicitarForm() {
     const target = Array.from(controls ?? []).find((control) => invalid.has(control.name) || invalid.has(control.id));
     if (target) requestAnimationFrame(() => target.focus());
     return invalid.size > 0;
+  }
+
+  function registerFormattedField(
+    name: 'cpf' | 'telefone' | 'data_nascimento',
+    format: (value: string) => string,
+    maxLength: number,
+  ) {
+    const field = form.register(name, { onBlur: () => void form.trigger(name) });
+    return {
+      ...field,
+      onChange: async (event: ChangeEvent<HTMLInputElement>) => {
+        const input = event.target;
+        const formatted = format(input.value);
+        if (input.value !== formatted) input.value = formatted;
+        await field.onChange(event);
+        if (touchedFields[name] || errors[name] || formatted.length > maxLength) void form.trigger(name);
+      },
+    };
   }
 
   function clearForm() {
@@ -230,6 +263,7 @@ function SolicitarForm() {
       nome_social: hiddenFields?.includes('nome_social') ? undefined : values.nome_social || undefined,
       email: values.email,
       cpf: hiddenFields?.includes('cpf') ? undefined : values.cpf || undefined,
+      data_nascimento: isSmas ? values.data_nascimento : undefined,
       telefone: isSmas ? values.telefone || undefined : undefined,
       declaracao_consentimento: values.declaracao_consentimento,
     };
@@ -327,10 +361,10 @@ function SolicitarForm() {
                 hint={touchedFields.cpf && cpf && isValidCpf(cpf) && !errors.cpf ? 'Dígitos verificadores válidos.' : undefined}>
                 <Input id="cpf" inputMode="numeric" autoComplete="off"
                   {...fieldState('cpf', errors.cpf?.message, isSmas, true)}
-                  {...form.register('cpf', { onBlur: () => void form.trigger('cpf') })} />
+                  {...registerFormattedField('cpf', cpfDigits, 11)} />
               </Field>
             )}
-            <Field id="email" liveFeedback label="E-mail do profissional" required message={errors.email?.message}
+            <Field id="email" liveFeedback label="E-mail profissional" required message={errors.email?.message}
               hint={touchedFields.email && email && isValidEmail(email) && !errors.email ? 'E-mail válido.' : undefined}>
               <Input id="email" type="email" autoComplete="email"
                 {...fieldState('email', errors.email?.message, true, true)}
@@ -339,13 +373,22 @@ function SolicitarForm() {
             {visibleSmasFields.map((field) => {
               const { key, label, required } = field;
               if (key === 'telefone') {
-                const valid = Boolean(touchedFields.telefone && telefone && isValidPhone(telefone) && !errors.telefone);
+                const valid = Boolean(touchedFields.telefone && telefone && isValidNationalPhone(telefone) && !errors.telefone);
                 return (
                   <Field key={key} id={key} label={label} required={required} liveFeedback message={errors.telefone?.message}
                     hint={valid ? 'Telefone válido.' : undefined}>
-                    <Input id={key} type="tel" inputMode="tel" autoComplete="tel" placeholder="(21) 99999-9999"
+                    <Input id={key} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="21999999999"
                       {...fieldState(key, errors.telefone?.message, required, true)}
-                      {...form.register('telefone', { onBlur: () => void form.trigger('telefone') })} />
+                      {...registerFormattedField('telefone', phoneDigits, 11)} />
+                  </Field>
+                );
+              }
+              if (key === 'data_nascimento') {
+                return (
+                  <Field key={key} id={key} label={label} required={required} liveFeedback message={errors.data_nascimento?.message}>
+                    <Input id={key} inputMode="numeric" autoComplete="bday" placeholder="DD/MM/AAAA"
+                      {...fieldState(key, errors.data_nascimento?.message, required, true)}
+                      {...registerFormattedField(key, formatBirthDateInput, 10)} />
                   </Field>
                 );
               }
@@ -366,7 +409,7 @@ function SolicitarForm() {
                       <option value="">Selecione</option>
                       {options.map((option) => <option key={option}>{option}</option>)}
                     </Select>
-                  ) : <Input {...props} type={'type' in field ? field.type : 'text'} />}
+                  ) : <Input {...props} />}
                 </Field>
               );
             })}

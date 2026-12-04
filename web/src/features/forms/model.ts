@@ -35,10 +35,10 @@ export interface PublishedForm {
 export const hasOptions = (type: Question['type']) => ['single', 'multiple', 'select'].includes(type);
 
 export const smasFields = [
-  { key: 'data_nascimento', label: 'Data de nascimento', required: true, type: 'date' },
+  { key: 'data_nascimento', label: 'Data de nascimento', required: true },
   { key: 'matricula', label: 'Matrícula', required: false },
   { key: 'cargo', label: 'Cargo', required: true },
-  { key: 'telefone', label: 'Telefone', required: true, type: 'tel' },
+  { key: 'telefone', label: 'Telefone', required: true },
   { key: 'sexo_biologico', label: 'Sexo biológico', required: true },
   { key: 'identidade_genero', label: 'Identidade de gênero', required: true },
   { key: 'cbo', label: 'CBO', required: false, description: 'Classificação Brasileira de Ocupações' },

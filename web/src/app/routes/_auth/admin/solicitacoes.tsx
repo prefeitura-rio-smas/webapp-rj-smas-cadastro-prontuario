@@ -5,10 +5,10 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useAdminOrgs } from '@/features/admin/api/queries';
 import { useAuth } from '@/features/auth/auth-provider';
-import { REQUESTS_PAGE_LIMIT, useRequests, useUpdateRequestStatus } from '@/features/requests/api/queries';
+import { REQUESTS_PAGE_LIMIT, useRequests, useRequestStatusActions } from '@/features/requests/api/queries';
 import { RequestsPanel } from '@/features/requests/components/requests-panel';
 import { readRequestTypeFilter, type RequestTypeFilter } from '@/features/requests/request-type';
-import type { RequestRecord, RequestStatus } from '@/types/api';
+import type { RequestRecord } from '@/types/api';
 
 export const Route = createFileRoute('/_auth/admin/solicitacoes')({
   validateSearch: (search: Record<string, unknown>): { orgId?: number; tipo?: RequestTypeFilter } => {
@@ -28,22 +28,16 @@ function AdminRequestsPage() {
   const isMaster = me?.role === 'admin';
   const requests = useRequests(token);
   const orgs = useAdminOrgs(isMaster ? token : null);
-  const updateStatus = useUpdateRequestStatus(token);
+  const actions = useRequestStatusActions(token);
   const scopedRequests = useMemo(
     () => orgId === undefined ? requests.data : requests.data?.filter((request) => request.org_id === orgId),
     [requests.data, orgId],
   );
   const tableProps = {
-    updatingId: updateStatus.isPending ? updateStatus.variables.requestId : undefined,
+    ...actions,
     canChangeStatus: (request: RequestRecord) => isMaster
       || Boolean(me?.orgaos_administrados?.some((org) => org.id === request.org_id)),
-    onStatusChange: (requestId: number, status: RequestStatus) => updateStatus.mutate({ requestId, status }),
   };
-  const statusError = updateStatus.isError && (
-    <p role="alert" className="mb-3 rounded-lg bg-error-soft p-3 text-sm text-error">
-      Não foi possível atualizar o status. {updateStatus.error.message}
-    </p>
-  );
 
   const orgNames = new Map<number, string>();
   for (const request of requests.data ?? []) orgNames.set(request.org_id, request.org_nome);
@@ -81,8 +75,6 @@ function AdminRequestsPage() {
         </div>
       )}
       {...tableProps}
-    >
-      {statusError}
-    </RequestsPanel>
+    />
   );
 }

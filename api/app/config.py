@@ -33,6 +33,14 @@ class Settings:
     session_ttl_seconds: int = 43_200
     rate_limit_per_minute: int = 120
     write_rate_limit_per_minute: int = 30
+    smtp_host: str = ""
+    smtp_port: int = 25
+    smtp_from: str = ""
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_security: str = "auto"
+    mail_webhook_url: str = ""
+    mail_webhook_secret: str = ""
 
 
 def _int_env(name: str, default: int, *, minimum: int = 0) -> int:
@@ -45,8 +53,21 @@ def _int_env(name: str, default: int, *, minimum: int = 0) -> int:
     return value
 
 
+def resolve_smtp_security(settings: Settings) -> str:
+    mode = settings.smtp_security.strip().lower() or "auto"
+    if mode != "auto":
+        return mode
+    if settings.smtp_port == 465:
+        return "ssl"
+    if settings.smtp_port == 587 or settings.smtp_user or settings.smtp_host.lower().endswith(("gmail.com", "google.com")):
+        return "starttls"
+    return "none"
+
+
 @lru_cache
 def get_settings() -> Settings:
+    smtp_user = os.getenv("CADASTRO_SMTP_USER", "").strip()
+    smtp_from = os.getenv("CADASTRO_SMTP_FROM", "").strip() or smtp_user
     return Settings(
         db_path=os.getenv("CADASTRO_DB", "./data/cadastro.sqlite"),
         google_client_id=os.getenv("CADASTRO_GOOGLE_CLIENT_ID", "").strip(),
@@ -63,4 +84,12 @@ def get_settings() -> Settings:
         session_ttl_seconds=_int_env("CADASTRO_SESSION_TTL_SECONDS", 43_200, minimum=300),
         rate_limit_per_minute=_int_env("CADASTRO_RATE_LIMIT_PER_MINUTE", 120, minimum=0),
         write_rate_limit_per_minute=_int_env("CADASTRO_WRITE_RATE_LIMIT_PER_MINUTE", 30, minimum=0),
+        smtp_host=os.getenv("CADASTRO_SMTP_HOST", "").strip(),
+        smtp_port=_int_env("CADASTRO_SMTP_PORT", 25, minimum=1),
+        smtp_from=smtp_from,
+        smtp_user=smtp_user,
+        smtp_password=os.getenv("CADASTRO_SMTP_PASSWORD", "").strip(),
+        smtp_security=os.getenv("CADASTRO_SMTP_SECURITY", "auto").strip().lower() or "auto",
+        mail_webhook_url=os.getenv("CADASTRO_MAIL_WEBHOOK_URL", "").strip(),
+        mail_webhook_secret=os.getenv("CADASTRO_MAIL_WEBHOOK_SECRET", "").strip(),
     )
