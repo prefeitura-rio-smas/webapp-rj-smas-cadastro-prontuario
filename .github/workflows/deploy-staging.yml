@@ -16,7 +16,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Validar configuração de staging
+        env:
+          CADASTRO_STAGING_API_URL: ${{ vars.CADASTRO_STAGING_API_URL }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          CADASTRO_WIF_PROVIDER: ${{ vars.CADASTRO_WIF_PROVIDER }}
+          CADASTRO_FIREBASE_SA: ${{ vars.CADASTRO_FIREBASE_SA }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          missing=0
+          for name in CADASTRO_STAGING_API_URL VITE_GOOGLE_CLIENT_ID CADASTRO_WIF_PROVIDER CADASTRO_FIREBASE_SA VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Configuração de staging ausente: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
   hosting:
+    needs: api
     runs-on: ubuntu-latest
     environment: staging
     steps:
@@ -40,6 +65,7 @@ jobs:
         run: npx --yes firebase-tools@13 deploy --only hosting:cadastro-prontuariosocial-staging --project cadastro-prontuario-smas --non-interactive
 
   api:
+    needs: preflight
     runs-on: ubuntu-latest
     environment: staging
     steps:
@@ -59,12 +85,23 @@ jobs:
   smoke:
     needs: [hosting, api]
     runs-on: ubuntu-latest
+    environment: staging
     steps:
-      - name: Health, SPA e rotas
+      - name: Verificar API, rotas e arquivos PWA
+        env:
+          API_URL: ${{ vars.CADASTRO_STAGING_API_URL }}
+          WEB_URL: https://cadastro-prontuariosocial-staging.web.app
         run: |
-          curl -fsS "${{ vars.CADASTRO_STAGING_API_URL }}/health"
-          for path in / /admin /gestor /solicitar /minhas-solicitacoes /manifest.webmanifest /sw.js; do
-            code=$(curl -sS -o /dev/null -w "%{http_code}" "https://cadastro-prontuariosocial-staging.web.app$path")
+          curl -fsS --max-time 20 "$API_URL/health" | jq -e '.status == "ok"'
+          for path in / /admin /gestor /cadastro /solicitar /minhas-solicitacoes; do
+            code=$(curl -fsS --max-time 20 -o /dev/null -w "%{http_code}" "$WEB_URL$path")
             echo "$path -> $code"
             test "$code" = "200"
           done
+          manifest=$(curl -fsS --max-time 20 "$WEB_URL/manifest.webmanifest")
+          jq -e '(.name | type == "string") and (.icons | type == "array")' <<< "$manifest"
+          worker_type=$(curl -fsS --max-time 20 -o /dev/null -w "%{content_type}" "$WEB_URL/sw.js")
+          case "$worker_type" in
+            application/javascript*|text/javascript*) ;;
+            *) echo "::error::Content-Type inesperado para /sw.js: $worker_type"; exit 1 ;;
+          esac
