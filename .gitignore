@@ -18,5 +18,5 @@ __pycache__/
 data/
 
 .DS_Store
-.firebase/
-firebase-debug.log
+.local/
+.coverage

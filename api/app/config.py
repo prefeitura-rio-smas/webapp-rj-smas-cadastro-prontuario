@@ -8,9 +8,7 @@ from functools import lru_cache
 def _cors_origins() -> tuple[str, ...]:
     raw = os.getenv(
         "CADASTRO_CORS_ORIGINS",
-        "http://localhost:5173,"
-        "https://cadastro-prontuariosocial.web.app,"
-        "https://cadastro-prontuariosocial-staging.web.app",
+        "http://localhost:5173,https://smas.enzostana.space",
     )
     return tuple(item.strip() for item in raw.split(",") if item.strip())
 
@@ -41,6 +39,8 @@ class Settings:
     smtp_security: str = "auto"
     mail_webhook_url: str = ""
     mail_webhook_secret: str = ""
+    web_dist_dir: str = ""
+    prefer_ipv4: bool = False
 
 
 def _int_env(name: str, default: int, *, minimum: int = 0) -> int:
@@ -92,4 +92,6 @@ def get_settings() -> Settings:
         smtp_security=os.getenv("CADASTRO_SMTP_SECURITY", "auto").strip().lower() or "auto",
         mail_webhook_url=os.getenv("CADASTRO_MAIL_WEBHOOK_URL", "").strip(),
         mail_webhook_secret=os.getenv("CADASTRO_MAIL_WEBHOOK_SECRET", "").strip(),
+        web_dist_dir=os.getenv("CADASTRO_WEB_DIST", "").strip(),
+        prefer_ipv4=os.getenv("CADASTRO_PREFER_IPV4", "0") == "1",
     )

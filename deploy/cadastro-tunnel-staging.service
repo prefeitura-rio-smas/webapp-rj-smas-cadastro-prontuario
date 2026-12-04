@@ -1,0 +1,19 @@
+[Unit]
+Description=Cadastro Prontuário Social Cloudflare Tunnel (staging)
+After=network-online.target cadastro-api-staging.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cadastro-api
+Group=cadastro-api
+ExecStart=/usr/local/bin/cloudflared tunnel --config /etc/cadastro/smas-cloudflare.yml --no-autoupdate run
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

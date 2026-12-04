@@ -19,6 +19,7 @@ from .config import get_settings, resolve_smtp_security
 from .completion_mail import run_completion_mail
 from .db import init_db
 from .routers import admin, auth_routes, catalog, forms, me, requests
+from .web_static import mount_web_app
 
 logger = logging.getLogger(__name__)
 
@@ -318,6 +319,9 @@ def create_app() -> FastAPI:
             "app": "cadastro-prontuario-api",
             "version": "0.1.0",
         }
+
+    if settings.web_dist_dir:
+        return mount_web_app(app, settings.web_dist_dir)
 
     return app
 

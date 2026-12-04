@@ -1,14 +1,14 @@
 [Unit]
-Description=Cadastro Prontuário Social API (staging)
+Description=Cadastro Prontuário Social — Web + API (staging)
 After=network.target
 
 [Service]
 Type=simple
 User=cadastro-api
 Group=cadastro-api
-WorkingDirectory=/opt/cadastro/staging/current
+WorkingDirectory=/opt/cadastro/staging/current/api
 EnvironmentFile=/etc/cadastro/cadastro-staging.env
-ExecStart=/opt/cadastro/staging/current/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 3108 --workers 1 --limit-concurrency 64 --timeout-keep-alive 10
+ExecStart=/opt/cadastro/staging/current/api/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 3108 --workers 1 --limit-concurrency 64 --timeout-keep-alive 10
 Restart=always
 RestartSec=3
 NoNewPrivileges=true

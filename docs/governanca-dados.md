@@ -27,14 +27,14 @@ pessoais de profissionais. Regras:
 | Administrador de órgão | Criar e editar unidades e tipos de profissional e atualizar o status das solicitações nos órgãos que administra. |
 | Super admin (GDS) | órgãos, gestores, todas as solicitações, sync, auditoria. |
 
-O Firebase Auth restringe o login a `@prefeitura.rio`; o backend reforça o domínio em cada token.
+O Google Identity Services restringe o login a `@prefeitura.rio`; o backend verifica o ID token com chaves públicas do Google e reforça o domínio antes de emitir a sessão SQLite.
 
 ## Segredos
 
-- Token OAuth de Sheets/Drive do `leone.abreu` em arquivo 600 no VPS, nunca versionado.
-- Config web do Firebase é pública (não é segredo).
-- Nenhuma chave de service account do Firebase é usada na API (verificação por chaves públicas).
-- CI com Gitleaks/Dependabot/CodeQL (F1/F5), branch protection e environments.
+- Variáveis sensíveis (`CADASTRO_MAIL_WEBHOOK_SECRET`, `CADASTRO_WORKSPACE_TICKET_SECRET`, credenciais do túnel Cloudflare) ficam em `/etc/cadastro/` com permissão `600`/`640`, nunca versionadas.
+- O `VITE_GOOGLE_CLIENT_ID` é público (identificador do cliente OAuth web, não é segredo).
+- Chave SSH do deploy automatizado (`cadastro-deploy`) restrita no GitHub Environment `staging` e em `sudoers` apenas ao script `/usr/local/bin/cadastro-deploy`.
+- CI com Gitleaks, Dependabot e CodeQL ativos.
 
 ## Gate de produção (F6)
 

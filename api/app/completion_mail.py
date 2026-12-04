@@ -5,9 +5,11 @@ import base64
 import hashlib
 import hmac
 import html
+import http.client
 import json
 import logging
 import smtplib
+import socket
 import sqlite3
 import ssl
 import time
@@ -238,6 +240,54 @@ def _sign_webhook_body(payload: dict[str, object], secret: str) -> bytes:
     return json.dumps({"payload": payload_b64, "sig": sig_b64}).encode("utf-8")
 
 
+def _create_ipv4_connection(address: tuple[str, int], timeout: float | None = None, source_address=None):
+    host, port = address
+    try:
+        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+    except socket.gaierror:
+        return socket.create_connection(address, timeout, source_address)
+
+    last_error: OSError | None = None
+    for family, socktype, proto, _canonname, sockaddr in infos:
+        sock = None
+        try:
+            sock = socket.socket(family, socktype, proto)
+            if timeout is not None:
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as error:
+            last_error = error
+            if sock is not None:
+                sock.close()
+    if last_error is not None:
+        raise last_error
+    return socket.create_connection(address, timeout, source_address)
+
+
+class _IPv4HTTPSConnection(http.client.HTTPSConnection):
+    def connect(self) -> None:
+        self.sock = _create_ipv4_connection((self.host, self.port), self.timeout, self.source_address)
+        if self._tunnel_host:
+            self._tunnel()
+        server_hostname = self._tunnel_host if self._tunnel_host else self.host
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=server_hostname)
+
+
+class _IPv4HTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_IPv4HTTPSConnection, req, context=self._context)
+
+
+def _open_webhook(request: urllib.request.Request, *, prefer_ipv4: bool, timeout: float):
+    if not prefer_ipv4:
+        return urllib.request.urlopen(request, timeout=timeout)
+    opener = urllib.request.build_opener(_IPv4HTTPSHandler(context=ssl.create_default_context()))
+    return opener.open(request, timeout=timeout)
+
+
 def _webhook_result(settings: Settings, item: sqlite3.Row) -> str:
     subject, text_body, html_body = _compose_content(item)
     request_body = _sign_webhook_body(
@@ -261,7 +311,7 @@ def _webhook_result(settings: Settings, item: sqlite3.Row) -> str:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with _open_webhook(request, prefer_ipv4=settings.prefer_ipv4, timeout=15) as response:
             status_code = getattr(response, "status", 200)
             raw = response.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as error:

@@ -1,6 +1,5 @@
 name: Deploy production
 
-# Template da F6. Dispara em tag v*; environment production com aprovação.
 on:
   push:
     tags: ["v*"]
@@ -8,62 +7,82 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
 jobs:
-  hosting:
+  preflight:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Build web
-        working-directory: web
-        run: npm ci && npm run build
+      - name: Validar configuração de produção
         env:
-          VITE_API_URL: ${{ vars.CADASTRO_PROD_API_URL }}
-          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
-      - uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.CADASTRO_WIF_PROVIDER }}
-          service_account: ${{ vars.CADASTRO_FIREBASE_SA }}
-      - name: Deploy Firebase Hosting
-        run: npx --yes firebase-tools@13 deploy --only hosting:cadastro-prontuariosocial --project cadastro-prontuario-smas --non-interactive
+          PROD_URL: ${{ vars.PROD_URL }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          missing=0
+          for name in PROD_URL VPS_HOST VPS_PORT VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Configuração de produção ausente: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
 
-  api:
+  deploy:
+    needs: preflight
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Deploy API via SSH
+      - name: Deploy Web + API na VPS via SSH
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" "cadastro-deploy prod ${{ github.sha }}"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_ed25519 \
+            -p "$VPS_PORT" \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
+            "$VPS_USER@$VPS_HOST" \
+            "sudo /usr/local/bin/cadastro-deploy prod ${{ github.sha }}"
 
   smoke:
-    needs: [hosting, api]
+    needs: deploy
     runs-on: ubuntu-latest
+    environment: production
     steps:
-      - name: Health, SPA e rotas
+      - name: Verificar API, rotas SPA e arquivos PWA
+        env:
+          BASE_URL: ${{ vars.PROD_URL }}
         run: |
-          curl -fsS "${{ vars.CADASTRO_PROD_API_URL }}/health"
-          for path in / /admin /gestor /solicitar /minhas-solicitacoes /manifest.webmanifest /sw.js; do
-            code=$(curl -sS -o /dev/null -w "%{http_code}" "https://cadastro-prontuariosocial.web.app$path")
+          BASE_URL="${BASE_URL%/}"
+          curl -fsS --max-time 20 "$BASE_URL/api/health" | jq -e '.status == "ok"'
+          curl -fsS --max-time 20 "$BASE_URL/api/orgs" | jq -e 'type == "array"'
+          for path in / /admin /gestor /cadastro /solicitar /minhas-solicitacoes; do
+            code=$(curl -fsS --max-time 20 -o /dev/null -w "%{http_code}" "$BASE_URL$path")
             echo "$path -> $code"
             test "$code" = "200"
           done
+          manifest=$(curl -fsS --max-time 20 "$BASE_URL/manifest.webmanifest")
+          jq -e '(.name | type == "string") and (.short_name == "Cadastro PCSS") and (.icons | type == "array")' <<< "$manifest"
+          worker_type=$(curl -fsS --max-time 20 -o /dev/null -w "%{content_type}" "$BASE_URL/sw.js")
+          case "$worker_type" in
+            application/javascript*|text/javascript*) ;;
+            *) echo "::error::Content-Type inesperado para /sw.js: $worker_type"; exit 1 ;;
+          esac

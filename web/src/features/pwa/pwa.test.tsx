@@ -106,9 +106,8 @@ describe('PWA install flow', () => {
   });
 });
 
-describe('PWA assets e configuração de Hosting', () => {
+describe('PWA assets', () => {
   const publicDir = resolve(process.cwd(), 'public');
-  const rootDir = resolve(process.cwd(), '..');
 
   it('mantém manifest.webmanifest válido e todos os ícones e arquivos referenciados presentes', () => {
     const manifestPath = resolve(publicDir, 'manifest.webmanifest');
@@ -146,33 +145,6 @@ describe('PWA assets e configuração de Hosting', () => {
 
     for (const requiredFile of ['sw.js', 'offline.html', 'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/favicon-32.png']) {
       expect(existsSync(resolve(publicDir, requiredFile))).toBe(true);
-    }
-  });
-
-  it('configura headers no-cache para /sw.js e /manifest.webmanifest após a regra immutable em todos os sites', () => {
-    const firebaseConfig = JSON.parse(readFileSync(resolve(rootDir, 'firebase.json'), 'utf-8')) as {
-      hosting: Array<{
-        target: string;
-        headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
-      }>;
-    };
-
-    expect(firebaseConfig.hosting.length).toBeGreaterThanOrEqual(2);
-    for (const site of firebaseConfig.hosting) {
-      const immutableIndex = site.headers.findIndex((rule) =>
-        rule.headers.some((h) => h.key === 'Cache-Control' && h.value.includes('immutable')),
-      );
-      const swIndex = site.headers.findIndex((rule) => rule.source === '/sw.js');
-      const manifestIndex = site.headers.findIndex((rule) => rule.source === '/manifest.webmanifest');
-
-      expect(swIndex).toBeGreaterThan(immutableIndex);
-      expect(manifestIndex).toBeGreaterThan(immutableIndex);
-
-      const swCache = site.headers[swIndex].headers.find((h) => h.key === 'Cache-Control')?.value;
-      expect(swCache).toContain('no-cache');
-
-      const manifestContentType = site.headers[manifestIndex].headers.find((h) => h.key === 'Content-Type')?.value;
-      expect(manifestContentType).toContain('application/manifest+json');
     }
   });
 });
