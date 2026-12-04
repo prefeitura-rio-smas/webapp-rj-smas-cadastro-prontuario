@@ -1,6 +1,6 @@
 import { createFileRoute, Navigate } from '@tanstack/react-router';
 
-import { FullPageLoader } from '@/components/ui/spinner';
+import { MasterDashboard } from '@/features/admin/master-dashboard';
 import { AuthGateMessage } from '@/features/auth/require-role';
 import { useAuth } from '@/features/auth/auth-provider';
 
@@ -9,13 +9,21 @@ export const Route = createFileRoute('/')({
 });
 
 function HomePage() {
-  const { user, me, isLoading, error, signIn } = useAuth();
+  const { user, me, token, isLoading, error, canSignIn } = useAuth();
 
-  if (isLoading) return <FullPageLoader />;
-  if (!user) return <AuthGateMessage error={error} onRetry={() => void signIn()} />;
-  if (!me) return <FullPageLoader />;
+  if (isLoading || !user || !me) {
+    return <AuthGateMessage loading={isLoading} error={error} canSignIn={canSignIn} />;
+  }
 
-  if (me.role === 'admin') return <Navigate to="/admin" />;
-  if (me.role === 'gestor') return <Navigate to="/gestor" />;
-  return <Navigate to="/solicitar" />;
+  if (me.role !== 'admin') {
+    if (me.perfil === 'admin_orgao') {
+      return <Navigate to="/admin/painel" replace />;
+    }
+    if (me.role === 'gestor') {
+      return <Navigate to="/gestor/solicitacoes" search={{ tipo: 'cadastro' }} replace />;
+    }
+    return <Navigate to="/cadastro" replace />;
+  }
+
+  return <MasterDashboard token={token} />;
 }

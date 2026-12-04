@@ -3,6 +3,9 @@
 
 cadastro-prontuario.152.53.195.232.nip.io {
     encode zstd gzip
+    request_body {
+        max_size 256KB
+    }
     reverse_proxy 127.0.0.1:3107
     header {
         X-Content-Type-Options nosniff
@@ -10,11 +13,16 @@ cadastro-prontuario.152.53.195.232.nip.io {
         X-Frame-Options DENY
         Permissions-Policy "geolocation=(), microphone=(), camera=()"
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+        Cache-Control "no-store"
     }
 }
 
 cadastro-prontuario-staging.152.53.195.232.nip.io {
     encode zstd gzip
+    request_body {
+        max_size 256KB
+    }
     reverse_proxy 127.0.0.1:3108
     header {
         X-Content-Type-Options nosniff
@@ -22,5 +30,7 @@ cadastro-prontuario-staging.152.53.195.232.nip.io {
         X-Frame-Options DENY
         Permissions-Policy "geolocation=(), microphone=(), camera=()"
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+        Cache-Control "no-store"
     }
 }

@@ -23,7 +23,8 @@ pessoais de profissionais. Regras:
 | Perfil | Pode |
 |---|---|
 | Solicitante (@prefeitura.rio) | criar solicitações, ver as próprias. |
-| Gestor (por órgão) | gerenciar unidades/tipos do órgão, ver/processar as solicitações do órgão na planilha. |
+| Gestor (por órgão) | Consultar e criar solicitações nos órgãos em que tem vínculo de gestão. |
+| Administrador de órgão | Criar e editar unidades e tipos de profissional e atualizar o status das solicitações nos órgãos que administra. |
 | Super admin (GDS) | órgãos, gestores, todas as solicitações, sync, auditoria. |
 
 O Firebase Auth restringe o login a `@prefeitura.rio`; o backend reforça o domínio em cada token.

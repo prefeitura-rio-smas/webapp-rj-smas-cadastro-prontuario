@@ -1,20 +1,13 @@
-import type { RequestStatus } from '@/types/api';
+import { statusLabels } from '@/features/requests/status-labels';
 import { cn } from '@/lib/utils';
+import type { RequestStatus } from '@/types/api';
 
 const statusStyles: Record<RequestStatus, string> = {
-  PENDENTE: 'bg-amber-100 text-amber-800',
-  EM_ANDAMENTO: 'bg-sky-100 text-sky-800',
-  FEITO: 'bg-emerald-100 text-emerald-800',
-  JA_EXISTENTE: 'bg-slate-200 text-slate-700',
-  CANCELADO: 'bg-red-100 text-red-800',
-};
-
-const statusLabels: Record<RequestStatus, string> = {
-  PENDENTE: 'Pendente',
-  EM_ANDAMENTO: 'Em andamento',
-  FEITO: 'Feito',
-  JA_EXISTENTE: 'Já existente',
-  CANCELADO: 'Cancelado',
+  PENDENTE: 'bg-warning-soft text-warning',
+  EM_ANDAMENTO: 'bg-brand-soft text-brand',
+  FEITO: 'bg-success-soft text-success',
+  JA_EXISTENTE: 'bg-surface-hover text-muted',
+  CANCELADO: 'bg-error-soft text-error',
 };
 
 export function StatusBadge({ status, className }: { status: RequestStatus; className?: string }) {

@@ -1,5 +1,8 @@
+import type { Answer } from '@/features/forms/model';
+
 export type Role = 'admin' | 'gestor' | 'preenchedor';
 export type DbRole = 'admin' | 'preenchedor';
+export type Profile = 'master' | 'admin_orgao' | 'gestor' | 'preenchedor';
 
 export type RequestStatus =
   | 'PENDENTE'
@@ -20,13 +23,16 @@ export interface OrgMembership {
   id: number;
   slug: string;
   nome: string;
-  papel: 'gestor';
+  papel: 'gestor' | 'admin_orgao';
 }
 
 export interface Me {
   email: string;
   nome: string | null;
   role: Role;
+  perfil?: Profile;
+  orgaos_administrados?: OrgMembership[];
+  pode_solicitar_para_qualquer_orgao?: boolean;
   orgs: OrgMembership[];
 }
 
@@ -67,9 +73,16 @@ export interface AdminUser {
   role: DbRole;
   ativo: boolean;
   orgs: OrgMembership[];
+  perfil: Profile;
+  orgaos_administrados: OrgMembership[];
 }
 
 export interface RequestRecord {
+  respostas_extras?: { label: string; value: Answer }[];
+  sexo_biologico?: string | null;
+  identidade_genero?: string | null;
+  responsavel_preenchimento?: string | null;
+  nome_responsavel_preenchimento?: string | null;
   id: number;
   protocolo: string;
   org_id: number;
@@ -78,11 +91,19 @@ export interface RequestRecord {
   unit_nome: string;
   professional_type_id: number;
   professional_type_nome: string;
+  tipo_conta?: string | null;
   tipo_solicitacao: string | null;
   nome_completo: string;
   nome_social: string | null;
   email: string;
   cpf: string | null;
+  data_nascimento?: string | null;
+  matricula?: string | null;
+  cargo?: string | null;
+  funcao_efetiva?: string | null;
+  telefone?: string | null;
+  cbo?: string | null;
+  inscricao_orgao_classe?: string | null;
   status: RequestStatus;
   email_enviado: string | null;
   feito_por: string | null;
@@ -92,9 +113,12 @@ export interface RequestRecord {
 }
 
 export interface RequestCreate {
+  form_version_id?: number;
+  respostas_extras?: Record<string, Answer>;
   org_id: number;
   unit_id: number;
   professional_type_id: number;
+  tipo_conta?: string;
   nome_completo: string;
   nome_social?: string;
   email: string;

@@ -1,56 +1,103 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { FullPageLoader } from '@/components/ui/spinner';
+import { InstitutionalLogo } from '@/components/institutional-logo';
+import { PageHeading } from '@/components/page-heading';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { Card } from '@/components/ui/card';
+import { Spinner } from '@/components/ui/spinner';
+import { portalName } from '@/config/brand';
 import { useAuth } from '@/features/auth/auth-provider';
+import { DomainWarningDialog } from '@/features/auth/domain-warning-dialog';
+import { EmailEntry } from '@/features/auth/email-entry';
+import { cancelOneTap } from '@/features/auth/one-tap';
 import type { Role } from '@/types/api';
 
 export function AccessDenied() {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Acesso não autorizado</CardTitle>
-        <CardDescription>Sua conta não tem permissão para esta área.</CardDescription>
-      </CardHeader>
-      <CardContent className="text-sm text-slate-600">
-        Se isso estiver errado, peça ao administrador do GDS para revisar seu vínculo.
-      </CardContent>
+    <Card className="p-5 sm:p-8">
+      <PageHeading
+        title="Acesso não autorizado"
+        description="Sua conta não tem permissão para esta área. Peça ao administrador do GDS para conferir seu vínculo."
+      />
     </Card>
   );
 }
 
-export function AuthGateMessage({
-  error,
-  onRetry,
-}: {
-  error: string | null;
-  onRetry: () => void;
+export function AuthGateMessage({ error, loading, canSignIn = true }: {
+  error?: string | null;
+  loading?: boolean;
+  canSignIn?: boolean;
 }) {
+  const { isGoogleConfigured, promptGoogle, rejectedEmail } = useAuth();
+  const button = useRef<HTMLDivElement>(null);
+  const dialogButton = useRef<HTMLDivElement>(null);
+  const waiting = canSignIn && !loading;
+
+  useEffect(() => {
+    if (!waiting || !isGoogleConfigured) return;
+    const target = rejectedEmail !== null ? dialogButton.current : button.current;
+    void promptGoogle(target);
+    return () => cancelOneTap();
+  }, [waiting, isGoogleConfigured, rejectedEmail, promptGoogle]);
+
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>Não foi possível entrar</CardTitle>
-          <CardDescription>
-            {error ?? 'O login com Google não retornou uma conta @prefeitura.rio.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <Button onClick={onRetry}>Tentar novamente</Button>
-          <p className="text-xs text-slate-500">
-            Use uma conta institucional @prefeitura.rio. O acesso é restrito ao domínio.
+    <main className="service-entry">
+      <div className="service-entry-layout">
+        <header className="service-hero service-entry-hero">
+          <div className="service-hero-pattern" aria-hidden="true" />
+          <InstitutionalLogo onBlue className="w-56 max-w-full sm:w-72" />
+          <h1>{portalName}</h1>
+          <p className="service-hero-copy text-sm sm:text-base">
+            Solicite e acompanhe o acesso das equipes da Assistência Social.
           </p>
-        </CardContent>
-      </Card>
-    </div>
+        </header>
+        <section className="service-entry-panel space-y-4" aria-labelledby="acesso-institucional">
+          <div className="flex items-start justify-between gap-3">
+            <h2 id="acesso-institucional" className="pt-1 text-xl font-bold tracking-tight text-brand sm:text-2xl">
+              Acesso institucional
+            </h2>
+            <ThemeToggle />
+          </div>
+          <p className="text-sm leading-relaxed text-muted">
+            {isGoogleConfigured ? 'Entre com sua conta oficial @prefeitura.rio.' : 'Informe seu e-mail @prefeitura.rio.'}
+          </p>
+          {!canSignIn && (
+            <p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">
+              O login institucional ainda não está configurado neste ambiente.
+            </p>
+          )}
+          {loading && <Spinner label="Verificando acesso…" />}
+          {waiting && (
+            <>
+              {error && (
+                <p role="alert" className="rounded-lg bg-error-soft p-3 text-sm text-error">
+                  {error}
+                </p>
+              )}
+              {isGoogleConfigured ? (
+                <>
+                  {rejectedEmail === null && <div ref={button} className="flex justify-center" />}
+                  {rejectedEmail !== null && (
+                    <DomainWarningDialog email={rejectedEmail || null} googleButtonRef={dialogButton} />
+                  )}
+                </>
+              ) : (
+                <>
+                  <EmailEntry />
+                  {rejectedEmail !== null && <DomainWarningDialog email={rejectedEmail || null} />}
+                </>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    </main>
   );
 }
 
 export function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
-  const { me, isLoading } = useAuth();
+  const { me } = useAuth();
 
-  if (isLoading || !me) return <FullPageLoader />;
-  if (!roles.includes(me.role)) return <AccessDenied />;
+  if (!me || !roles.includes(me.role)) return <AccessDenied />;
   return <>{children}</>;
 }

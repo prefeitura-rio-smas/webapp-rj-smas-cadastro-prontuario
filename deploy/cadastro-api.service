@@ -1,5 +1,5 @@
 [Unit]
-Description=Cadastro Prontuário Social API (prod)
+Description=Prontuário Carioca API (prod)
 After=network.target
 
 [Service]
@@ -8,13 +8,19 @@ User=cadastro-api
 Group=cadastro-api
 WorkingDirectory=/opt/cadastro/prod/current
 EnvironmentFile=/etc/cadastro/cadastro-prod.env
-ExecStart=/opt/cadastro/prod/current/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 3107 --workers 1
+ExecStart=/opt/cadastro/prod/current/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 3107 --workers 1 --limit-concurrency 64 --timeout-keep-alive 10
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
+CPUQuota=150%
+TasksMax=128
 ReadWritePaths=/var/lib/cadastro
 
 [Install]

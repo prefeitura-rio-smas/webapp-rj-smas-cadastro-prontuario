@@ -11,11 +11,13 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as CadastroRouteImport } from './routes/cadastro'
 import { Route as AuthAdminRouteImport } from './routes/_auth/admin'
 import { Route as AuthGestorRouteImport } from './routes/_auth/gestor'
 import { Route as AuthMinhasSolicitacoesRouteImport } from './routes/_auth/minhas-solicitacoes'
 import { Route as AuthSolicitarRouteImport } from './routes/_auth/solicitar'
 import { Route as AuthAdminIndexRouteImport } from './routes/_auth/admin/index'
+import { Route as AuthAdminPainelRouteImport } from './routes/_auth/admin/painel'
 import { Route as AuthAdminSolicitacoesRouteImport } from './routes/_auth/admin/solicitacoes'
 import { Route as AuthAdminUsuariosRouteImport } from './routes/_auth/admin/usuarios'
 import { Route as AuthGestorIndexRouteImport } from './routes/_auth/gestor/index'
@@ -30,6 +32,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CadastroRoute = CadastroRouteImport.update({
+  id: '/cadastro',
+  path: '/cadastro',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthAdminRoute = AuthAdminRouteImport.update({
@@ -55,6 +62,11 @@ const AuthSolicitarRoute = AuthSolicitarRouteImport.update({
 const AuthAdminIndexRoute = AuthAdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AuthAdminRoute,
+} as any)
+const AuthAdminPainelRoute = AuthAdminPainelRouteImport.update({
+  id: '/painel',
+  path: '/painel',
   getParentRoute: () => AuthAdminRoute,
 } as any)
 const AuthAdminSolicitacoesRoute = AuthAdminSolicitacoesRouteImport.update({
@@ -90,10 +102,12 @@ const AuthGestorOrgaosOrgIdRoute = AuthGestorOrgaosOrgIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/cadastro': typeof CadastroRoute
   '/admin': typeof AuthAdminRouteWithChildren
   '/gestor': typeof AuthGestorRouteWithChildren
   '/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
   '/solicitar': typeof AuthSolicitarRoute
+  '/admin/painel': typeof AuthAdminPainelRoute
   '/admin/solicitacoes': typeof AuthAdminSolicitacoesRoute
   '/admin/usuarios': typeof AuthAdminUsuariosRoute
   '/gestor/solicitacoes': typeof AuthGestorSolicitacoesRoute
@@ -104,8 +118,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/cadastro': typeof CadastroRoute
   '/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
   '/solicitar': typeof AuthSolicitarRoute
+  '/admin/painel': typeof AuthAdminPainelRoute
   '/admin/solicitacoes': typeof AuthAdminSolicitacoesRoute
   '/admin/usuarios': typeof AuthAdminUsuariosRoute
   '/gestor/solicitacoes': typeof AuthGestorSolicitacoesRoute
@@ -118,10 +134,12 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_auth': typeof AuthRouteWithChildren
+  '/cadastro': typeof CadastroRoute
   '/_auth/admin': typeof AuthAdminRouteWithChildren
   '/_auth/gestor': typeof AuthGestorRouteWithChildren
   '/_auth/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
   '/_auth/solicitar': typeof AuthSolicitarRoute
+  '/_auth/admin/painel': typeof AuthAdminPainelRoute
   '/_auth/admin/solicitacoes': typeof AuthAdminSolicitacoesRoute
   '/_auth/admin/usuarios': typeof AuthAdminUsuariosRoute
   '/_auth/gestor/solicitacoes': typeof AuthGestorSolicitacoesRoute
@@ -134,10 +152,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/cadastro'
     | '/admin'
     | '/gestor'
     | '/minhas-solicitacoes'
     | '/solicitar'
+    | '/admin/painel'
     | '/admin/solicitacoes'
     | '/admin/usuarios'
     | '/gestor/solicitacoes'
@@ -148,8 +168,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/cadastro'
     | '/minhas-solicitacoes'
     | '/solicitar'
+    | '/admin/painel'
     | '/admin/solicitacoes'
     | '/admin/usuarios'
     | '/gestor/solicitacoes'
@@ -161,10 +183,12 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_auth'
+    | '/cadastro'
     | '/_auth/admin'
     | '/_auth/gestor'
     | '/_auth/minhas-solicitacoes'
     | '/_auth/solicitar'
+    | '/_auth/admin/painel'
     | '/_auth/admin/solicitacoes'
     | '/_auth/admin/usuarios'
     | '/_auth/gestor/solicitacoes'
@@ -177,6 +201,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRouteWithChildren
+  CadastroRoute: typeof CadastroRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -193,6 +218,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cadastro': {
+      id: '/cadastro'
+      path: '/cadastro'
+      fullPath: '/cadastro'
+      preLoaderRoute: typeof CadastroRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth/admin': {
@@ -228,6 +260,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AuthAdminIndexRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/painel': {
+      id: '/_auth/admin/painel'
+      path: '/painel'
+      fullPath: '/admin/painel'
+      preLoaderRoute: typeof AuthAdminPainelRouteImport
       parentRoute: typeof AuthAdminRoute
     }
     '/_auth/admin/solicitacoes': {
@@ -276,6 +315,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthAdminRouteChildren {
+  AuthAdminPainelRoute: typeof AuthAdminPainelRoute
   AuthAdminSolicitacoesRoute: typeof AuthAdminSolicitacoesRoute
   AuthAdminUsuariosRoute: typeof AuthAdminUsuariosRoute
   AuthAdminIndexRoute: typeof AuthAdminIndexRoute
@@ -283,6 +323,7 @@ interface AuthAdminRouteChildren {
 }
 
 const AuthAdminRouteChildren: AuthAdminRouteChildren = {
+  AuthAdminPainelRoute: AuthAdminPainelRoute,
   AuthAdminSolicitacoesRoute: AuthAdminSolicitacoesRoute,
   AuthAdminUsuariosRoute: AuthAdminUsuariosRoute,
   AuthAdminIndexRoute: AuthAdminIndexRoute,
@@ -328,6 +369,7 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRouteWithChildren,
+  CadastroRoute: CadastroRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

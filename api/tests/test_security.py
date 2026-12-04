@@ -1,0 +1,401 @@
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.auth import _CachedGoogleRequest
+from app.db import connect
+from app.sheets import sanitize_sheet_cell
+
+_VALID_JWT_SHAPE = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIzNDU2Nzg5MA"
+
+
+def _make_app_client(tmp_path, monkeypatch, **env_overrides):
+    defaults = {
+        "CADASTRO_ENV": "test",
+        "CADASTRO_DB": str(tmp_path / "sec.sqlite"),
+        "CADASTRO_NOAUTH": "0",
+        "CADASTRO_GOOGLE_CLIENT_ID": "test-client.apps.googleusercontent.com",
+        "CADASTRO_CORS_ORIGINS": "http://localhost:5173",
+        "CADASTRO_BOOTSTRAP_ADMIN": "",
+        "CADASTRO_DOCS_ENABLED": "0",
+        "CADASTRO_MAX_BODY_BYTES": "262144",
+        "CADASTRO_RATE_LIMIT_PER_MINUTE": "0",
+        "CADASTRO_WRITE_RATE_LIMIT_PER_MINUTE": "0",
+    }
+    defaults.update(env_overrides)
+    for key, value in defaults.items():
+        monkeypatch.setenv(key, value)
+
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+
+    from app.main import create_app
+
+    return TestClient(create_app())
+
+
+def test_startup_blocks_noauth_in_production(tmp_path, monkeypatch):
+    with pytest.raises(RuntimeError, match="nao e permitido em producao"):
+        _make_app_client(tmp_path, monkeypatch, CADASTRO_ENV="production", CADASTRO_NOAUTH="1")
+
+
+def test_startup_requires_google_client_id_when_auth_enabled(tmp_path, monkeypatch):
+    with pytest.raises(RuntimeError, match="CADASTRO_GOOGLE_CLIENT_ID ou CADASTRO_EMAIL_LOGIN"):
+        _make_app_client(tmp_path, monkeypatch, CADASTRO_NOAUTH="0", CADASTRO_GOOGLE_CLIENT_ID="")
+
+
+def test_auth_rejects_missing_or_unknown_sessions(tmp_path, monkeypatch):
+    with _make_app_client(tmp_path, monkeypatch) as auth_client:
+        assert auth_client.get("/me").status_code == 401
+        assert auth_client.get("/me", headers={"Authorization": "Basic abc"}).status_code == 401
+        assert auth_client.get("/me", headers={"Authorization": "Bearer   "}).status_code == 401
+        assert auth_client.get("/me", headers={"Authorization": "Bearer desconhecido"}).status_code == 401
+        assert auth_client.get("/me", headers={"Authorization": f"Bearer {'a' * 5000}"}).status_code == 401
+
+
+def test_google_login_creates_sqlite_session_and_logout_revokes_it(tmp_path, monkeypatch):
+    def fake_verify(token, _req, audience, **_kwargs):
+        assert audience == "test-client.apps.googleusercontent.com"
+        mapping = {
+            f"{_VALID_JWT_SHAPE}1": {
+                "email": "servidora@prefeitura.rio",
+                "email_verified": True,
+                "hd": "prefeitura.rio",
+                "name": "Servidora",
+            },
+            f"{_VALID_JWT_SHAPE}2": {
+                "email": "servidora@prefeitura.rio",
+                "email_verified": False,
+                "hd": "prefeitura.rio",
+            },
+            f"{_VALID_JWT_SHAPE}3": {
+                "email": "externo@gmail.com",
+                "email_verified": True,
+            },
+            f"{_VALID_JWT_SHAPE}4": {
+                "email": "servidora@prefeitura.rio",
+                "email_verified": True,
+            },
+            f"{_VALID_JWT_SHAPE}5": {
+                "email": "servidora@prefeitura.rio",
+                "email_verified": True,
+                "hd": "outro.dominio",
+            },
+            f"{_VALID_JWT_SHAPE}6": {
+                "email": "chefe@prefeitura.rio",
+                "email_verified": True,
+                "hd": "prefeitura.rio",
+                "name": "Chefe",
+            },
+        }
+        if token not in mapping:
+            raise ValueError("invalid signature")
+        return dict(mapping[token])
+
+    monkeypatch.setattr("app.auth.id_token.verify_oauth2_token", fake_verify)
+
+    with _make_app_client(
+        tmp_path, monkeypatch, CADASTRO_BOOTSTRAP_ADMIN="chefe@prefeitura.rio",
+    ) as auth_client:
+        def login(suffix):
+            return auth_client.post("/auth/google", json={"credential": f"{_VALID_JWT_SHAPE}{suffix}"})
+
+        assert login("9").status_code == 401
+        assert login("2").status_code == 403
+        bad_gmail = login("3")
+        assert bad_gmail.status_code == 403 and bad_gmail.json()["detail"] == "dominio nao autorizado"
+        no_hd = login("4")
+        assert no_hd.status_code == 403 and no_hd.json()["detail"] == "dominio nao autorizado"
+        wrong_hd = login("5")
+        assert wrong_hd.status_code == 403 and wrong_hd.json()["detail"] == "dominio nao autorizado"
+        assert auth_client.post("/auth/google", json={"credential": "nao-e-jwt-valido"}).status_code == 401
+
+        admin_ok = login("6")
+        assert admin_ok.status_code == 200
+        admin_me = auth_client.get("/me", headers={"Authorization": f"Bearer {admin_ok.json()['token']}"})
+        assert admin_me.status_code == 200
+        assert admin_me.json()["role"] == "admin"
+
+        ok = login("1")
+        assert ok.status_code == 200
+        token = ok.json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        me = auth_client.get("/me", headers=headers)
+        assert me.status_code == 200
+        assert me.json()["email"] == "servidora@prefeitura.rio"
+
+        with connect() as db:
+            stored = db.execute("SELECT token_hash, verified FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = ?)", ("servidora@prefeitura.rio",)).fetchall()
+            assert len(stored) == 1 and stored[0]["token_hash"] != token and stored[0]["verified"] == 1
+            db.execute("UPDATE sessions SET expires_at = 1")
+        assert auth_client.get("/me", headers=headers).status_code == 401
+
+        token = login("1").json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        assert auth_client.post("/auth/logout", headers=headers).status_code == 204
+        assert auth_client.get("/me", headers=headers).status_code == 401
+
+        token = login("1").json()["token"]
+        with connect() as db:
+            db.execute("UPDATE users SET ativo = 0 WHERE email = ?", ("servidora@prefeitura.rio",))
+        blocked = auth_client.get("/me", headers={"Authorization": f"Bearer {token}"})
+        assert blocked.status_code == 403
+        assert blocked.json()["detail"] == "usuario inativo"
+
+
+def test_email_login_validates_domain_and_never_grants_management(tmp_path, monkeypatch):
+    with _make_app_client(
+        tmp_path, monkeypatch, CADASTRO_EMAIL_LOGIN="1", CADASTRO_BOOTSTRAP_ADMIN="chefe@prefeitura.rio",
+    ) as auth_client:
+        assert auth_client.post("/auth/email", json={"email": "externo@gmail.com"}).status_code == 403
+        assert auth_client.post("/auth/email", json={"email": "sem-arroba"}).status_code == 401
+
+        ok = auth_client.post("/auth/email", json={"email": " Chefe@Prefeitura.Rio "})
+        assert ok.status_code == 200
+        me = auth_client.get("/me", headers={"Authorization": f"Bearer {ok.json()['token']}"})
+        assert me.json()["email"] == "chefe@prefeitura.rio"
+        assert me.json()["role"] == "preenchedor"
+        assert auth_client.get(
+            "/admin/orgs", headers={"Authorization": f"Bearer {ok.json()['token']}"},
+        ).status_code in {403, 404}
+
+
+def test_email_login_disabled_by_default(tmp_path, monkeypatch):
+    with _make_app_client(tmp_path, monkeypatch) as auth_client:
+        assert auth_client.post("/auth/email", json={"email": "a@prefeitura.rio"}).status_code == 404
+
+
+def test_public_catalog_and_workspace_ticket_auth(tmp_path, monkeypatch):
+    import base64
+    import hashlib
+    import hmac
+    import time
+
+    secret = "segredo-super-forte-ponte-apps-script"
+
+    def make_ticket(payload: dict, key: str = secret) -> str:
+        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        body = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+        sig = (
+            base64.urlsafe_b64encode(hmac.new(key.encode("utf-8"), body.encode("ascii"), hashlib.sha256).digest())
+            .rstrip(b"=")
+            .decode("ascii")
+        )
+        return f"{body}.{sig}"
+
+    with _make_app_client(
+        tmp_path, monkeypatch, CADASTRO_WORKSPACE_TICKET_SECRET=secret,
+    ) as auth_client:
+        # Catálogo público carrega sem token (para /cadastro abrir direto no formulário)
+        assert auth_client.get("/orgs").status_code == 200
+        # Escrita de solicitações continua protegida
+        assert auth_client.post("/requests", json={}).status_code == 401
+
+        now = int(time.time())
+        bad_sig = make_ticket({"email": "servidora@prefeitura.rio", "exp": now + 60}, key="errado")
+        assert auth_client.post("/auth/workspace-ticket", json={"ticket": bad_sig}).status_code == 401
+
+        expired = make_ticket({"email": "servidora@prefeitura.rio", "exp": now - 10})
+        assert auth_client.post("/auth/workspace-ticket", json={"ticket": expired}).status_code == 401
+
+        gmail = make_ticket({"email": "externo@gmail.com", "exp": now + 60})
+        r_gmail = auth_client.post("/auth/workspace-ticket", json={"ticket": gmail})
+        assert r_gmail.status_code == 403 and r_gmail.json()["detail"] == "dominio nao autorizado"
+
+        valid = make_ticket({"email": "servidora@prefeitura.rio", "exp": now + 60})
+        ok = auth_client.post("/auth/workspace-ticket", json={"ticket": valid})
+        assert ok.status_code == 200
+        me = auth_client.get("/me", headers={"Authorization": f"Bearer {ok.json()['token']}"})
+        assert me.status_code == 200 and me.json()["email"] == "servidora@prefeitura.rio"
+
+
+def test_cached_google_request_caches_certs_by_max_age():
+    session = MagicMock()
+    raw_response = SimpleNamespace(
+        status_code=200,
+        headers={"Cache-Control": "public, max-age=180"},
+        content=b'{"kid":"cert"}',
+    )
+    session.request.return_value = raw_response
+
+    transport = _CachedGoogleRequest(session=session)
+    first = transport("https://www.googleapis.com/robot/v1/metadata/x509/example", method="GET")
+    second = transport("https://www.googleapis.com/robot/v1/metadata/x509/example", method="GET")
+
+    assert first is second
+    assert session.request.call_count == 1
+    assert session.request.call_args.kwargs["timeout"] == 5
+
+
+def test_rate_limiting_enforces_general_and_write_limits(tmp_path, monkeypatch):
+    with _make_app_client(
+        tmp_path,
+        monkeypatch,
+        CADASTRO_NOAUTH="1",
+        CADASTRO_DEV_EMAIL="admin@prefeitura.rio",
+        CADASTRO_BOOTSTRAP_ADMIN="admin@prefeitura.rio",
+        CADASTRO_RATE_LIMIT_PER_MINUTE="5",
+        CADASTRO_WRITE_RATE_LIMIT_PER_MINUTE="2",
+    ) as limited:
+        assert limited.post("/admin/orgs", json={"nome": "Orgao Um", "sigla": "OU"}).status_code == 201
+        assert limited.post("/admin/orgs", json={"nome": "Orgao Dois", "sigla": "OD"}).status_code == 201
+        third_write = limited.post("/admin/orgs", json={"nome": "Orgao Tres", "sigla": "OT"})
+        assert third_write.status_code == 429
+        assert "Retry-After" in third_write.headers
+
+        assert limited.get("/health").status_code == 200
+        assert limited.get("/health").status_code == 200
+        sixth_total = limited.get("/health")
+        assert sixth_total.status_code == 429
+
+
+def test_max_body_size_rejects_oversized_payload(tmp_path, monkeypatch):
+    with _make_app_client(
+        tmp_path,
+        monkeypatch,
+        CADASTRO_NOAUTH="1",
+        CADASTRO_DEV_EMAIL="admin@prefeitura.rio",
+        CADASTRO_BOOTSTRAP_ADMIN="admin@prefeitura.rio",
+        CADASTRO_MAX_BODY_BYTES="2048",
+    ) as small_limit:
+        huge = json.dumps({"nome": "A" * 3000}).encode("utf-8")
+        response = small_limit.post(
+            "/admin/orgs",
+            content=huge,
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status_code == 413
+
+
+def test_security_headers_docs_disabled_and_422_strips_pii(client):
+    assert client.get("/docs").status_code == 404
+    assert client.get("/openapi.json").status_code == 404
+
+    me_res = client.get("/me")
+    assert me_res.headers["x-content-type-options"] == "nosniff"
+    assert me_res.headers["x-frame-options"] == "DENY"
+    assert me_res.headers["cache-control"] == "no-store"
+    assert "default-src 'none'" in me_res.headers["content-security-policy"]
+
+    org = client.post("/admin/orgs", json={"nome": "Orgao Seg", "sigla": "SEG"}).json()
+    unit = client.post(f"/admin/orgs/{org['id']}/units", json={"nome": "Unidade 1"}).json()
+    ptype = client.post(f"/admin/orgs/{org['id']}/professional-types", json={"nome": "Assistente"}).json()
+
+    invalid_cpf = "11122233344"
+    res = client.post(
+        "/requests",
+        json={
+            "org_id": org["id"],
+            "unit_id": unit["id"],
+            "professional_type_id": ptype["id"],
+            "nome_completo": "Maria Teste",
+            "email": "maria@prefeitura.rio",
+            "cpf": invalid_cpf,
+        },
+    )
+    assert res.status_code == 422
+    assert invalid_cpf not in res.text
+    assert "input" not in res.json()["detail"][0]
+
+
+def test_validation_hardening_respostas_extras_dates_whitespace_and_duplicate_patch(client):
+    org = client.post("/admin/orgs", json={"nome": "Orgao Val", "sigla": "VAL"}).json()
+    unit_a = client.post(f"/admin/orgs/{org['id']}/units", json={"nome": "Unidade A"}).json()
+    unit_b = client.post(f"/admin/orgs/{org['id']}/units", json={"nome": "Unidade B"}).json()
+    ptype_a = client.post(f"/admin/orgs/{org['id']}/professional-types", json={"nome": "Tipo A"}).json()
+    ptype_b = client.post(f"/admin/orgs/{org['id']}/professional-types", json={"nome": "Tipo B"}).json()
+
+    # Duplicate rename via PATCH must return 409 instead of 500
+    assert client.patch(f"/admin/orgs/{org['id']}/units/{unit_b['id']}", json={"nome": "Unidade A"}).status_code == 409
+    assert (
+        client.patch(f"/admin/orgs/{org['id']}/professional-types/{ptype_b['id']}", json={"nome": "Tipo A"}).status_code
+        == 409
+    )
+
+    # Whitespace-only nome_completo rejected
+    base = {
+        "org_id": org["id"],
+        "unit_id": unit_a["id"],
+        "professional_type_id": ptype_a["id"],
+        "nome_completo": "   ",
+        "email": "maria@prefeitura.rio",
+    }
+    assert client.post("/requests", json=base).status_code == 422
+
+    # Future or malformed birth date rejected
+    assert client.post("/requests", json={**base, "nome_completo": "Maria Silva", "data_nascimento": "2999-01-01"}).status_code == 422
+    assert client.post("/requests", json={**base, "nome_completo": "Maria Silva", "data_nascimento": "not-a-date"}).status_code == 422
+
+    # Oversized respostas_extras rejected at Pydantic layer before DB lock
+    too_many_keys = {f"k{i}": "v" for i in range(101)}
+    assert (
+        client.post("/requests", json={**base, "nome_completo": "Maria Silva", "respostas_extras": too_many_keys}).status_code
+        == 422
+    )
+    too_long_value = {"q1": "x" * 2001}
+    assert (
+        client.post("/requests", json={**base, "nome_completo": "Maria Silva", "respostas_extras": too_long_value}).status_code
+        == 422
+    )
+
+
+def test_status_feito_por_cannot_be_spoofed_and_pagination_works(client):
+    org = client.post("/admin/orgs", json={"nome": "Orgao Pag", "sigla": "PAG"}).json()
+    unit = client.post(f"/admin/orgs/{org['id']}/units", json={"nome": "Unidade P"}).json()
+    ptype = client.post(f"/admin/orgs/{org['id']}/professional-types", json={"nome": "Tipo P"}).json()
+
+    created_ids = []
+    for idx in range(3):
+        res = client.post(
+            "/requests",
+            json={
+                "org_id": org["id"],
+                "unit_id": unit["id"],
+                "professional_type_id": ptype["id"],
+                "nome_completo": f"Servidor Teste {idx}",
+                "email": f"servidor{idx}@prefeitura.rio",
+            },
+        )
+        assert res.status_code == 201
+        created_ids.append(res.json()["id"])
+
+    patched = client.patch(
+        f"/requests/{created_ids[0]}/status",
+        json={"status": "FEITO", "feito_por": "outro-admin@prefeitura.rio"},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["feito_por"] == "admin@prefeitura.rio"
+
+    page1 = client.get("/requests?limit=2&offset=0").json()
+    page2 = client.get("/requests?limit=2&offset=2").json()
+    assert len(page1) == 2
+    assert len(page2) == 1
+    assert {r["id"] for r in page1 + page2} == set(created_ids)
+
+    users_page = client.get("/admin/users?limit=1&offset=0")
+    assert users_page.status_code == 200
+    assert len(users_page.json()) == 1
+
+
+def test_sql_injection_inputs_are_safely_handled_as_literals(client):
+    org = client.post("/admin/orgs", json={"nome": "Orgao ' OR 1=1 --", "sigla": "SQL"}).json()
+    assert org["nome"] == "Orgao ' OR 1=1 --"
+    assert client.get("/requests/1' OR '1'='1").status_code == 422
+
+
+def test_sheet_cell_sanitization_neutralizes_formula_prefixes():
+    assert sanitize_sheet_cell("=HYPERLINK(\"http://example.com\")").startswith("'")
+    assert sanitize_sheet_cell("+SUM(A1:A2)").startswith("'")
+    assert sanitize_sheet_cell("-2+3").startswith("'")
+    assert sanitize_sheet_cell("@SUM(1,2)").startswith("'")
+    assert sanitize_sheet_cell("  =1+1").startswith("'")
+    assert sanitize_sheet_cell("\t=1+1").startswith("'")
+    assert sanitize_sheet_cell("Maria da Silva") == "Maria da Silva"
+    assert sanitize_sheet_cell(123) == 123
+    assert sanitize_sheet_cell(None) is None

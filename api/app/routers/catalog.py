@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..auth import get_current_user
 from ..db import get_db
 from ..schemas import Org, ProfessionalType, Unit
 
@@ -10,7 +9,7 @@ router = APIRouter(tags=["catalog"])
 
 
 @router.get("/orgs", response_model=list[Org])
-def list_orgs(user: dict = Depends(get_current_user), db=Depends(get_db)) -> list[dict]:
+def list_orgs(db=Depends(get_db)) -> list[dict]:
     rows = db.execute(
         "SELECT id, slug, nome, sigla, ativo FROM orgs WHERE ativo = 1 ORDER BY nome"
     ).fetchall()
@@ -20,7 +19,6 @@ def list_orgs(user: dict = Depends(get_current_user), db=Depends(get_db)) -> lis
 @router.get("/orgs/{org_id}/units", response_model=list[Unit])
 def list_units(
     org_id: int,
-    user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ) -> list[dict]:
     org = db.execute("SELECT id FROM orgs WHERE id = ? AND ativo = 1", (org_id,)).fetchone()
@@ -37,7 +35,6 @@ def list_units(
 @router.get("/orgs/{org_id}/professional-types", response_model=list[ProfessionalType])
 def list_professional_types(
     org_id: int,
-    user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ) -> list[dict]:
     org = db.execute("SELECT id FROM orgs WHERE id = ? AND ativo = 1", (org_id,)).fetchone()

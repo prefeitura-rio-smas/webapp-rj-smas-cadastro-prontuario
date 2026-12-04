@@ -1,0 +1,204 @@
+:root {
+  color-scheme: light;
+  --canvas: #f4f6f9;
+  --surface: #ffffff;
+  --surface-muted: #edf2f7;
+  --surface-hover: #e4ebf3;
+  --ink: #142239;
+  --muted: #465972;
+  --subtle: #53647b;
+  --line: #d7e0eb;
+  --control: #78879b;
+  --brand: #193257;
+  --focus: #3a5f8f;
+  --brand-soft: #e9f0f8;
+  --action: #193257;
+  --action-hover: #122541;
+  --on-action: #ffffff;
+  --warning: #794400;
+  --warning-soft: #fff3d4;
+  --warning-line: #e6bb62;
+  --success: #166534;
+  --success-soft: #dcf5e7;
+  --success-line: #83c9a0;
+  --error: #991b1b;
+  --error-soft: #ffeded;
+  --danger: #b91c1c;
+  --danger-hover: #991b1b;
+  --active-dot: #15803d;
+  --inactive-dot: #78879b;
+
+  background: var(--canvas);
+  color: var(--ink);
+  accent-color: var(--action);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0e1624;
+  --surface: #152133;
+  --surface-muted: #1b2b40;
+  --surface-hover: #253850;
+  --ink: #eef4fc;
+  --muted: #b7c7da;
+  --subtle: #a7b9d1;
+  --line: #32455f;
+  --control: #8299b6;
+  --brand: #c1daff;
+  --focus: #97c5ff;
+  --brand-soft: #213a57;
+  --action: #a9ccff;
+  --action-hover: #c8dfff;
+  --on-action: #12243e;
+  --warning: #ffda8a;
+  --warning-soft: #392c17;
+  --warning-line: #886b37;
+  --success: #a0ecc1;
+  --success-soft: #19392f;
+  --success-line: #497e66;
+  --error: #ffc0c1;
+  --error-soft: #40272f;
+  --danger: #fca5a5;
+  --danger-hover: #fecaca;
+  --active-dot: #6ee7a4;
+  --inactive-dot: #8299b6;
+}
+
+:root[data-theme-changing] .transition-colors {
+  transition-property: none !important;
+}
+
+.theme-toggle {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  width: 4.25rem;
+  min-height: 2.75rem;
+  padding: 0 .55rem;
+  border: 1px solid var(--control);
+  border-radius: 9999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.theme-toggle::before {
+  position: absolute;
+  left: .25rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--action);
+  content: "";
+}
+
+.theme-toggle svg {
+  position: relative;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.theme-toggle[aria-checked="false"] svg:first-of-type,
+.theme-toggle[aria-checked="true"] svg:last-of-type {
+  color: var(--on-action);
+}
+
+.theme-toggle[aria-checked="true"]::before {
+  transform: translateX(1.94rem);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .theme-toggle::before {
+    transition: transform 160ms ease;
+  }
+}
+
+.service-hero {
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 92% 10%, #35577f 0, transparent 62%),
+    linear-gradient(135deg, #193257, #122541);
+  color: #fff;
+}
+
+.service-hero h1 {
+  max-width: 16ch;
+  font-size: clamp(2.15rem, 5vw, 4.15rem);
+  font-weight: 750;
+  letter-spacing: -.045em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.service-hero-copy {
+  max-width: 42ch;
+  color: #dce8f8;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.service-hero-action {
+  background: #e2edff;
+  color: #193257;
+}
+
+.service-hero-action:hover {
+  background: #fff;
+}
+
+.service-hero-action:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.service-hero-pattern {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: min(58%, 28rem);
+  background: repeating-linear-gradient(135deg, transparent 0 2.6rem, #dce8f8 2.6rem 2.65rem);
+  mask-image: linear-gradient(90deg, transparent, #000);
+  opacity: .16;
+  pointer-events: none;
+}
+
+.service-entry {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.service-entry-layout {
+  display: grid;
+  width: min(100%, 70rem);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 1.15rem;
+  background: var(--surface);
+}
+
+.service-entry-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(1rem, 3vw, 2rem);
+  padding: clamp(1.25rem, 4vw, 3.5rem);
+}
+
+.service-entry-panel {
+  align-self: center;
+  min-width: 0;
+  padding: clamp(1.25rem, 4vw, 3rem);
+}
+
+@media (min-width: 48rem) {
+  .service-entry-layout {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    min-height: 27rem;
+  }
+}

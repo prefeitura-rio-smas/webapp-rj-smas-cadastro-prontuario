@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from contextlib import closing
+
 from .db import connect, init_db
 
 
 def seed() -> None:
     init_db()
-    with connect() as db:
+    with closing(connect()) as db, db:
         db.execute(
             "INSERT OR IGNORE INTO orgs (slug, nome, sigla) VALUES ('org-teste', 'Órgão Teste', 'TESTE')"
         )

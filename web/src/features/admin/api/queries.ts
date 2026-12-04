@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api-client';
 import type { AdminUser, DbRole, Gestor, Org, OrgDetail } from '@/types/api';
 
+// Default page size of GET /admin/users.
+export const ADMIN_USERS_PAGE_LIMIT = 500;
+
 export function useAdminOrgs(token: string | null) {
   return useQuery({
     queryKey: ['admin-orgs', token],
@@ -22,7 +25,7 @@ export function useAdminOrg(token: string | null, orgId: number | null) {
 export function useCreateOrg(token: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { slug: string; nome: string; sigla?: string }) =>
+    mutationFn: (body: { nome: string; sigla?: string }) =>
       apiFetch<Org>('/admin/orgs', { token, method: 'POST', body }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-orgs'] });
@@ -38,6 +41,7 @@ export function useUpdateOrg(token: string | null, orgId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-orgs'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-org', orgId] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
     },
   });
 }
@@ -53,6 +57,7 @@ export function useAddGestor(token: string | null, orgId: number) {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-org', orgId] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
     },
   });
 }
@@ -67,6 +72,7 @@ export function useRemoveGestor(token: string | null, orgId: number) {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-org', orgId] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
     },
   });
 }
@@ -88,8 +94,13 @@ export function useUpdateUserRole(token: string | null) {
         method: 'PATCH',
         body: { role },
       }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+    onSuccess: async (updated) => {
+      const queryKey = ['admin-users', token];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<AdminUser[]>(queryKey, (users) =>
+        users?.map((user) => user.id === updated.id ? updated : user),
+      );
+      await queryClient.invalidateQueries({ queryKey });
     },
   });
 }

@@ -18,23 +18,49 @@ def _cors_origins() -> tuple[str, ...]:
 @dataclass(frozen=True)
 class Settings:
     db_path: str
-    firebase_project: str
+    google_client_id: str
+    email_login: bool
+    workspace_ticket_secret: str
     cors_origins: tuple[str, ...]
     noauth: bool
     dev_email: str
     bootstrap_admin: str
     allowed_email_domain: str = "prefeitura.rio"
     sheets_enabled: bool = False
+    env: str = "development"
+    docs_enabled: bool = False
+    max_body_bytes: int = 262_144
+    session_ttl_seconds: int = 43_200
+    rate_limit_per_minute: int = 120
+    write_rate_limit_per_minute: int = 30
+
+
+def _int_env(name: str, default: int, *, minimum: int = 0) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    value = int(raw.strip())
+    if value < minimum:
+        raise ValueError(f"{name} deve ser >= {minimum}")
+    return value
 
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings(
         db_path=os.getenv("CADASTRO_DB", "./data/cadastro.sqlite"),
-        firebase_project=os.getenv("CADASTRO_FIREBASE_PROJECT", "cadastro-prontuario-smas"),
+        google_client_id=os.getenv("CADASTRO_GOOGLE_CLIENT_ID", "").strip(),
+        email_login=os.getenv("CADASTRO_EMAIL_LOGIN", "0") == "1",
+        workspace_ticket_secret=os.getenv("CADASTRO_WORKSPACE_TICKET_SECRET", "").strip(),
         cors_origins=_cors_origins(),
         noauth=os.getenv("CADASTRO_NOAUTH", "0") == "1",
         dev_email=os.getenv("CADASTRO_DEV_EMAIL", "dev@prefeitura.rio").strip().lower(),
         bootstrap_admin=os.getenv("CADASTRO_BOOTSTRAP_ADMIN", "").strip().lower(),
         sheets_enabled=os.getenv("CADASTRO_SHEETS_ENABLED", "0") == "1",
+        env=os.getenv("CADASTRO_ENV", "development").strip().lower(),
+        docs_enabled=os.getenv("CADASTRO_DOCS_ENABLED", "0") == "1",
+        max_body_bytes=_int_env("CADASTRO_MAX_BODY_BYTES", 262_144, minimum=1024),
+        session_ttl_seconds=_int_env("CADASTRO_SESSION_TTL_SECONDS", 43_200, minimum=300),
+        rate_limit_per_minute=_int_env("CADASTRO_RATE_LIMIT_PER_MINUTE", 120, minimum=0),
+        write_rate_limit_per_minute=_int_env("CADASTRO_WRITE_RATE_LIMIT_PER_MINUTE", 30, minimum=0),
     )

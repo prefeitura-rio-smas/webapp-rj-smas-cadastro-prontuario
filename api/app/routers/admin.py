@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import re
 import sqlite3
+import unicodedata
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ..auth import require_admin, require_gestor
+from ..auth import effective_profile, require_admin, require_administration, require_org_admin
 from ..config import get_settings
 from ..db import get_db
 from ..schemas import (
@@ -29,6 +31,27 @@ router = APIRouter(tags=["admin"])
 _ORG_COLUMNS = "id, slug, nome, sigla, ativo"
 
 
+def _slugify(value: str) -> str:
+    ascii_text = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9]+", "-", ascii_text).strip("-")[:50].strip("-")
+
+
+def _unique_slug(db, nome: str, sigla: str | None) -> str:
+    base = _slugify(sigla) if sigla else ""
+    if len(base) < 2:
+        base = _slugify(nome)
+    if len(base) < 2:
+        base = "orgao"
+
+    candidate = base
+    suffix = 2
+    while db.execute("SELECT 1 FROM orgs WHERE slug = ?", (candidate,)).fetchone() is not None:
+        tail = f"-{suffix}"
+        candidate = f"{base[: 50 - len(tail)].rstrip('-')}{tail}"
+        suffix += 1
+    return candidate
+
+
 def _org_or_404(db, org_id: int):
     org = db.execute(f"SELECT {_ORG_COLUMNS} FROM orgs WHERE id = ?", (org_id,)).fetchone()
     if org is None:
@@ -36,30 +59,64 @@ def _org_or_404(db, org_id: int):
     return org
 
 
-def _admin_user(db, row) -> AdminUser:
-    orgs = db.execute(
-        """
-        SELECT o.id, o.slug, o.nome, uo.papel
+def _admin_users(db, rows) -> list[AdminUser]:
+    if not rows:
+        return []
+
+    user_ids = [row["id"] for row in rows]
+    placeholders = ", ".join("?" for _ in user_ids)
+    memberships = db.execute(
+        f"""
+        SELECT uo.user_id, o.id, o.slug, o.nome, uo.papel
         FROM user_orgs uo
         JOIN orgs o ON o.id = uo.org_id
-        WHERE uo.user_id = ? AND uo.ativo = 1 AND o.ativo = 1
+        WHERE uo.user_id IN ({placeholders}) AND uo.ativo = 1 AND o.ativo = 1
         ORDER BY o.nome
         """,
-        (row["id"],),
-    ).fetchall()
-    return AdminUser(
-        id=row["id"],
-        email=row["email"],
-        nome=row["nome"],
-        role=row["role"],
-        ativo=bool(row["ativo"]),
-        orgs=[dict(org) for org in orgs],
+        user_ids,
     )
+    administrations = db.execute(
+        f"""
+        SELECT a.user_id, o.id, o.slug, o.nome, 'admin_orgao' AS papel
+        FROM org_admins a
+        JOIN orgs o ON o.id = a.org_id
+        WHERE a.user_id IN ({placeholders}) AND o.ativo = 1
+        ORDER BY o.nome
+        """,
+        user_ids,
+    )
+
+    orgs_by_user: dict[int, list[dict]] = {}
+    administered_by_user: dict[int, list[dict]] = {}
+    for links, by_user in ((memberships, orgs_by_user), (administrations, administered_by_user)):
+        for link in links:
+            org = dict(link)
+            by_user.setdefault(org.pop("user_id"), []).append(org)
+
+    users = []
+    for row in rows:
+        orgs = orgs_by_user.get(row["id"], [])
+        administered = administered_by_user.get(row["id"], [])
+        users.append(AdminUser(
+            **dict(row),
+            orgs=orgs,
+            orgaos_administrados=administered,
+            perfil=effective_profile(row["role"], administrates=bool(administered), manages=bool(orgs)),
+        ))
+    return users
 
 
 @router.get("/admin/orgs", response_model=list[Org])
-def list_admin_orgs(user: dict = Depends(require_admin), db=Depends(get_db)) -> list[dict]:
-    rows = db.execute(f"SELECT {_ORG_COLUMNS} FROM orgs ORDER BY nome").fetchall()
+def list_admin_orgs(user: dict = Depends(require_administration), db=Depends(get_db)) -> list[dict]:
+    if user["role"] == "admin":
+        rows = db.execute(f"SELECT {_ORG_COLUMNS} FROM orgs ORDER BY nome").fetchall()
+    else:
+        rows = db.execute(
+            f"""SELECT {_ORG_COLUMNS} FROM orgs WHERE ativo = 1 AND id IN (
+                SELECT org_id FROM org_admins WHERE user_id = ?
+            ) ORDER BY nome""",
+            (user["id"],),
+        ).fetchall()
     return [dict(row) for row in rows]
 
 
@@ -71,9 +128,11 @@ def create_org(
 ) -> dict:
     try:
         with db:
+            db.execute("BEGIN IMMEDIATE")
+            slug = payload.slug or _unique_slug(db, payload.nome, payload.sigla)
             cursor = db.execute(
                 "INSERT INTO orgs (slug, nome, sigla) VALUES (?, ?, ?)",
-                (payload.slug, payload.nome, payload.sigla),
+                (slug, payload.nome, payload.sigla),
             )
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="slug ja existe") from exc
@@ -87,20 +146,24 @@ def create_org(
 @router.get("/admin/orgs/{org_id}", response_model=OrgDetail)
 def get_admin_org(
     org_id: int,
-    user: dict = Depends(require_admin),
+    user: dict = Depends(require_org_admin),
     db=Depends(get_db),
 ) -> OrgDetail:
     org = _org_or_404(db, org_id)
-    gestores = db.execute(
-        """
-        SELECT u.id AS user_id, u.email, u.nome, uo.ativo
-        FROM user_orgs uo
-        JOIN users u ON u.id = uo.user_id
-        WHERE uo.org_id = ? AND uo.papel = 'gestor'
-        ORDER BY u.email
-        """,
-        (org_id,),
-    ).fetchall()
+    gestores = (
+        db.execute(
+            """
+            SELECT u.id AS user_id, u.email, u.nome, uo.ativo
+            FROM user_orgs uo
+            JOIN users u ON u.id = uo.user_id
+            WHERE uo.org_id = ? AND uo.papel = 'gestor'
+            ORDER BY u.email
+            """,
+            (org_id,),
+        ).fetchall()
+        if user["role"] == "admin"
+        else []
+    )
     units = db.execute(
         "SELECT id, org_id, nome, ativo, ordem FROM units WHERE org_id = ? ORDER BY ordem, nome",
         (org_id,),
@@ -190,16 +253,13 @@ def add_gestor(
     if not email.endswith(f"@{settings.allowed_email_domain}"):
         raise HTTPException(status_code=400, detail="email fora do dominio permitido")
 
-    existing = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
     with db:
-        if existing is None:
-            cursor = db.execute(
-                "INSERT INTO users (email, nome, role) VALUES (?, NULL, 'preenchedor')",
-                (email,),
-            )
-            user_id = int(cursor.lastrowid)
-        else:
-            user_id = int(existing["id"])
+        db.execute(
+            "INSERT INTO users (email, nome, role) VALUES (?, NULL, 'preenchedor') ON CONFLICT(email) DO NOTHING",
+            (email,),
+        )
+        existing = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        user_id = int(existing["id"])
 
         db.execute(
             """
@@ -239,7 +299,7 @@ def remove_gestor(
 @router.get("/admin/orgs/{org_id}/units", response_model=list[Unit])
 def list_admin_units(
     org_id: int,
-    user: dict = Depends(require_gestor),
+    user: dict = Depends(require_org_admin),
     db=Depends(get_db),
 ) -> list[dict]:
     _org_or_404(db, org_id)
@@ -254,7 +314,7 @@ def list_admin_units(
 def create_unit(
     org_id: int,
     payload: UnitCreate,
-    user: dict = Depends(require_gestor),
+    user: dict = Depends(require_org_admin),
     db=Depends(get_db),
 ) -> dict:
     _org_or_404(db, org_id)
@@ -279,7 +339,7 @@ def update_unit(
     org_id: int,
     unit_id: int,
     payload: UnitUpdate,
-    user: dict = Depends(require_gestor),
+    user: dict = Depends(require_org_admin),
     db=Depends(get_db),
 ) -> dict:
     _org_or_404(db, org_id)
@@ -289,22 +349,25 @@ def update_unit(
     if existing is None:
         raise HTTPException(status_code=404, detail="unidade nao encontrada")
 
-    with db:
-        db.execute(
-            """
-            UPDATE units
-            SET nome = COALESCE(?, nome),
-                ativo = COALESCE(?, ativo),
-                ordem = COALESCE(?, ordem)
-            WHERE id = ?
-            """,
-            (
-                payload.nome,
-                None if payload.ativo is None else int(payload.ativo),
-                payload.ordem,
-                unit_id,
-            ),
-        )
+    try:
+        with db:
+            db.execute(
+                """
+                UPDATE units
+                SET nome = COALESCE(?, nome),
+                    ativo = COALESCE(?, ativo),
+                    ordem = COALESCE(?, ordem)
+                WHERE id = ?
+                """,
+                (
+                    payload.nome,
+                    None if payload.ativo is None else int(payload.ativo),
+                    payload.ordem,
+                    unit_id,
+                ),
+            )
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="unidade ja existe no orgao") from exc
 
     row = db.execute(
         "SELECT id, org_id, nome, ativo, ordem FROM units WHERE id = ?", (unit_id,)
@@ -318,7 +381,7 @@ def update_unit(
 )
 def list_admin_professional_types(
     org_id: int,
-    user: dict = Depends(require_gestor),
+    user: dict = Depends(require_org_admin),
     db=Depends(get_db),
 ) -> list[dict]:
     _org_or_404(db, org_id)
@@ -342,7 +405,7 @@ def list_admin_professional_types(
 def create_professional_type(
     org_id: int,
     payload: ProfessionalTypeCreate,
-    user: dict = Depends(require_gestor),
+    user: dict = Depends(require_org_admin),
     db=Depends(get_db),
 ) -> dict:
     _org_or_404(db, org_id)
@@ -371,7 +434,7 @@ def update_professional_type(
     org_id: int,
     type_id: int,
     payload: ProfessionalTypeUpdate,
-    user: dict = Depends(require_gestor),
+    user: dict = Depends(require_org_admin),
     db=Depends(get_db),
 ) -> dict:
     _org_or_404(db, org_id)
@@ -382,22 +445,25 @@ def update_professional_type(
     if existing is None:
         raise HTTPException(status_code=404, detail="tipo nao encontrado")
 
-    with db:
-        db.execute(
-            """
-            UPDATE professional_types
-            SET nome = COALESCE(?, nome),
-                ativo = COALESCE(?, ativo),
-                ordem = COALESCE(?, ordem)
-            WHERE id = ?
-            """,
-            (
-                payload.nome,
-                None if payload.ativo is None else int(payload.ativo),
-                payload.ordem,
-                type_id,
-            ),
-        )
+    try:
+        with db:
+            db.execute(
+                """
+                UPDATE professional_types
+                SET nome = COALESCE(?, nome),
+                    ativo = COALESCE(?, ativo),
+                    ordem = COALESCE(?, ordem)
+                WHERE id = ?
+                """,
+                (
+                    payload.nome,
+                    None if payload.ativo is None else int(payload.ativo),
+                    payload.ordem,
+                    type_id,
+                ),
+            )
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="tipo ja existe no orgao") from exc
 
     row = db.execute(
         "SELECT id, org_id, nome, ativo, ordem FROM professional_types WHERE id = ?",
@@ -408,13 +474,16 @@ def update_professional_type(
 
 @router.get("/admin/users", response_model=list[AdminUser])
 def list_users(
+    limit: int = Query(default=500, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     user: dict = Depends(require_admin),
     db=Depends(get_db),
 ) -> list[AdminUser]:
     rows = db.execute(
-        "SELECT id, email, nome, role, ativo FROM users ORDER BY email"
+        "SELECT id, email, nome, role, ativo FROM users ORDER BY email LIMIT ? OFFSET ?",
+        (limit, offset),
     ).fetchall()
-    return [_admin_user(db, row) for row in rows]
+    return _admin_users(db, rows)
 
 
 @router.patch("/admin/users/{user_id}", response_model=AdminUser)
@@ -427,16 +496,58 @@ def update_user_role(
     if user_id == user["id"] and payload.role != "admin":
         raise HTTPException(status_code=400, detail="nao pode rebaixar a si mesmo")
 
-    row = db.execute(
-        "SELECT id, email, nome, role, ativo FROM users WHERE id = ?", (user_id,)
-    ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="usuario nao encontrado")
-
     with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT id, email, nome, role, ativo FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="usuario nao encontrado")
+
+        if row["role"] == "admin" and payload.role != "admin":
+            active_admins = db.execute(
+                "SELECT COUNT(*) AS total FROM users WHERE role = 'admin' AND ativo = 1"
+            ).fetchone()["total"]
+            if active_admins <= 1:
+                raise HTTPException(status_code=400, detail="nao pode remover o ultimo administrador ativo")
+
         db.execute("UPDATE users SET role = ? WHERE id = ?", (payload.role, user_id))
 
     row = db.execute(
         "SELECT id, email, nome, role, ativo FROM users WHERE id = ?", (user_id,)
     ).fetchone()
-    return _admin_user(db, row)
+    return _admin_users(db, [row])[0]
+
+
+@router.get("/admin/orgs/{org_id}/administradores", response_model=list[Gestor])
+def list_org_admins(org_id: int, user: dict = Depends(require_admin), db=Depends(get_db)):
+    _org_or_404(db, org_id)
+    return [dict(row) for row in db.execute(
+        """SELECT u.id AS user_id, u.email, u.nome, u.ativo FROM org_admins a
+           JOIN users u ON u.id = a.user_id WHERE a.org_id = ? ORDER BY u.email""",
+        (org_id,),
+    )]
+
+
+@router.post("/admin/orgs/{org_id}/administradores")
+def add_org_admin(org_id: int, payload: GestorCreate, user: dict = Depends(require_admin), db=Depends(get_db)):
+    _org_or_404(db, org_id)
+    email = str(payload.email).strip().lower()
+    if not email.endswith(f"@{get_settings().allowed_email_domain}"):
+        raise HTTPException(400, "email fora do domínio permitido")
+    with db:
+        db.execute("INSERT INTO users (email) VALUES (?) ON CONFLICT(email) DO NOTHING", (email,))
+        db.execute(
+            """INSERT INTO org_admins (org_id, user_id) SELECT ?, id FROM users WHERE email = ?
+               ON CONFLICT(org_id, user_id) DO NOTHING""",
+            (org_id, email),
+        )
+    return {"ok": True}
+
+
+@router.delete("/admin/orgs/{org_id}/administradores/{user_id}")
+def remove_org_admin(org_id: int, user_id: int, user: dict = Depends(require_admin), db=Depends(get_db)):
+    _org_or_404(db, org_id)
+    with db:
+        db.execute("DELETE FROM org_admins WHERE org_id = ? AND user_id = ?", (org_id, user_id))
+    return {"ok": True}

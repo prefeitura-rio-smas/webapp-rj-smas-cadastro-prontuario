@@ -1,95 +1,139 @@
-import { Link } from '@tanstack/react-router';
-import { LogOut } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Link, useMatchRoute, useRouter } from '@tanstack/react-router';
+import { Home, LogOut, Menu, Plus, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { InstitutionalLogo } from '@/components/institutional-logo';
+import { profileNavigation } from '@/components/profile-navigation';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
+import { portalName } from '@/config/brand';
 import { useAuth } from '@/features/auth/auth-provider';
-import type { Role } from '@/types/api';
+import type { Me, Role } from '@/types/api';
 
 const roleLabels: Record<Role, string> = {
-  admin: 'Administrador',
+  admin: 'Master',
   gestor: 'Gestor local',
   preenchedor: 'Preenchedor',
 };
 
-function Brand() {
-  return (
-    <Link to="/" className="flex flex-col leading-tight">
-      <span className="text-sm font-semibold uppercase tracking-wide text-sky-700">Prefeitura do Rio</span>
-      <span className="text-lg font-bold text-slate-900">Cadastro Prontuário Social</span>
-    </Link>
-  );
-}
+const activeNavClass = 'bg-brand-soft font-semibold text-brand';
 
-type NavPath =
-  | '/'
-  | '/solicitar'
-  | '/minhas-solicitacoes'
-  | '/gestor'
-  | '/gestor/solicitacoes'
-  | '/admin'
-  | '/admin/usuarios'
-  | '/admin/solicitacoes';
-
-function NavItem({ to, children }: { to: NavPath; children: ReactNode }) {
+function NavItem({ to, sectionActive, children, onClick }: {
+  to: ReturnType<typeof profileNavigation>[number]['to'] | '/' | '/admin/painel';
+  sectionActive?: boolean;
+  children: ReactNode;
+  onClick: () => void;
+}) {
   return (
     <Link
       to={to}
-      className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
-      activeProps={{ className: 'bg-sky-50 text-sky-800' }}
+      className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm transition-colors"
+      activeOptions={{ exact: true, includeSearch: false }}
+      activeProps={{ className: activeNavClass }}
+      inactiveProps={
+        sectionActive
+          ? { className: activeNavClass, 'aria-current': 'location' }
+          : { className: 'text-muted hover:bg-surface-muted hover:text-ink' }
+      }
+      onClick={onClick}
     >
       {children}
     </Link>
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
-  const { user, me, signOut } = useAuth();
-  const role = me?.role;
+export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
+  const { user, signOut } = useAuth();
+  const matchRoute = useMatchRoute();
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const main = useRef<HTMLElement>(null);
+
+  useEffect(() => router.subscribe('onResolved', ({ pathChanged }) => {
+    if (pathChanged) setMenuOpen(false);
+  }), [router]);
+
+  function closeOnNavigation() {
+    if (!menuOpen) return;
+    setMenuOpen(false);
+    main.current?.focus({ preventScroll: true });
+  }
+
+  const account = (
+    <div className="min-w-0 text-xs lg:max-w-56 lg:text-right">
+      <p className="font-medium wrap-anywhere text-ink">{user?.email ?? me.email}</p>
+      <p className="text-muted">{me.perfil === 'admin_orgao' ? 'Administrador de órgão' : roleLabels[me.role]}</p>
+    </div>
+  );
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">
-          <Brand />
-          <nav className="flex flex-wrap items-center gap-1">
-            {role === 'admin' ? (
-              <>
-                <NavItem to="/admin">Administração</NavItem>
-                <NavItem to="/admin/usuarios">Usuários</NavItem>
-                <NavItem to="/admin/solicitacoes">Solicitações</NavItem>
-                <NavItem to="/solicitar">Nova solicitação</NavItem>
-              </>
-            ) : null}
-            {role === 'gestor' ? (
-              <>
-                <NavItem to="/gestor">Meus órgãos</NavItem>
-                <NavItem to="/gestor/solicitacoes">Solicitações</NavItem>
-                <NavItem to="/solicitar">Nova solicitação</NavItem>
-              </>
-            ) : null}
-            {role === 'preenchedor' ? (
-              <>
-                <NavItem to="/solicitar">Nova solicitação</NavItem>
-                <NavItem to="/minhas-solicitacoes">Minhas solicitações</NavItem>
-              </>
-            ) : null}
-          </nav>
-          <div className="flex items-center gap-3">
-            <div className="hidden text-right text-xs sm:block">
-              <p className="font-medium text-slate-700">{user?.email ?? me?.email}</p>
-              {role ? <p className="text-slate-500">{roleLabels[role]}</p> : null}
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => void signOut()}>
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              Trocar de conta
+    <div className="flex min-h-dvh flex-col" onKeyDown={(event) => {
+      if (event.key === 'Escape' && menuOpen) {
+        event.preventDefault();
+        setMenuOpen(false);
+        menuButton.current?.focus();
+      }
+    }}>
+      <a href="#conteudo" className="sr-only z-10 rounded bg-surface p-3 text-brand focus:not-sr-only focus:absolute focus:top-2 focus:left-2">
+        Ir para o conteúdo
+      </a>
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6 lg:py-4">
+          <Link to="/" onClick={closeOnNavigation}
+            className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
+            <InstitutionalLogo className="w-44 max-w-full sm:w-60" />
+            <span className="text-xs font-semibold wrap-anywhere text-brand sm:border-l sm:border-line sm:pl-4 sm:text-base">
+              {portalName}
+            </span>
+          </Link>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+            <div className="hidden lg:block">{account}</div>
+            <ThemeToggle />
+            <Button ref={menuButton} variant="outline" aria-label="Menu" aria-expanded={menuOpen}
+              aria-controls="navegacao-principal" className="w-11 px-0 lg:hidden"
+              onClick={() => setMenuOpen(!menuOpen)}>
+              {menuOpen ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
             </Button>
           </div>
         </div>
+
+        <div className={`border-t border-line lg:block ${menuOpen ? 'block' : 'hidden'}`}>
+          <nav id="navegacao-principal" aria-label="Navegação principal"
+            className="mx-auto grid w-full max-w-6xl gap-2 px-4 py-3 sm:px-6 lg:flex lg:items-center lg:justify-between lg:gap-4 lg:py-2">
+            <div className="grid gap-1 lg:flex lg:flex-wrap">
+              <NavItem to={me.perfil === 'admin_orgao' ? '/admin/painel' : '/'} onClick={closeOnNavigation}>
+                <Home className="size-4" aria-hidden="true" />
+                Início
+              </NavItem>
+              {profileNavigation(me).map(({ to, label, sections, icon: Icon }) => (
+                <NavItem key={to} to={to} onClick={closeOnNavigation}
+                  sectionActive={sections?.some((section) => Boolean(matchRoute({ to: section })))}>
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  {label}
+                </NavItem>
+              ))}
+            </div>
+
+            <div className="grid gap-2 border-t border-line pt-3 lg:flex lg:shrink-0 lg:items-center lg:border-0 lg:pt-0">
+              <Link to="/cadastro" onClick={closeOnNavigation}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-action px-4 py-2 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover"
+                activeOptions={{ exact: true }} activeProps={{ className: 'ring-2 ring-focus ring-offset-2 ring-offset-surface' }}>
+                <Plus className="size-4" aria-hidden="true" />
+                Nova solicitação
+              </Link>
+              <div className="px-2 pt-2 lg:hidden">{account}</div>
+              <Button variant="ghost" size="sm" className="justify-start px-2 lg:justify-center" onClick={() => void signOut()}>
+                <LogOut className="size-4" aria-hidden="true" />
+                Trocar de conta
+              </Button>
+            </div>
+          </nav>
+        </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">{children}</main>
-      <footer className="border-t border-slate-200 py-4 text-center text-xs text-slate-500">
-        Cadastro Prontuário Social · SMAS/Prefeitura do Rio
+      <main ref={main} id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+      <footer className="border-t border-line px-4 py-4 text-center text-xs text-muted">
+        {portalName} · SMAS/Prefeitura do Rio
       </footer>
     </div>
   );
