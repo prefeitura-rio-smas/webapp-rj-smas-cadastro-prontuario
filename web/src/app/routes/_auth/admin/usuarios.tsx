@@ -2,11 +2,12 @@ import { createFileRoute } from '@tanstack/react-router';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/select';
+import { RequireRole } from '@/features/auth/require-role';
 import { useAuth } from '@/features/auth/auth-provider';
 import { useAdminUsers, useUpdateUserRole } from '@/features/admin/api/queries';
 
 export const Route = createFileRoute('/_auth/admin/usuarios')({
-  component: AdminUsersPage,
+  component: () => <RequireRole roles={['admin']}><AdminUsersPage /></RequireRole>,
 });
 
 function AdminUsersPage() {
@@ -20,7 +21,7 @@ function AdminUsersPage() {
         <CardHeader>
           <CardTitle>Usuários</CardTitle>
           <CardDescription>
-            Promova ou rebaixe administradores. Gestores são definidos no órgão (Usuários do órgão).
+            Gerencie perfis Master. Os vínculos locais são definidos no órgão.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -50,7 +51,7 @@ function AdminUsersPage() {
                     className="h-9 w-40"
                   >
                     <option value="preenchedor">Preenchedor</option>
-                    <option value="admin">Administrador</option>
+                    <option value="admin">Master</option>
                   </Select>
                 </div>
               </li>

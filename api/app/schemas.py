@@ -1,12 +1,28 @@
 from __future__ import annotations
 
+import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, TypeAdapter, field_validator
+
+from .forms import ACCOUNT_TYPES
 
 Role = Literal["admin", "gestor", "preenchedor"]
 DbRole = Literal["admin", "preenchedor"]
 RequestStatus = Literal["PENDENTE", "EM_ANDAMENTO", "FEITO", "JA_EXISTENTE", "CANCELADO"]
+
+_EMAIL_ADAPTER = TypeAdapter(EmailStr)
+_VALID_DDDS = frozenset({
+    "11", "12", "13", "14", "15", "16", "17", "18", "19",
+    "21", "22", "24", "27", "28",
+    "31", "32", "33", "34", "35", "37", "38",
+    "41", "42", "43", "44", "45", "46", "47", "48", "49",
+    "51", "53", "54", "55",
+    "61", "62", "63", "64", "65", "66", "67", "68", "69",
+    "71", "73", "74", "75", "77", "79",
+    "81", "82", "83", "84", "85", "86", "87", "88", "89",
+    "91", "92", "93", "94", "95", "96", "97", "98", "99",
+})
 
 
 class OrgMembership(BaseModel):
@@ -21,6 +37,8 @@ class Me(BaseModel):
     nome: str | None = None
     role: Role
     orgs: list[OrgMembership]
+    perfil: Literal["master", "admin_orgao", "gestor", "preenchedor"]
+    orgaos_administrados: list[OrgMembership]
 
 
 class Org(BaseModel):
@@ -76,6 +94,7 @@ class RequestCreate(BaseModel):
     org_id: int = Field(gt=0)
     unit_id: int = Field(gt=0)
     professional_type_id: int = Field(gt=0)
+    tipo_conta: str | None = Field(default=None, max_length=100)
     tipo_solicitacao: str | None = Field(default=None, max_length=50)
     nome_completo: str = Field(min_length=3, max_length=200)
     nome_social: str | None = Field(default=None, max_length=200)
@@ -98,6 +117,73 @@ class RequestCreate(BaseModel):
     declaracao_consentimento: bool = False
     obs: str | None = Field(default=None, max_length=2000)
 
+    form_version_id: int | None = Field(default=None, gt=0)
+    respostas_extras: dict[str, str | int | float | list[str] | None] = Field(default_factory=dict)
+
+    @field_validator("cpf")
+    @classmethod
+    def validate_cpf(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return value
+
+        cpf = value.strip()
+        if not re.fullmatch(r"(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})", cpf):
+            raise ValueError("CPF inválido.")
+
+        digits = [int(digit) for digit in cpf if digit not in ".-"]
+        if len(set(digits)) == 1:
+            raise ValueError("CPF inválido.")
+
+        for length in (9, 10):
+            total = sum(digit * (length + 1 - index) for index, digit in enumerate(digits[:length]))
+            if (total * 10 % 11) % 10 != digits[length]:
+                raise ValueError("CPF inválido.")
+        return value
+
+    @field_validator("telefone")
+    @classmethod
+    def validate_telefone(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return value
+
+        phone = value.strip()
+        if not re.fullmatch(r"\+?[0-9\s().-]+", phone):
+            raise ValueError("Telefone inválido.")
+
+        digits = re.sub(r"\D", "", phone)
+        if len(digits) in (12, 13) and digits.startswith("55"):
+            digits = digits[2:]
+        if len(digits) not in (10, 11):
+            raise ValueError("Telefone inválido.")
+
+        ddd, subscriber = digits[:2], digits[2:]
+        if ddd not in _VALID_DDDS:
+            raise ValueError("Telefone inválido.")
+        if len(set(digits)) == 1 or len(set(subscriber)) == 1:
+            raise ValueError("Telefone inválido.")
+        if len(digits) == 11 and not subscriber.startswith("9"):
+            raise ValueError("Telefone inválido.")
+        if len(digits) == 10 and subscriber[0] not in "2345":
+            raise ValueError("Telefone inválido.")
+        return value
+
+    @field_validator("tipo_conta")
+    @classmethod
+    def validate_tipo_conta(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return value
+        if value not in ACCOUNT_TYPES:
+            raise ValueError("Tipo de conta inválido.")
+        return value
+
+    @field_validator("responsavel_email", "email_institucional_responsavel")
+    @classmethod
+    def validate_optional_email(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return value
+        _EMAIL_ADAPTER.validate_python(value.strip())
+        return value
+
 
 class RequestOut(BaseModel):
     id: int
@@ -108,6 +194,7 @@ class RequestOut(BaseModel):
     unit_nome: str
     professional_type_id: int
     professional_type_nome: str
+    tipo_conta: str | None = None
     tipo_solicitacao: str | None = None
     carimbo_data_hora: str
     nome_completo: str
@@ -136,6 +223,8 @@ class RequestOut(BaseModel):
     created_by_email: str
     created_at: str
     updated_at: str
+    form_version_id: int | None = None
+    respostas_extras: list[dict] = Field(default_factory=list)
 
 
 class StatusUpdate(BaseModel):
@@ -150,7 +239,7 @@ class StatusUpdate(BaseModel):
 class OrgCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    slug: str = Field(pattern=r"^[a-z0-9-]{2,50}$")
+    slug: str | None = Field(default=None, pattern=r"^[a-z0-9-]{2,50}$")
     nome: str = Field(min_length=2, max_length=200)
     sigla: str | None = Field(default=None, max_length=30)
 

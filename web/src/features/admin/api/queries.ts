@@ -22,7 +22,7 @@ export function useAdminOrg(token: string | null, orgId: number | null) {
 export function useCreateOrg(token: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { slug: string; nome: string; sigla?: string }) =>
+    mutationFn: (body: { nome: string; sigla?: string }) =>
       apiFetch<Org>('/admin/orgs', { token, method: 'POST', body }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-orgs'] });

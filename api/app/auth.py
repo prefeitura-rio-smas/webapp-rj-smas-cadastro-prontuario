@@ -89,6 +89,15 @@ def get_current_user(authorization: str = Header(default="")) -> dict[str, Any]:
             (user["id"],),
         ).fetchall()
 
+        administered = connection.execute(
+            """
+            SELECT o.id, o.slug, o.nome, 'admin_orgao' AS papel
+            FROM org_admins a JOIN orgs o ON o.id = a.org_id
+            WHERE a.user_id = ? AND o.ativo = 1 ORDER BY o.nome
+            """,
+            (user["id"],),
+        ).fetchall()
+
         db_role = str(user["role"])
         if db_role == "admin":
             effective_role = "admin"
@@ -104,6 +113,8 @@ def get_current_user(authorization: str = Header(default="")) -> dict[str, Any]:
             "role": effective_role,
             "db_role": db_role,
             "orgs": [dict(row) for row in orgs],
+            "orgaos_administrados": [dict(row) for row in administered],
+            "perfil": "master" if db_role == "admin" else "admin_orgao" if administered else effective_role,
         }
     finally:
         connection.close()
@@ -126,8 +137,30 @@ def require_gestor(
     return user
 
 
+def require_org_admin(
+    org_id: int, user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    if user["role"] != "admin" and not any(item["id"] == org_id for item in user["orgaos_administrados"]):
+        raise HTTPException(403, "acesso restrito ao administrador do órgão")
+    return user
+
+
+def require_administration(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    if user["role"] != "admin" and not user["orgaos_administrados"]:
+        raise HTTPException(403, "acesso restrito à administração")
+    return user
+
+
 def user_manages_org(user: dict[str, Any], org_id: int) -> bool:
-    return user["role"] == "admin" or any(org["id"] == org_id for org in user["orgs"])
+    return user["role"] == "admin" or any(
+        item["id"] == org_id for item in user["orgs"] + user["orgaos_administrados"]
+    )
+
+
+def require_org_operator(org_id: int, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    if not user_manages_org(user, org_id):
+        raise HTTPException(403, "acesso restrito à equipe do órgão")
+    return user
 
 
 def can_access_request(user: dict[str, Any], request_row: dict[str, Any]) -> bool:

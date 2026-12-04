@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .db import init_db
-from .routers import admin, catalog, me, requests
+from .routers import admin, catalog, forms, me, requests
 
 
 @asynccontextmanager
@@ -38,6 +38,7 @@ def create_app() -> FastAPI:
     app.include_router(catalog.router)
     app.include_router(requests.router)
     app.include_router(admin.router)
+    app.include_router(forms.router)
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

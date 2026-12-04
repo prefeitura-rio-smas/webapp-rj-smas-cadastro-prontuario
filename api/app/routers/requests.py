@@ -8,24 +8,39 @@ from fastapi import APIRouter, Depends, HTTPException
 from ..auth import can_access_request, get_current_user, user_manages_org
 from ..db import get_db
 from ..schemas import RequestCreate, RequestOut, StatusUpdate
+from ..forms import validate_submission
 from ..sheets import enqueue_sheet_sync
 
 router = APIRouter(tags=["requests"])
 
 _SELECT = """
-SELECT r.*, o.nome AS org_nome, u.nome AS unit_nome, p.nome AS professional_type_nome
+SELECT r.*, o.nome AS org_nome, u.nome AS unit_nome, p.nome AS professional_type_nome, a.version_id AS form_version_id,
+       a.answers AS form_answers, v.questions AS form_questions
 FROM requests r
 JOIN orgs o ON o.id = r.org_id
 JOIN units u ON u.id = r.unit_id
 JOIN professional_types p ON p.id = r.professional_type_id
+LEFT JOIN request_form_answers a ON a.request_id = r.id
+LEFT JOIN form_versions v ON v.id = a.version_id
 """
+
+
+def _record(row):
+    data = dict(row)
+    if data["form_version_id"] is not None:
+        answers = json.loads(data["form_answers"])
+        data["respostas_extras"] = [
+            {"label": question["label"], "value": answers[question["id"]]}
+            for question in json.loads(data["form_questions"]) if question["id"] in answers
+        ]
+    return RequestOut.model_validate(data)
 
 
 def _fetch(db, request_id: int) -> RequestOut:
     row = db.execute(f"{_SELECT} WHERE r.id = ?", (request_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
-    return RequestOut.model_validate(dict(row))
+    return _record(row)
 
 
 @router.post("/requests", response_model=RequestOut, status_code=201)
@@ -53,22 +68,25 @@ def create_request(
         raise HTTPException(status_code=400, detail="tipo de profissional invalido para o orgao")
 
     with db:
+        db.execute("BEGIN IMMEDIATE")
+        validate_submission(db, payload)
         cursor = db.execute(
             """
             INSERT INTO requests (
-                org_id, unit_id, professional_type_id, tipo_solicitacao,
+                org_id, unit_id, professional_type_id, tipo_conta, tipo_solicitacao,
                 nome_completo, nome_social, email, cpf, data_nascimento, matricula,
                 cargo, funcao_efetiva, telefone, cbo, inscricao_orgao_classe,
                 sexo_biologico, identidade_genero, responsavel_unidade_nome,
                 responsavel_email, responsavel_preenchimento,
                 nome_responsavel_preenchimento, email_institucional_responsavel,
                 declaracao_consentimento, obs, created_by_email
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload.org_id,
                 payload.unit_id,
                 payload.professional_type_id,
+                payload.tipo_conta,
                 payload.tipo_solicitacao,
                 payload.nome_completo,
                 payload.nome_social,
@@ -94,6 +112,11 @@ def create_request(
             ),
         )
         request_id = int(cursor.lastrowid)
+        if payload.form_version_id is not None:
+            db.execute(
+                "INSERT INTO request_form_answers (request_id, version_id, answers) VALUES (?, ?, ?)",
+                (request_id, payload.form_version_id, json.dumps(payload.respostas_extras, ensure_ascii=False)),
+            )
         protocolo = f"PRT-{datetime.now(timezone.utc).year}-{request_id:05d}"
         db.execute("UPDATE requests SET protocolo = ? WHERE id = ?", (protocolo, request_id))
         db.execute(
@@ -120,7 +143,7 @@ def list_requests(
     if user["role"] == "admin":
         rows = db.execute(f"{_SELECT} ORDER BY r.created_at DESC, r.id DESC").fetchall()
     else:
-        org_ids = [org["id"] for org in user["orgs"]]
+        org_ids = [org["id"] for org in user["orgs"] + user["orgaos_administrados"]]
         conditions = ["r.created_by_email = ?"]
         params: list[object] = [user["email"]]
         if org_ids:
@@ -133,7 +156,7 @@ def list_requests(
             params,
         ).fetchall()
 
-    return [RequestOut.model_validate(dict(row)) for row in rows]
+    return [_record(row) for row in rows]
 
 
 @router.get("/requests/{request_id}", response_model=RequestOut)
@@ -149,7 +172,7 @@ def get_request(
     data = dict(row)
     if not can_access_request(user, data):
         raise HTTPException(status_code=403, detail="acesso negado")
-    return RequestOut.model_validate(data)
+    return _record(row)
 
 
 @router.patch("/requests/{request_id}/status", response_model=RequestOut)
