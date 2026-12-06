@@ -9,6 +9,7 @@ import { useAuth } from '@/features/auth/auth-provider';
 import { DomainWarningDialog } from '@/features/auth/domain-warning-dialog';
 import { EmailEntry } from '@/features/auth/email-entry';
 import { cancelOneTap } from '@/features/auth/one-tap';
+import { resolvePanelMe } from '@/features/auth/panel-access';
 import { InstallAppButton } from '@/features/pwa/install-app-button';
 import type { Role } from '@/types/api';
 
@@ -109,7 +110,8 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
 
 export function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const { me } = useAuth();
+  const panelMe = resolvePanelMe(me);
 
-  if (!me || !roles.includes(me.role)) return <AccessDenied />;
+  if (!roles.includes(panelMe.role)) return <AccessDenied />;
   return <>{children}</>;
 }

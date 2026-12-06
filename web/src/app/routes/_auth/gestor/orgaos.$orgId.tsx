@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/auth-provider';
+import { resolvePanelMe, resolvePanelToken } from '@/features/auth/panel-access';
 import { useRequests, useRequestStatusActions } from '@/features/requests/api/queries';
 import { RequestsPanel } from '@/features/requests/components/requests-panel';
 
@@ -14,17 +15,19 @@ function GestorOrgDetailPage() {
   const { orgId: rawOrgId } = Route.useParams();
   const orgId = Number(rawOrgId);
   const { token, me } = useAuth();
-  const org = me?.orgs.find((item) => item.id === orgId);
-  const isOrgAdmin = me?.perfil === 'admin_orgao';
-  const requests = useRequests(token);
-  const actions = useRequestStatusActions(token);
+  const panelMe = resolvePanelMe(me);
+  const panelToken = resolvePanelToken(me, token);
+  const org = panelMe.orgs.find((item) => item.id === orgId);
+  const isOrgAdmin = panelMe.perfil === 'admin_orgao';
+  const requests = useRequests(panelToken);
+  const actions = useRequestStatusActions(panelToken);
 
   const orgRequests = useMemo(
     () => requests.data?.filter((request) => request.org_id === orgId),
     [requests.data, orgId],
   );
 
-  if (!org && me?.role !== 'admin') {
+  if (!org && panelMe.role !== 'admin') {
     return (
       <Card>
         <CardContent className="text-sm text-muted">

@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useAdminOrgs } from '@/features/admin/api/queries';
 import { useAuth } from '@/features/auth/auth-provider';
+import { resolvePanelMe, resolvePanelToken } from '@/features/auth/panel-access';
 import { REQUESTS_PAGE_LIMIT, useRequests, useRequestStatusActions } from '@/features/requests/api/queries';
 import { RequestsPanel } from '@/features/requests/components/requests-panel';
 import { readRequestTypeFilter, type RequestTypeFilter } from '@/features/requests/request-type';
@@ -23,12 +24,14 @@ export const Route = createFileRoute('/_auth/admin/solicitacoes')({
 
 function AdminRequestsPage() {
   const { token, me } = useAuth();
+  const panelMe = resolvePanelMe(me);
+  const panelToken = resolvePanelToken(me, token);
   const { orgId, tipo } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const isMaster = me?.role === 'admin';
-  const requests = useRequests(token);
-  const orgs = useAdminOrgs(isMaster ? token : null);
-  const actions = useRequestStatusActions(token);
+  const isMaster = panelMe.role === 'admin';
+  const requests = useRequests(panelToken);
+  const orgs = useAdminOrgs(panelToken, { enabled: isMaster });
+  const actions = useRequestStatusActions(panelToken);
   const scopedRequests = useMemo(
     () => orgId === undefined ? requests.data : requests.data?.filter((request) => request.org_id === orgId),
     [requests.data, orgId],
@@ -36,13 +39,13 @@ function AdminRequestsPage() {
   const tableProps = {
     ...actions,
     canChangeStatus: (request: RequestRecord) => isMaster
-      || Boolean(me?.orgaos_administrados?.some((org) => org.id === request.org_id)),
+      || Boolean(panelMe.orgaos_administrados?.some((org) => org.id === request.org_id)),
   };
 
   const orgNames = new Map<number, string>();
   for (const request of requests.data ?? []) orgNames.set(request.org_id, request.org_nome);
-  for (const org of me?.orgs ?? []) orgNames.set(org.id, org.nome);
-  for (const org of me?.orgaos_administrados ?? []) orgNames.set(org.id, org.nome);
+  for (const org of panelMe.orgs ?? []) orgNames.set(org.id, org.nome);
+  for (const org of panelMe.orgaos_administrados ?? []) orgNames.set(org.id, org.nome);
   for (const org of orgs.data ?? []) orgNames.set(org.id, org.nome);
   if (orgId !== undefined && !orgNames.has(orgId)) orgNames.set(orgId, `Órgão #${orgId}`);
   const orgOptions = [...orgNames].sort(([, first], [, second]) => first.localeCompare(second, 'pt-BR'));

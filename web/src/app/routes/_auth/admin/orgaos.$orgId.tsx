@@ -16,6 +16,7 @@ import {
   useUpdateOrg,
 } from '@/features/admin/api/queries';
 import { useAuth } from '@/features/auth/auth-provider';
+import { resolvePanelMe, resolvePanelToken } from '@/features/auth/panel-access';
 import {
   useAdminProfessionalTypes,
   useAdminUnits,
@@ -47,17 +48,19 @@ function AdminOrgDetailPage() {
   const navigate = Route.useNavigate();
   const orgId = Number(rawOrgId);
   const { token, me } = useAuth();
-  const detail = useAdminOrg(token, orgId);
-  const units = useAdminUnits(token, orgId);
-  const types = useAdminProfessionalTypes(token, orgId);
+  const panelMe = resolvePanelMe(me);
+  const panelToken = resolvePanelToken(me, token);
+  const detail = useAdminOrg(panelToken, orgId);
+  const units = useAdminUnits(panelToken, orgId);
+  const types = useAdminProfessionalTypes(panelToken, orgId);
 
-  const updateOrg = useUpdateOrg(token, orgId);
-  const addGestor = useAddGestor(token, orgId);
-  const removeGestor = useRemoveGestor(token, orgId);
-  const createUnit = useCreateUnit(token, orgId);
-  const updateUnit = useUpdateUnit(token, orgId);
-  const createType = useCreateProfessionalType(token, orgId);
-  const updateType = useUpdateProfessionalType(token, orgId);
+  const updateOrg = useUpdateOrg(panelToken, orgId);
+  const addGestor = useAddGestor(panelToken, orgId);
+  const removeGestor = useRemoveGestor(panelToken, orgId);
+  const createUnit = useCreateUnit(panelToken, orgId);
+  const updateUnit = useUpdateUnit(panelToken, orgId);
+  const createType = useCreateProfessionalType(panelToken, orgId);
+  const updateType = useUpdateProfessionalType(panelToken, orgId);
 
   const [nome, setNome] = useState('');
   const [sigla, setSigla] = useState('');
@@ -71,7 +74,7 @@ function AdminOrgDetailPage() {
   if (!detail.data) return null;
 
   const org = detail.data.org;
-  const isMaster = me?.role === 'admin';
+  const isMaster = panelMe.role === 'admin';
   const counts: Partial<Record<AdminOrgTab, number>> = {
     unidades: units.data?.filter((unit) => unit.ativo).length,
     profissoes: types.data?.filter((type) => type.ativo).length,
@@ -162,8 +165,8 @@ function AdminOrgDetailPage() {
         />
       ) : null}
 
-      {tab === 'formulario' && token && isMaster ? (
-        <FormEditor key={orgId} orgId={orgId} token={token} active={org.ativo} master />
+      {tab === 'formulario' && isMaster ? (
+        <FormEditor key={orgId} orgId={orgId} token={panelToken} active={org.ativo} master />
       ) : null}
 
       {tab === 'gestao' && isMaster ? (
@@ -226,7 +229,7 @@ function AdminOrgDetailPage() {
           </Card>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            {token ? <OrgAdmins key={orgId} orgId={orgId} token={token} /> : null}
+            <OrgAdmins key={orgId} orgId={orgId} token={panelToken} />
 
             <Card>
               <CardHeader>

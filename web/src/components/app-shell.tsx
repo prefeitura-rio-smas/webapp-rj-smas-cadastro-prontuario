@@ -62,7 +62,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
 
   const account = (
     <div className="min-w-0 text-xs lg:max-w-56 lg:text-right">
-      <p className="font-medium wrap-anywhere text-ink">{user?.email ?? me.email}</p>
+      <p className="font-medium wrap-anywhere text-ink">{user?.email ?? 'Acesso livre'}</p>
       <p className="text-muted">{me.perfil === 'admin_orgao' ? 'Administrador de órgão' : roleLabels[me.role]}</p>
     </div>
   );
@@ -131,10 +131,12 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
                 Nova solicitação
               </Link>
               <div className="px-2 pt-2 lg:hidden">{account}</div>
-              <Button variant="ghost" size="sm" className="justify-start px-2 lg:justify-center" onClick={() => void signOut()}>
-                <LogOut className="size-4" aria-hidden="true" />
-                Trocar de conta
-              </Button>
+              {user && (
+                <Button variant="ghost" size="sm" className="justify-start px-2 lg:justify-center" onClick={() => void signOut()}>
+                  <LogOut className="size-4" aria-hidden="true" />
+                  Trocar de conta
+                </Button>
+              )}
             </div>
           </nav>
         </div>

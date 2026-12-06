@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ..auth import can_access_request, get_current_user, request_org_ids, user_can_administer_org
+from ..auth import can_access_request, get_current_user, get_panel_user, request_org_ids, user_can_administer_org
 from ..completion_mail import enqueue_completion_mail
 from ..db import get_db
 from ..schemas import RequestCreate, RequestOut, StatusUpdate
@@ -160,7 +160,7 @@ def create_request(
 def list_requests(
     limit: int = Query(default=500, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_panel_user),
     db=Depends(get_db),
 ) -> list[RequestOut]:
     if user["role"] == "admin":
@@ -194,7 +194,7 @@ def list_requests(
 @router.get("/requests/{request_id}", response_model=RequestOut)
 def get_request(
     request_id: int,
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_panel_user),
     db=Depends(get_db),
 ) -> RequestOut:
     row = db.execute(f"{_SELECT} WHERE r.id = ?", (request_id,)).fetchone()
@@ -211,7 +211,7 @@ def get_request(
 def update_request_status(
     request_id: int,
     payload: StatusUpdate,
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_panel_user),
     db=Depends(get_db),
 ) -> RequestOut:
     with db:

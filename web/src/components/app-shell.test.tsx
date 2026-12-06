@@ -16,10 +16,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function createTestQueryClient() {
+  return new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+}
+
 function renderSession(
   profile: Pick<Me, 'role' | 'perfil'> & Partial<Pick<Me, 'orgs' | 'orgaos_administrados' | 'pode_solicitar_para_qualquer_orgao'>>,
   path = '/',
-  queryClient = new QueryClient(),
+  queryClient = createTestQueryClient(),
   token: string | null = null,
 ) {
   const email = 'teste@prefeitura.rio';
@@ -82,7 +86,12 @@ it.each<{ profile: Parameters<typeof renderSession>[0]; path: string; heading: s
     path: '/admin/painel', heading: 'Painel de administração', links: ['Órgãos administrados', 'Solicitações'],
   },
 ])('abre o início do perfil e preserva os destinos do menu para $profile', async ({ profile, path, heading, links }) => {
-  const { router } = renderSession(profile);
+  const queryClient = createTestQueryClient();
+  queryClient.setQueryData(['admin-orgs', null], []);
+  queryClient.setQueryData(['requests', null], []);
+  queryClient.setQueryData(['admin-units', 2, null], []);
+  queryClient.setQueryData(['admin-types', 2, null], []);
+  const { router } = renderSession(profile, '/', queryClient);
 
   expect(await screen.findByRole('heading', { name: heading, level: 1 })).toBeVisible();
   expect(router.history.location.href).toBe(path);
@@ -109,7 +118,7 @@ const inactiveOrg: Org = { id: 2, slug: 'arquivado', nome: 'Órgão inativo', si
 
 it('mostra os totais de órgãos e da fila no início do Master', async () => {
   const user = userEvent.setup();
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['admin-orgs', null], [activeOrg, inactiveOrg]);
   queryClient.setQueryData(['requests', null], [
     request,
@@ -232,7 +241,7 @@ it('filtra usuários, deduplica vínculos e atualiza o perfil Master pela respos
 });
 
 it('avisa sobre o alcance da lista de usuários mesmo quando a busca não encontra registros', async () => {
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['admin-users', null], Array.from({ length: 500 }, (_, id): AdminUser => ({
     id, email: `pessoa${id}@example.test`, nome: null, role: 'preenchedor', perfil: 'preenchedor',
     ativo: true, orgs: [], orgaos_administrados: [],
@@ -246,7 +255,7 @@ it('avisa sobre o alcance da lista de usuários mesmo quando a busca não encont
 
 it('abre a fila Master com todos os registros e preserva órgão e tipo ao combinar filtros', async () => {
   const user = userEvent.setup();
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['admin-orgs', null], [activeOrg, inactiveOrg]);
   queryClient.setQueryData(['requests', null], [
     request,
@@ -315,7 +324,15 @@ it('fecha o menu com Escape e pela navegação e mantém o foco previsível', as
 
 it('marca a seção de órgãos no detalhe e troca o destaque ao abrir solicitações', async () => {
   const user = userEvent.setup();
-  const { signOut } = renderSession({ role: 'admin', perfil: 'master' }, '/admin/orgaos/7');
+  const queryClient = createTestQueryClient();
+  queryClient.setQueryData(['admin-org', 7, null], {
+    org: { ...activeOrg, id: 7 }, gestores: [], units: [], professional_types: [],
+  });
+  queryClient.setQueryData(['admin-units', 7, null], []);
+  queryClient.setQueryData(['admin-types', 7, null], []);
+  queryClient.setQueryData(['admin-orgs', null], []);
+  queryClient.setQueryData(['requests', null], []);
+  const { signOut } = renderSession({ role: 'admin', perfil: 'master' }, '/admin/orgaos/7', queryClient);
 
   const nav = within(await screen.findByRole('navigation', { name: 'Navegação principal' }));
   expect(nav.getByRole('link', { name: 'Órgãos', current: 'location' })).toBeVisible();
@@ -329,11 +346,15 @@ it('marca a seção de órgãos no detalhe e troca o destaque ao abrir solicita�
 
 it('abre o cartão e os atalhos mesmo com um único órgão administrado', async () => {
   const user = userEvent.setup();
+  const queryClient = createTestQueryClient();
+  queryClient.setQueryData(['admin-units', 2, null], []);
+  queryClient.setQueryData(['admin-types', 2, null], []);
+  queryClient.setQueryData(['requests', null], []);
   renderSession({
     role: 'gestor',
     perfil: 'admin_orgao',
     orgaos_administrados: [administeredOrg],
-  });
+  }, '/', queryClient);
 
   await user.click(await screen.findByRole('link', { name: 'Órgão administrado' }));
   const main = within(screen.getByRole('main'));
@@ -345,7 +366,7 @@ it('abre o cartão e os atalhos mesmo com um único órgão administrado', async
 
 it('abre um painel próprio com catálogos e indicadores do órgão selecionado', async () => {
   const user = userEvent.setup();
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['admin-org', 2, null], {
     org: { ...administeredOrg, ativo: true }, gestores: [], units: [], professional_types: [],
   });
@@ -396,10 +417,12 @@ it('nega acesso direto ao painel de administração para quem só é gestor', as
 
 it('encaminha o índice do gestor e reúne os cartões com as ações permitidas para cada órgão', async () => {
   const user = userEvent.setup();
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['admin-org', 2, null], {
     org: { ...administeredOrg, ativo: true }, gestores: [], units: [], professional_types: [],
   });
+  queryClient.setQueryData(['admin-units', 2, null], []);
+  queryClient.setQueryData(['admin-types', 2, null], []);
   queryClient.setQueryData(['requests', null], []);
   renderSession({
     role: 'gestor',
@@ -530,7 +553,7 @@ it('filtra a fila pelo órgão da URL e mantém consulta e status conforme o ví
 });
 
 it('abre o recorte vazio pelo link direto da fila', async () => {
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['requests', null], []);
   renderSession({
     role: 'preenchedor',
@@ -545,7 +568,7 @@ it('abre o recorte vazio pelo link direto da fila', async () => {
 
 it('abre a fila de cadastros do gestor e oferece acesso a alterações e registros sem tipo', async () => {
   const user = userEvent.setup();
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['requests', null], [
     request,
     { ...request, id: 2, protocolo: 'PRT-2', tipo_solicitacao: ' Alteração ', status: 'CANCELADO' },
@@ -578,7 +601,7 @@ it('abre a fila de cadastros do gestor e oferece acesso a alterações e registr
 
 it('combina órgão e tipo na URL e mantém os indicadores antes da busca e do filtro por status', async () => {
   const user = userEvent.setup();
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['requests', null], [
     request,
     { ...request, id: 2, protocolo: 'PRT-2', org_id: 2, org_nome: 'Órgão B', status: 'FEITO' },
@@ -621,7 +644,7 @@ it('combina órgão e tipo na URL e mantém os indicadores antes da busca e do f
 });
 
 it('avisa sobre o limite da API mesmo com o recorte por tipo vazio', async () => {
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['requests', null], Array.from({ length: 500 }, (_, id) => ({
     ...request, id, tipo_solicitacao: null,
   })));
@@ -649,7 +672,7 @@ it('foca a pergunta obrigatória e confirma o protocolo retornado depois do envi
     Response.json(init?.method === 'POST' ? { protocolo: 'PRT-FICTICIO-1' } : []),
   );
   vi.stubGlobal('fetch', fetchMock);
-  renderSession({ role: 'preenchedor' }, '/', queryClient, token);
+  renderSession({ role: 'preenchedor' }, '/cadastro', queryClient, token);
 
   await user.selectOptions(await screen.findByRole('combobox', { name: /^Órgão/ }), '1');
   await user.selectOptions(screen.getByRole('combobox', { name: /^Unidade/ }), '1');
@@ -747,4 +770,95 @@ it('normaliza os dados do formulário SMAS e envia apenas datas e identificadore
   expect(JSON.parse(String(submission?.body))).toMatchObject({
     cpf: '01234567890', data_nascimento: '2000-02-29', telefone: '21987654321',
   });
+});
+
+function renderAnonymous(path = '/', queryClient = createTestQueryClient()) {
+  vi.mocked(useAuth).mockReturnValue({
+    user: null,
+    me: null,
+    token: null,
+    canSignIn: true,
+    isGoogleConfigured: true,
+    oneTapFallback: false,
+    isLoading: false,
+    error: null,
+    rejectedEmail: null,
+    loginWithEmail: vi.fn(),
+    clearRejection: vi.fn(),
+    exchangeWorkspaceTicket: vi.fn(),
+    promptGoogle: vi.fn(),
+    signOut: vi.fn(),
+  });
+  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return { router };
+}
+
+it('abre o Painel Master livre de autenticação sem exibir tela de login ou enviar Authorization', async () => {
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
+    if (url.endsWith('/admin/orgs')) return Response.json([activeOrg]);
+    if (url.endsWith('/requests')) return Response.json([request]);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  renderAnonymous('/');
+
+  expect(await screen.findByRole('heading', { name: 'Painel Master', level: 1 })).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Acesso institucional' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Trocar de conta' })).not.toBeInTheDocument();
+  expect(await screen.findByText('Ativos')).toBeVisible();
+  for (const [, init] of fetchMock.mock.calls) {
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    expect(headers.Authorization).toBeUndefined();
+  }
+});
+
+it('permite abrir abas de formulário e gestão do órgão no painel sem autenticação', async () => {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.endsWith('/admin/orgs/1')) {
+      return Response.json({ org: activeOrg, gestores: [], units: [], professional_types: [] });
+    }
+    if (url.endsWith('/orgs/1/form/draft')) {
+      return Response.json({
+        questions: [],
+        hidden_fields: [],
+        published: { id: 1, model: 'current', choices: {}, consent: null, hidden_fields: [], questions: [] },
+      });
+    }
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  renderAnonymous('/admin/orgaos/1?secao=formulario');
+  expect(await screen.findByRole('heading', { name: 'Formulário do órgão' })).toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Equipe e órgão' }));
+  expect(await screen.findByRole('heading', { name: 'Administradores do órgão' })).toBeVisible();
+});
+
+it('mantém o Painel Master livre mesmo quando há sessão de preenchedor vinda do cadastro', async () => {
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
+    if (url.endsWith('/admin/orgs')) return Response.json([activeOrg]);
+    if (url.endsWith('/requests')) return Response.json([request]);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  renderSession({ role: 'preenchedor', perfil: 'preenchedor' }, '/', createTestQueryClient(), 'token-preenchedor');
+
+  expect(await screen.findByRole('heading', { name: 'Painel Master', level: 1 })).toBeVisible();
+  for (const [, init] of fetchMock.mock.calls) {
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    expect(headers.Authorization).toBeUndefined();
+  }
+});
+
+it('continua exigindo autenticação Google em minhas-solicitacoes quando não há sessão', async () => {
+  renderAnonymous('/minhas-solicitacoes');
+  expect(await screen.findByRole('heading', { name: 'Acesso institucional' })).toBeVisible();
 });

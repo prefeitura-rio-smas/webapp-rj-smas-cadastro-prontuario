@@ -6,11 +6,11 @@ import type { RequestCreate, RequestRecord, RequestStatus } from '@/types/api';
 // Default page size of GET /requests.
 export const REQUESTS_PAGE_LIMIT = 500;
 
-export function useRequests(token: string | null) {
+export function useRequests(token: string | null, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['requests', token],
     queryFn: () => apiFetch<RequestRecord[]>('/requests', { token }),
-    enabled: Boolean(token),
+    enabled: options?.enabled ?? true,
     refetchInterval: ({ state }) => state.data?.some((request) => request.notificacao_conclusao === 'pendente') ? 10_000 : false,
   });
 }

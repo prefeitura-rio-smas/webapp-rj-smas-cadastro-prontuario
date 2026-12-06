@@ -299,7 +299,36 @@ def get_current_user(
     }
 
 
-def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+def _open_panel_user() -> dict[str, Any]:
+    settings = get_settings()
+    actor_email = settings.bootstrap_admin or f"painel@{settings.allowed_email_domain}"
+    return {
+        "id": 0,
+        "email": actor_email,
+        "email_verified": True,
+        "nome": "Painel",
+        "role": "admin",
+        "db_role": "admin",
+        "orgs": [],
+        "orgaos_administrados": [],
+        "pode_solicitar_para_qualquer_orgao": True,
+        "perfil": "master",
+    }
+
+
+def get_panel_user(
+    authorization: str = Header(default=""),
+    connection: sqlite3.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    """Permite acesso livre (Master) ao painel sem token, mantendo o contexto
+    da sessão quando Authorization ou CADASTRO_NOAUTH está presente.
+    """
+    if get_settings().noauth or authorization.strip():
+        return get_current_user(authorization=authorization, connection=connection)
+    return _open_panel_user()
+
+
+def require_admin(user: dict[str, Any] = Depends(get_panel_user)) -> dict[str, Any]:
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="acesso restrito ao administrador")
     return user
@@ -307,7 +336,7 @@ def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str,
 
 def require_gestor(
     org_id: int,
-    user: dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_panel_user),
 ) -> dict[str, Any]:
     if user["role"] == "admin":
         return user
@@ -321,14 +350,14 @@ def user_can_administer_org(user: dict[str, Any], org_id: int) -> bool:
 
 
 def require_org_admin(
-    org_id: int, user: dict[str, Any] = Depends(get_current_user),
+    org_id: int, user: dict[str, Any] = Depends(get_panel_user),
 ) -> dict[str, Any]:
     if not user_can_administer_org(user, org_id):
         raise HTTPException(403, "acesso restrito ao administrador do órgão")
     return user
 
 
-def require_administration(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+def require_administration(user: dict[str, Any] = Depends(get_panel_user)) -> dict[str, Any]:
     if user["role"] != "admin" and not user["orgaos_administrados"]:
         raise HTTPException(403, "acesso restrito à administração")
     return user

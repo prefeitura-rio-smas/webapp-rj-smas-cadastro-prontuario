@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link, Navigate } from '@tanstack/react-router';
 import { ArrowRight, BriefcaseBusiness, Building2 } from 'lucide-react';
 
 import { PageHeading } from '@/components/page-heading';
@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
+import { resolvePanelMe, resolvePanelToken } from '@/features/auth/panel-access';
 import { AccessDenied } from '@/features/auth/require-role';
 import { useAdminProfessionalTypes, useAdminUnits } from '@/features/catalog/api/queries';
 import { REQUESTS_PAGE_LIMIT, useRequests } from '@/features/requests/api/queries';
@@ -25,10 +26,12 @@ const actionClass = 'inline-flex min-h-11 w-fit items-center gap-2 rounded-lg te
 
 function AdminDashboardPage() {
   const { me, token } = useAuth();
-  if (me?.perfil !== 'admin_orgao') return <AccessDenied />;
+  const panelMe = resolvePanelMe(me);
+  if (panelMe.role === 'admin') return <Navigate to="/" replace />;
+  if (panelMe.perfil !== 'admin_orgao') return <AccessDenied />;
 
-  const orgs = me.orgaos_administrados ?? [];
-  return orgs.length > 0 ? <AdminDashboard orgs={orgs} token={token} /> : (
+  const orgs = panelMe.orgaos_administrados ?? [];
+  return orgs.length > 0 ? <AdminDashboard orgs={orgs} token={resolvePanelToken(me, token)} /> : (
     <div className="space-y-5">
       <PageHeading title="Painel de administração" />
       <Card className="p-5 text-sm text-muted">Nenhum órgão disponível para administração.</Card>
