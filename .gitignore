@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-*/
 coverage/
 *.log
 
@@ -18,5 +19,6 @@ __pycache__/
 data/
 
 .DS_Store
+.firebase/
 .local/
 .coverage

@@ -27,7 +27,7 @@ def test_request_connection_can_be_used_and_closed_on_another_thread():
 def test_migrations_apply_and_are_idempotent(client):
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json()["schema_version"] == "0003_requests_query_indexes"
+    assert health.json()["schema_version"] == "0004_drop_sheet_sync"
 
     # Re-executar init_db() deve ser idempotente e preservar schema_migrations.
     init_db()
@@ -41,7 +41,13 @@ def test_migrations_apply_and_are_idempotent(client):
             "0001_sheet_sync_queue",
             "0002_readonly_views",
             "0003_requests_query_indexes",
+            "0004_drop_sheet_sync",
         ]
+        has_sheet_sync = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sheet_sync'"
+        ).fetchone()
+        assert has_sheet_sync is None
+
         # Views somente leitura funcionam.
         assert connection.execute("SELECT * FROM v_requests_consulta").fetchall() == []
         assert connection.execute("SELECT * FROM v_requests_consulta_sem_pii").fetchall() == []
@@ -51,14 +57,14 @@ def test_migrations_apply_and_are_idempotent(client):
             connection.execute("INSERT INTO orgs (slug, nome) VALUES ('ro-fail', 'RO Fail')")
 
 
-def test_legacy_db_upgrades_preserving_sheet_sync_rows(tmp_path, monkeypatch):
+def test_legacy_db_upgrades_cleanly_and_drops_sheet_sync(tmp_path, monkeypatch):
     db_file = tmp_path / "legacy.sqlite"
     monkeypatch.setenv("CADASTRO_DB", str(db_file))
     from app.config import get_settings
 
     get_settings.cache_clear()
 
-    # Cria banco legado apenas com schema.sql (sem schema_migrations nem available_at em sheet_sync).
+    # Cria banco legado apenas com schema.sql (contendo tabela sheet_sync populada).
     with closing(sqlite3.connect(db_file)) as legacy:
         legacy.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
         legacy.execute("INSERT INTO orgs (slug, nome, sigla) VALUES ('legado', 'Órgão Legado', 'LEG')")
@@ -72,12 +78,12 @@ def test_legacy_db_upgrades_preserving_sheet_sync_rows(tmp_path, monkeypatch):
     init_db()
 
     with closing(connect()) as connection:
-        cols = {row["name"] for row in connection.execute("PRAGMA table_info(sheet_sync)").fetchall()}
-        assert {"available_at", "claimed_at"}.issubset(cols)
-        rows = connection.execute("SELECT org_id, action, status, available_at FROM sheet_sync").fetchall()
-        assert len(rows) == 1
-        assert rows[0]["status"] == "pending"
-        assert rows[0]["available_at"] == 0
+        has_sheet_sync = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sheet_sync'"
+        ).fetchone()
+        assert has_sheet_sync is None
+        org = connection.execute("SELECT slug FROM orgs WHERE slug = 'legado'").fetchone()
+        assert org is not None
 
 
 def test_admin_db_status_endpoint(client):
@@ -85,7 +91,8 @@ def test_admin_db_status_endpoint(client):
     assert response.status_code == 200
     data = response.json()
     assert data["engine"] == "sqlite-wal"
-    assert data["schema_version"] == "0003_requests_query_indexes"
-    assert "0001_sheet_sync_queue" in data["migrations_applied"]
+    assert data["schema_version"] == "0004_drop_sheet_sync"
+    assert "0004_drop_sheet_sync" in data["migrations_applied"]
     assert data["db_size_bytes"] > 0
     assert data["requests_total"] == 0
+    assert "sheet_sync_queue" not in data

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { InstitutionalLogo } from '@/components/institutional-logo';
 import { profileNavigation } from '@/components/profile-navigation';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { env } from '@/config/env';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/auth-provider';
 import { InstallAppButton } from '@/features/pwa/install-app-button';
@@ -17,9 +18,10 @@ const roleLabels: Record<Role, string> = {
 };
 
 const activeNavClass = 'bg-brand-soft font-semibold text-brand';
+const newRequestClass = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-action px-4 py-2 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover';
 
 function NavItem({ to, sectionActive, children, onClick }: {
-  to: ReturnType<typeof profileNavigation>[number]['to'] | '/' | '/admin/painel';
+  to: ReturnType<typeof profileNavigation>[number]['to'] | '/' | '/admin/painel' | '/cadastro';
   sectionActive?: boolean;
   children: ReactNode;
   onClick: () => void;
@@ -49,6 +51,9 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
+  // No site de cadastro não há atalhos para o painel: só o acompanhamento das próprias solicitações.
+  const cadastroSite = env.appMode === 'cadastro';
+  const navigation = profileNavigation(me).filter(({ to }) => !cadastroSite || to === '/minhas-solicitacoes');
 
   useEffect(() => router.subscribe('onResolved', ({ pathChanged }) => {
     if (pathChanged) setMenuOpen(false);
@@ -110,11 +115,14 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           <nav id="navegacao-principal" aria-label="Navegação principal"
             className="mx-auto grid w-full max-w-6xl gap-2 px-4 py-3 sm:px-6 lg:flex lg:items-center lg:justify-between lg:gap-4 lg:py-2">
             <div className="grid gap-1 lg:flex lg:flex-wrap">
-              <NavItem to={me.perfil === 'admin_orgao' ? '/admin/painel' : '/'} onClick={closeOnNavigation}>
+              <NavItem
+                to={cadastroSite ? '/cadastro' : me.perfil === 'admin_orgao' ? '/admin/painel' : '/'}
+                onClick={closeOnNavigation}
+              >
                 <Home className="size-4" aria-hidden="true" />
                 Início
               </NavItem>
-              {profileNavigation(me).map(({ to, label, sections, icon: Icon }) => (
+              {navigation.map(({ to, label, sections, icon: Icon }) => (
                 <NavItem key={to} to={to} onClick={closeOnNavigation}
                   sectionActive={sections?.some((section) => Boolean(matchRoute({ to: section })))}>
                   <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -124,12 +132,20 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             </div>
 
             <div className="grid gap-2 border-t border-line pt-3 lg:flex lg:shrink-0 lg:items-center lg:border-0 lg:pt-0">
-              <Link to="/cadastro" onClick={closeOnNavigation}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-action px-4 py-2 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover"
-                activeOptions={{ exact: true }} activeProps={{ className: 'ring-2 ring-focus ring-offset-2 ring-offset-surface' }}>
-                <Plus className="size-4" aria-hidden="true" />
-                Nova solicitação
-              </Link>
+              {env.appMode === 'admin' ? (
+                env.cadastroUrl ? (
+                  <a href={env.cadastroUrl} target="_blank" rel="noreferrer" className={newRequestClass}>
+                    <Plus className="size-4" aria-hidden="true" />
+                    Nova solicitação
+                  </a>
+                ) : null
+              ) : (
+                <Link to="/cadastro" onClick={closeOnNavigation} className={newRequestClass}
+                  activeOptions={{ exact: true }} activeProps={{ className: 'ring-2 ring-focus ring-offset-2 ring-offset-surface' }}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  Nova solicitação
+                </Link>
+              )}
               <div className="px-2 pt-2 lg:hidden">{account}</div>
               {user && (
                 <Button variant="ghost" size="sm" className="justify-start px-2 lg:justify-center" onClick={() => void signOut()}>

@@ -122,17 +122,24 @@ def apply_migrations(connection: sqlite3.Connection) -> list[str]:
 
 
 def init_db() -> None:
-    schema = SCHEMA_PATH.read_text(encoding="utf-8")
     with closing(connect()) as connection:
-        connection.executescript(schema)
-        with connection:
-            connection.execute("BEGIN IMMEDIATE")
-            columns = {row["name"] for row in connection.execute("PRAGMA table_info(requests)")}
-            if "tipo_conta" not in columns:
-                connection.execute("ALTER TABLE requests ADD COLUMN tipo_conta TEXT")
-            session_columns = {row["name"] for row in connection.execute("PRAGMA table_info(sessions)")}
-            if "verified" not in session_columns:
-                connection.execute("ALTER TABLE sessions ADD COLUMN verified INTEGER NOT NULL DEFAULT 1")
+        has_migrations_table = (
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'"
+            ).fetchone()
+            is not None
+        )
+        if not has_migrations_table:
+            schema = SCHEMA_PATH.read_text(encoding="utf-8")
+            connection.executescript(schema)
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                columns = {row["name"] for row in connection.execute("PRAGMA table_info(requests)")}
+                if "tipo_conta" not in columns:
+                    connection.execute("ALTER TABLE requests ADD COLUMN tipo_conta TEXT")
+                session_columns = {row["name"] for row in connection.execute("PRAGMA table_info(sessions)")}
+                if "verified" not in session_columns:
+                    connection.execute("ALTER TABLE sessions ADD COLUMN verified INTEGER NOT NULL DEFAULT 1")
         apply_migrations(connection)
         with connection:
             seed_smas_professional_types(connection)
@@ -165,12 +172,6 @@ def db_status_summary(connection: sqlite3.Connection) -> dict[str, object]:
             "SELECT status, COUNT(*) AS total FROM request_completion_mail GROUP BY status"
         ).fetchall()
     }
-    sheet_sync_queue = {
-        str(row["status"]): int(row["total"])
-        for row in connection.execute(
-            "SELECT status, COUNT(*) AS total FROM sheet_sync GROUP BY status"
-        ).fetchall()
-    }
 
     return {
         "engine": "sqlite-wal",
@@ -181,6 +182,4 @@ def db_status_summary(connection: sqlite3.Connection) -> dict[str, object]:
         "orgs_ativas": orgs_total,
         "requests_total": requests_total,
         "mail_queue": mail_queue,
-        "sheet_sync_queue": sheet_sync_queue,
-        "sheets_sync_enabled": settings.sheets_enabled and bool(settings.sheets_webhook_url),
     }

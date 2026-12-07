@@ -53,11 +53,6 @@ class Org(BaseModel):
     ativo: bool
 
 
-class AdminOrg(Org):
-    sheet_id: str | None = None
-    sheet_url: str | None = None
-
-
 class Unit(BaseModel):
     id: int
     org_id: int
@@ -82,7 +77,7 @@ class Gestor(BaseModel):
 
 
 class OrgDetail(BaseModel):
-    org: AdminOrg
+    org: Org
     gestores: list[Gestor]
     units: list[Unit]
     professional_types: list[ProfessionalType]
@@ -291,28 +286,6 @@ class OrgCreate(BaseModel):
     slug: str | None = Field(default=None, pattern=r"^[a-z0-9-]{2,50}$")
     nome: str = Field(min_length=2, max_length=200)
     sigla: str | None = Field(default=None, max_length=30)
-    sheet_id: str | None = Field(default=None, max_length=200)
-    sheet_url: str | None = Field(default=None, max_length=500)
-
-    @field_validator("sheet_id")
-    @classmethod
-    def validate_sheet_id(cls, value: str | None) -> str | None:
-        if value is None or not value.strip():
-            return None
-        cleaned = value.strip()
-        if not all(ch.isalnum() or ch in "-_" for ch in cleaned):
-            raise ValueError("sheet_id deve conter apenas letras, números, '-' ou '_'.")
-        return cleaned
-
-    @field_validator("sheet_url")
-    @classmethod
-    def validate_sheet_url(cls, value: str | None) -> str | None:
-        if value is None or not value.strip():
-            return None
-        cleaned = value.strip()
-        if not cleaned.startswith("https://"):
-            raise ValueError("sheet_url deve usar HTTPS.")
-        return cleaned
 
 
 class OrgUpdate(BaseModel):
@@ -321,28 +294,6 @@ class OrgUpdate(BaseModel):
     nome: str | None = Field(default=None, min_length=2, max_length=200)
     sigla: str | None = Field(default=None, max_length=30)
     ativo: bool | None = None
-    sheet_id: str | None = Field(default=None, max_length=200)
-    sheet_url: str | None = Field(default=None, max_length=500)
-
-    @field_validator("sheet_id")
-    @classmethod
-    def validate_sheet_id(cls, value: str | None) -> str | None:
-        if value is None or not value.strip():
-            return None
-        cleaned = value.strip()
-        if not all(ch.isalnum() or ch in "-_" for ch in cleaned):
-            raise ValueError("sheet_id deve conter apenas letras, números, '-' ou '_'.")
-        return cleaned
-
-    @field_validator("sheet_url")
-    @classmethod
-    def validate_sheet_url(cls, value: str | None) -> str | None:
-        if value is None or not value.strip():
-            return None
-        cleaned = value.strip()
-        if not cleaned.startswith("https://"):
-            raise ValueError("sheet_url deve usar HTTPS.")
-        return cleaned
 
 
 class GestorCreate(BaseModel):

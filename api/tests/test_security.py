@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.auth import _CachedGoogleRequest
 from app.db import connect
-from app.sheets import sanitize_sheet_cell
+from app.routers.requests import sanitize_csv_cell
 
 _VALID_JWT_SHAPE = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIzNDU2Nzg5MA"
 
@@ -389,16 +389,30 @@ def test_sql_injection_inputs_are_safely_handled_as_literals(client):
     assert client.get("/requests/1' OR '1'='1").status_code == 422
 
 
-def test_sheet_cell_sanitization_neutralizes_formula_prefixes():
-    assert sanitize_sheet_cell("=HYPERLINK(\"http://example.com\")").startswith("'")
-    assert sanitize_sheet_cell("+SUM(A1:A2)").startswith("'")
-    assert sanitize_sheet_cell("-2+3").startswith("'")
-    assert sanitize_sheet_cell("@SUM(1,2)").startswith("'")
-    assert sanitize_sheet_cell("  =1+1").startswith("'")
-    assert sanitize_sheet_cell("\t=1+1").startswith("'")
-    assert sanitize_sheet_cell("Maria da Silva") == "Maria da Silva"
-    assert sanitize_sheet_cell(123) == 123
-    assert sanitize_sheet_cell(None) is None
+def test_csv_cell_sanitization_neutralizes_formula_prefixes():
+    assert sanitize_csv_cell("=HYPERLINK(\"http://example.com\")").startswith("'")
+    assert sanitize_csv_cell("+SUM(A1:A2)").startswith("'")
+    assert sanitize_csv_cell("-2+3").startswith("'")
+    assert sanitize_csv_cell("@SUM(1,2)").startswith("'")
+    assert sanitize_csv_cell("  =1+1").startswith("'")
+    assert sanitize_csv_cell("\t=1+1").startswith("'")
+    assert sanitize_csv_cell("Maria da Silva") == "Maria da Silva"
+    assert sanitize_csv_cell(123) == 123
+    assert sanitize_csv_cell(None) is None
+
+
+def test_open_panel_is_blocked_in_production(tmp_path, monkeypatch):
+    with _make_app_client(
+        tmp_path,
+        monkeypatch,
+        CADASTRO_ENV="production",
+        CADASTRO_NOAUTH="0",
+        CADASTRO_BOOTSTRAP_ADMIN="gdados.smas@prefeitura.rio",
+    ) as api_client:
+        for path in ("/admin/orgs", "/admin/users", "/requests", "/requests/export?format=csv"):
+            response = api_client.get(path)
+            assert response.status_code == 401, path
+            assert "login" in response.json()["detail"]
 
 
 def test_panel_is_open_without_auth_while_cadastro_requires_google_auth(tmp_path, monkeypatch):

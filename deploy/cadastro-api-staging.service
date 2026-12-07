@@ -1,5 +1,5 @@
 [Unit]
-Description=Cadastro Prontuário Social — Web + API (staging)
+Description=Cadastro Prontuário Social — API (staging)
 After=network.target
 
 [Service]

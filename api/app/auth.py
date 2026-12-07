@@ -325,6 +325,9 @@ def get_panel_user(
     """
     if get_settings().noauth or authorization.strip():
         return get_current_user(authorization=authorization, connection=connection)
+    # O acesso aberto ao painel existe apenas fora de produção (dev/staging sem dados reais).
+    if get_settings().env in {"prod", "production"}:
+        raise HTTPException(status_code=401, detail="login obrigatorio para acessar o painel")
     return _open_panel_user()
 
 

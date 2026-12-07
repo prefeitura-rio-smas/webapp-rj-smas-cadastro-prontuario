@@ -4,7 +4,7 @@ import csv
 import io
 import json
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
@@ -14,9 +14,20 @@ from ..completion_mail import enqueue_completion_mail
 from ..db import get_db
 from ..schemas import RequestCreate, RequestOut, StatusUpdate
 from ..forms import validate_submission
-from ..sheets import enqueue_sheet_sync, sanitize_sheet_cell
 
 router = APIRouter(tags=["requests"])
+
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def sanitize_csv_cell(value: Any) -> Any:
+    """Neutraliza Formula/CSV Injection antes de gerar CSV."""
+    if not isinstance(value, str) or not value:
+        return value
+    stripped = value.lstrip(" ")
+    if value.startswith(_FORMULA_PREFIXES) or stripped.startswith(_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
 
 _SELECT = """
 SELECT r.*, o.nome AS org_nome, u.nome AS unit_nome, p.nome AS professional_type_nome, a.version_id AS form_version_id,
@@ -250,7 +261,6 @@ def create_request(
                 json.dumps(payload.model_dump(mode="json"), ensure_ascii=False),
             ),
         )
-        enqueue_sheet_sync(db, org_id=payload.org_id, request_id=request_id, action="append")
 
     return _fetch(db, request_id, user)
 
@@ -322,10 +332,10 @@ def export_requests(
             for item in data.get("respostas_extras", [])
         )
         row_values = [
-            sanitize_sheet_cell("" if data.get(field) is None else str(data.get(field)))
+            sanitize_csv_cell("" if data.get(field) is None else str(data.get(field)))
             for field, _ in _EXPORT_COLUMNS
         ]
-        row_values.append(sanitize_sheet_cell(extras))
+        row_values.append(sanitize_csv_cell(extras))
         writer.writerow(row_values)
 
     csv_bytes = ("\ufeff" + buffer.getvalue()).encode("utf-8")
@@ -425,6 +435,5 @@ def update_request_status(
                 json.dumps(payload.model_dump(mode="json"), ensure_ascii=False),
             ),
         )
-        enqueue_sheet_sync(db, org_id=row["org_id"], request_id=request_id, action="update")
 
     return _fetch(db, request_id, user)

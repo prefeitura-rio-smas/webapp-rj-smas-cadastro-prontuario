@@ -8,7 +8,8 @@ from functools import lru_cache
 def _cors_origins() -> tuple[str, ...]:
     raw = os.getenv(
         "CADASTRO_CORS_ORIGINS",
-        "http://localhost:5173,https://smas.enzostana.space",
+        "http://localhost:5173,https://cadastro-prontuariosocial-staging.web.app,"
+        "https://cadastro-prontuariosocial-admin-staging.web.app",
     )
     return tuple(item.strip() for item in raw.split(",") if item.strip())
 
@@ -24,7 +25,6 @@ class Settings:
     dev_email: str
     bootstrap_admin: str
     allowed_email_domain: str = "prefeitura.rio"
-    sheets_enabled: bool = False
     env: str = "development"
     docs_enabled: bool = False
     max_body_bytes: int = 262_144
@@ -39,9 +39,6 @@ class Settings:
     smtp_security: str = "auto"
     mail_webhook_url: str = ""
     mail_webhook_secret: str = ""
-    sheets_webhook_url: str = ""
-    sheets_webhook_secret: str = ""
-    web_dist_dir: str = ""
     prefer_ipv4: bool = False
 
 
@@ -79,7 +76,6 @@ def get_settings() -> Settings:
         noauth=os.getenv("CADASTRO_NOAUTH", "0") == "1",
         dev_email=os.getenv("CADASTRO_DEV_EMAIL", "dev@prefeitura.rio").strip().lower(),
         bootstrap_admin=os.getenv("CADASTRO_BOOTSTRAP_ADMIN", "").strip().lower(),
-        sheets_enabled=os.getenv("CADASTRO_SHEETS_ENABLED", "0") == "1",
         env=os.getenv("CADASTRO_ENV", "development").strip().lower(),
         docs_enabled=os.getenv("CADASTRO_DOCS_ENABLED", "0") == "1",
         max_body_bytes=_int_env("CADASTRO_MAX_BODY_BYTES", 262_144, minimum=1024),
@@ -94,8 +90,5 @@ def get_settings() -> Settings:
         smtp_security=os.getenv("CADASTRO_SMTP_SECURITY", "auto").strip().lower() or "auto",
         mail_webhook_url=os.getenv("CADASTRO_MAIL_WEBHOOK_URL", "").strip(),
         mail_webhook_secret=os.getenv("CADASTRO_MAIL_WEBHOOK_SECRET", "").strip(),
-        sheets_webhook_url=os.getenv("CADASTRO_SHEETS_WEBHOOK_URL", "").strip(),
-        sheets_webhook_secret=os.getenv("CADASTRO_SHEETS_WEBHOOK_SECRET", "").strip(),
-        web_dist_dir=os.getenv("CADASTRO_WEB_DIST", "").strip(),
         prefer_ipv4=os.getenv("CADASTRO_PREFER_IPV4", "0") == "1",
     )

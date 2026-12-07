@@ -65,7 +65,7 @@ try:
         migrations = [r["version"] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
 
     counts = {}
-    for table in ("orgs", "users", "units", "requests", "request_events", "sheet_sync"):
+    for table in ("orgs", "users", "units", "requests", "request_events"):
         counts[table] = conn.execute(f"SELECT COUNT(*) AS c FROM {table}").fetchone()["c"]
 
     print("Restore validado com sucesso:")
