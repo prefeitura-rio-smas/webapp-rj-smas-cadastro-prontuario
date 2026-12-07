@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+import csv
+import io
 import json
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse, Response
 
 from ..auth import can_access_request, get_current_user, get_panel_user, request_org_ids, user_can_administer_org
 from ..completion_mail import enqueue_completion_mail
 from ..db import get_db
 from ..schemas import RequestCreate, RequestOut, StatusUpdate
 from ..forms import validate_submission
-from ..sheets import enqueue_sheet_sync
+from ..sheets import enqueue_sheet_sync, sanitize_sheet_cell
 
 router = APIRouter(tags=["requests"])
 
@@ -29,6 +33,101 @@ LEFT JOIN form_versions v ON v.id = a.version_id
 """
 
 _OPEN_STATUSES = {"PENDENTE", "EM_ANDAMENTO"}
+_VALID_STATUSES = {"PENDENTE", "EM_ANDAMENTO", "FEITO", "JA_EXISTENTE", "CANCELADO"}
+
+_EXPORT_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("protocolo", "Protocolo"),
+    ("status", "Status"),
+    ("carimbo_data_hora", "Carimbo de data/hora"),
+    ("org_nome", "Órgão"),
+    ("unit_nome", "Unidade"),
+    ("professional_type_nome", "Tipo de profissional"),
+    ("tipo_conta", "Tipo de conta"),
+    ("tipo_solicitacao", "Tipo de solicitação"),
+    ("nome_completo", "Nome completo"),
+    ("nome_social", "Nome social"),
+    ("email", "E-mail"),
+    ("cpf", "CPF"),
+    ("data_nascimento", "Data de nascimento"),
+    ("matricula", "Matrícula"),
+    ("cargo", "Cargo"),
+    ("funcao_efetiva", "Função efetiva"),
+    ("telefone", "Telefone"),
+    ("cbo", "CBO"),
+    ("inscricao_orgao_classe", "Inscrição órgão de classe"),
+    ("sexo_biologico", "Sexo biológico"),
+    ("identidade_genero", "Identidade de gênero"),
+    ("responsavel_unidade_nome", "Responsável pela unidade"),
+    ("responsavel_email", "E-mail do responsável"),
+    ("responsavel_preenchimento", "Responsável pelo preenchimento"),
+    ("nome_responsavel_preenchimento", "Nome do responsável pelo preenchimento"),
+    ("email_institucional_responsavel", "E-mail institucional do responsável"),
+    ("obs", "Observações"),
+    ("feito_por", "Atendido por"),
+    ("email_enviado", "E-mail enviado"),
+    ("notificacao_conclusao", "Notificação de conclusão"),
+    ("created_by_email", "Solicitado por"),
+    ("created_at", "Criado em"),
+    ("updated_at", "Atualizado em"),
+)
+
+
+def _build_requests_scope(
+    user: dict,
+    *,
+    org_id: int | None = None,
+    status: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> tuple[str, list[object]] | None:
+    clauses: list[str] = []
+    params: list[object] = []
+
+    if status is not None:
+        normalized_status = status.strip().upper()
+        if normalized_status not in _VALID_STATUSES:
+            raise HTTPException(status_code=400, detail="status invalido")
+        clauses.append("r.status = ?")
+        params.append(normalized_status)
+
+    if since is not None and since.strip():
+        clauses.append("r.created_at >= ?")
+        params.append(since.strip())
+
+    if until is not None and until.strip():
+        clauses.append("r.created_at <= ?")
+        params.append(until.strip())
+
+    if user["role"] == "admin":
+        if org_id is not None:
+            clauses.append("r.org_id = ?")
+            params.append(org_id)
+    else:
+        org_ids = sorted(request_org_ids(user))
+        if org_id is not None:
+            if org_id in org_ids:
+                clauses.append("r.org_id = ?")
+                params.append(org_id)
+            elif user["pode_solicitar_para_qualquer_orgao"]:
+                clauses.append("r.org_id = ? AND r.created_by_email = ?")
+                params.extend((org_id, user["email"]))
+            else:
+                raise HTTPException(status_code=403, detail="acesso negado")
+        else:
+            scope_parts: list[str] = []
+            if user["pode_solicitar_para_qualquer_orgao"]:
+                scope_parts.append("r.created_by_email = ?")
+                params.append(user["email"])
+            if org_ids:
+                placeholders = ", ".join("?" for _ in org_ids)
+                scope_parts.append(f"r.org_id IN ({placeholders})")
+                params.extend(org_ids)
+            if not scope_parts:
+                return None
+            clauses.append(f"({' OR '.join(scope_parts)})")
+
+    where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    return where_sql, params
 
 
 def _status_permissions(user, row):
@@ -158,37 +257,86 @@ def create_request(
 
 @router.get("/requests", response_model=list[RequestOut])
 def list_requests(
-    limit: int = Query(default=500, ge=1, le=500),
+    limit: int = Query(default=2000, ge=1, le=5000),
     offset: int = Query(default=0, ge=0),
+    org_id: int | None = Query(default=None, ge=1),
+    status: str | None = Query(default=None),
+    since: str | None = Query(default=None),
+    until: str | None = Query(default=None),
     user: dict = Depends(get_panel_user),
     db=Depends(get_db),
 ) -> list[RequestOut]:
-    if user["role"] == "admin":
-        rows = db.execute(
-            f"{_SELECT} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?",
-            (limit, offset),
-        ).fetchall()
-    else:
-        org_ids = sorted(request_org_ids(user))
-        conditions = []
-        params: list[object] = []
-        if user["pode_solicitar_para_qualquer_orgao"]:
-            conditions.append("r.created_by_email = ?")
-            params.append(user["email"])
-        if org_ids:
-            placeholders = ", ".join("?" for _ in org_ids)
-            conditions.append(f"r.org_id IN ({placeholders})")
-            params.extend(org_ids)
-        if not conditions:
-            return []
+    scope = _build_requests_scope(user, org_id=org_id, status=status, since=since, until=until)
+    if scope is None:
+        return []
+    where_sql, params = scope
+    params.extend((limit, offset))
+    rows = db.execute(
+        f"{_SELECT}{where_sql} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?",
+        params,
+    ).fetchall()
+    return [_record(row, user) for row in rows]
 
-        params.extend((limit, offset))
+
+@router.get("/requests/export")
+def export_requests(
+    export_format: Literal["csv", "json"] = Query(default="csv", alias="format"),
+    org_id: int | None = Query(default=None, ge=1),
+    status: str | None = Query(default=None),
+    since: str | None = Query(default=None),
+    until: str | None = Query(default=None),
+    user: dict = Depends(get_panel_user),
+    db=Depends(get_db),
+) -> Response:
+    scope = _build_requests_scope(user, org_id=org_id, status=status, since=since, until=until)
+    if scope is None:
+        records: list[RequestOut] = []
+    else:
+        where_sql, params = scope
         rows = db.execute(
-            f"{_SELECT} WHERE {' OR '.join(conditions)} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?",
+            f"{_SELECT}{where_sql} ORDER BY r.created_at DESC, r.id DESC",
             params,
         ).fetchall()
+        records = [_record(row, user) for row in rows]
 
-    return [_record(row, user) for row in rows]
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%SZ")
+    headers = {"Cache-Control": "no-store"}
+
+    if export_format == "json":
+        payload = [record.model_dump(mode="json") for record in records]
+        return JSONResponse(
+            content=payload,
+            headers={
+                **headers,
+                "Content-Disposition": f'attachment; filename="solicitacoes-{stamp}.json"',
+            },
+        )
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow([label for _, label in _EXPORT_COLUMNS] + ["Respostas extras"])
+    for record in records:
+        data = record.model_dump(mode="json")
+        extras = "; ".join(
+            f"{item['label']}: {item['value']}"
+            for item in data.get("respostas_extras", [])
+        )
+        row_values = [
+            sanitize_sheet_cell("" if data.get(field) is None else str(data.get(field)))
+            for field, _ in _EXPORT_COLUMNS
+        ]
+        row_values.append(sanitize_sheet_cell(extras))
+        writer.writerow(row_values)
+
+    csv_bytes = ("\ufeff" + buffer.getvalue()).encode("utf-8")
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            **headers,
+            "Content-Disposition": f'attachment; filename="solicitacoes-{stamp}.csv"',
+        },
+    )
 
 
 @router.get("/requests/{request_id}", response_model=RequestOut)

@@ -39,6 +39,8 @@ class Settings:
     smtp_security: str = "auto"
     mail_webhook_url: str = ""
     mail_webhook_secret: str = ""
+    sheets_webhook_url: str = ""
+    sheets_webhook_secret: str = ""
     web_dist_dir: str = ""
     prefer_ipv4: bool = False
 
@@ -92,6 +94,8 @@ def get_settings() -> Settings:
         smtp_security=os.getenv("CADASTRO_SMTP_SECURITY", "auto").strip().lower() or "auto",
         mail_webhook_url=os.getenv("CADASTRO_MAIL_WEBHOOK_URL", "").strip(),
         mail_webhook_secret=os.getenv("CADASTRO_MAIL_WEBHOOK_SECRET", "").strip(),
+        sheets_webhook_url=os.getenv("CADASTRO_SHEETS_WEBHOOK_URL", "").strip(),
+        sheets_webhook_secret=os.getenv("CADASTRO_SHEETS_WEBHOOK_SECRET", "").strip(),
         web_dist_dir=os.getenv("CADASTRO_WEB_DIST", "").strip(),
         prefer_ipv4=os.getenv("CADASTRO_PREFER_IPV4", "0") == "1",
     )

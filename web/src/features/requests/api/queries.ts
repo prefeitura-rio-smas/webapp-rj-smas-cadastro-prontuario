@@ -4,7 +4,7 @@ import { ApiError, apiFetch } from '@/lib/api-client';
 import type { RequestCreate, RequestRecord, RequestStatus } from '@/types/api';
 
 // Default page size of GET /requests.
-export const REQUESTS_PAGE_LIMIT = 500;
+export const REQUESTS_PAGE_LIMIT = 2000;
 
 export function useRequests(token: string | null, options?: { enabled?: boolean }) {
   return useQuery({

@@ -31,6 +31,15 @@ SQLite. A base oficial é o app; as planilhas dos órgãos são cópias de traba
 `PENDENTE` → `EM_ANDAMENTO` → `FEITO`; alternativos `JA_EXISTENTE` e `CANCELADO`.
 `email_enviado` é campo separado (manual na planilha), para o gestor marcar o envio.
 
+## Migrações versionadas e views de consulta
+
+- O schema base fica em `db/schema.sql` e as evoluções versionadas em `db/migrations/*.sql`, aplicadas transacionalmente no startup e rastreadas com checksum SHA-256 em `schema_migrations`.
+- Views somente leitura prontas para consulta:
+  - `v_requests_consulta`: solicitações com nomes de órgão/unidade/tipo de profissional, status da notificação e contagem de eventos.
+  - `v_requests_consulta_sem_pii`: visão gerencial sem CPF, nascimento ou telefone.
+  - `v_org_summary`: totais consolidados por órgão e status.
+- Exportação via API: `GET /api/requests/export?format=csv|json` (respeita RBAC por órgão e neutraliza Formula/CSV Injection).
+
 ## Isolamento
 
 - Toda query de solicitação é escopada: `super_admin` vê tudo; gestor vê os órgãos vinculados;

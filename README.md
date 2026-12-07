@@ -72,4 +72,5 @@ cd api && uv run ruff check app tests && uv run pytest
 - [Governança de dados](docs/governanca-dados.md)
 - [Operação e Deploy VPS](docs/operacao.md)
 - [Ponte Apps Script — E-mail de conclusão](docs/apps-script-email.md)
+- [Ponte Apps Script — Planilhas / Google Drive](docs/apps-script-sheets.md)
 - [Ponte Apps Script — Entrada automática](docs/apps-script-ponte.md)

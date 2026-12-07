@@ -645,12 +645,12 @@ it('combina órgão e tipo na URL e mantém os indicadores antes da busca e do f
 
 it('avisa sobre o limite da API mesmo com o recorte por tipo vazio', async () => {
   const queryClient = createTestQueryClient();
-  queryClient.setQueryData(['requests', null], Array.from({ length: 500 }, (_, id) => ({
+  queryClient.setQueryData(['requests', null], Array.from({ length: 2000 }, (_, id) => ({
     ...request, id, tipo_solicitacao: null,
   })));
   renderSession({ role: 'gestor', perfil: 'admin_orgao' }, '/admin/solicitacoes?tipo=cadastro', queryClient);
 
-  expect(await screen.findByText(/500 registros carregados mais recentes/)).toBeVisible();
+  expect(await screen.findByText(/2000 registros carregados mais recentes/)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Total de solicitações 0' })).toBeVisible();
   expect(screen.getByText('Nenhuma solicitação deste tipo no recorte atual.')).toBeVisible();
 });

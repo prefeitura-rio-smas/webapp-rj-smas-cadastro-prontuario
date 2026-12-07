@@ -8,12 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import effective_profile, require_admin, require_administration, require_org_admin
 from ..config import get_settings
-from ..db import get_db
+from ..db import db_status_summary, get_db
 from ..schemas import (
+    AdminOrg,
     AdminUser,
     Gestor,
     GestorCreate,
-    Org,
     OrgCreate,
     OrgDetail,
     OrgUpdate,
@@ -28,7 +28,7 @@ from ..schemas import (
 
 router = APIRouter(tags=["admin"])
 
-_ORG_COLUMNS = "id, slug, nome, sigla, ativo"
+_ORG_COLUMNS = "id, slug, nome, sigla, ativo, sheet_id, sheet_url"
 
 
 def _slugify(value: str) -> str:
@@ -106,7 +106,7 @@ def _admin_users(db, rows) -> list[AdminUser]:
     return users
 
 
-@router.get("/admin/orgs", response_model=list[Org])
+@router.get("/admin/orgs", response_model=list[AdminOrg])
 def list_admin_orgs(user: dict = Depends(require_administration), db=Depends(get_db)) -> list[dict]:
     if user["role"] == "admin":
         rows = db.execute(f"SELECT {_ORG_COLUMNS} FROM orgs ORDER BY nome").fetchall()
@@ -120,7 +120,7 @@ def list_admin_orgs(user: dict = Depends(require_administration), db=Depends(get
     return [dict(row) for row in rows]
 
 
-@router.post("/admin/orgs", response_model=Org, status_code=201)
+@router.post("/admin/orgs", response_model=AdminOrg, status_code=201)
 def create_org(
     payload: OrgCreate,
     user: dict = Depends(require_admin),
@@ -131,8 +131,8 @@ def create_org(
             db.execute("BEGIN IMMEDIATE")
             slug = payload.slug or _unique_slug(db, payload.nome, payload.sigla)
             cursor = db.execute(
-                "INSERT INTO orgs (slug, nome, sigla) VALUES (?, ?, ?)",
-                (slug, payload.nome, payload.sigla),
+                "INSERT INTO orgs (slug, nome, sigla, sheet_id, sheet_url) VALUES (?, ?, ?, ?, ?)",
+                (slug, payload.nome, payload.sigla, payload.sheet_id, payload.sheet_url),
             )
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="slug ja existe") from exc
@@ -179,21 +179,24 @@ def get_admin_org(
     ).fetchall()
 
     return OrgDetail(
-        org=Org(**dict(org)),
+        org=AdminOrg(**dict(org)),
         gestores=[Gestor(**dict(row)) for row in gestores],
         units=[Unit(**dict(row)) for row in units],
         professional_types=[ProfessionalType(**dict(row)) for row in professional_types],
     )
 
 
-@router.patch("/admin/orgs/{org_id}", response_model=Org)
+@router.patch("/admin/orgs/{org_id}", response_model=AdminOrg)
 def update_org(
     org_id: int,
     payload: OrgUpdate,
     user: dict = Depends(require_admin),
     db=Depends(get_db),
 ) -> dict:
-    _org_or_404(db, org_id)
+    existing = _org_or_404(db, org_id)
+    fields_set = payload.model_fields_set
+    sheet_id = payload.sheet_id if "sheet_id" in fields_set else existing["sheet_id"]
+    sheet_url = payload.sheet_url if "sheet_url" in fields_set else existing["sheet_url"]
 
     with db:
         db.execute(
@@ -202,6 +205,8 @@ def update_org(
             SET nome = COALESCE(?, nome),
                 sigla = COALESCE(?, sigla),
                 ativo = COALESCE(?, ativo),
+                sheet_id = ?,
+                sheet_url = ?,
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
             WHERE id = ?
             """,
@@ -209,6 +214,8 @@ def update_org(
                 payload.nome,
                 payload.sigla,
                 None if payload.ativo is None else int(payload.ativo),
+                sheet_id,
+                sheet_url,
                 org_id,
             ),
         )
@@ -551,3 +558,88 @@ def remove_org_admin(org_id: int, user_id: int, user: dict = Depends(require_adm
     with db:
         db.execute("DELETE FROM org_admins WHERE org_id = ? AND user_id = ?", (org_id, user_id))
     return {"ok": True}
+
+
+@router.get("/admin/db-status")
+def get_db_status(user: dict = Depends(require_admin), db=Depends(get_db)):
+    return db_status_summary(db)
+
+
+@router.get("/admin/sheet-sync")
+def list_sheet_sync(
+    org_id: int | None = Query(default=None, ge=1),
+    status: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=1000),
+    user: dict = Depends(require_admin),
+    db=Depends(get_db),
+):
+    clauses: list[str] = []
+    params: list[object] = []
+    if org_id is not None:
+        clauses.append("s.org_id = ?")
+        params.append(org_id)
+    if status is not None:
+        normalized = status.strip().lower()
+        if normalized not in {"pending", "sending", "done", "error", "skipped"}:
+            raise HTTPException(status_code=400, detail="status de sincronizacao invalido")
+        clauses.append("s.status = ?")
+        params.append(normalized)
+    where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.append(limit)
+    rows = db.execute(
+        f"""SELECT s.id, s.org_id, o.nome AS org_nome, o.sheet_id,
+                   s.request_id, r.protocolo, s.action, s.status,
+                   s.attempts, s.available_at, s.last_error, s.created_at, s.updated_at
+            FROM sheet_sync s
+            JOIN orgs o ON o.id = s.org_id
+            LEFT JOIN requests r ON r.id = s.request_id
+            {where_sql}
+            ORDER BY s.id DESC
+            LIMIT ?""",
+        params,
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@router.post("/admin/sheet-sync/{sync_id}/retry")
+def retry_sheet_sync(sync_id: int, user: dict = Depends(require_admin), db=Depends(get_db)):
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT id, status FROM sheet_sync WHERE id = ?", (sync_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="item de sincronizacao nao encontrado")
+        db.execute(
+            """UPDATE sheet_sync
+               SET status = 'pending',
+                   attempts = 0,
+                   available_at = 0,
+                   claimed_at = NULL,
+                   last_error = NULL,
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+               WHERE id = ?""",
+            (sync_id,),
+        )
+    return {"ok": True, "id": sync_id}
+
+
+@router.post("/admin/orgs/{org_id}/sheet-sync/backfill")
+def backfill_org_sheet_sync(org_id: int, user: dict = Depends(require_admin), db=Depends(get_db)):
+    org = _org_or_404(db, org_id)
+    if not (org["sheet_id"] or "").strip():
+        raise HTTPException(status_code=400, detail="configure sheet_id no orgao antes de sincronizar")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        cursor = db.execute(
+            """INSERT INTO sheet_sync (org_id, request_id, action, status)
+               SELECT r.org_id, r.id, 'append', 'pending'
+               FROM requests r
+               WHERE r.org_id = ?
+                 AND NOT EXISTS (
+                   SELECT 1 FROM sheet_sync s
+                   WHERE s.request_id = r.id AND s.status IN ('pending', 'sending', 'done')
+                 )
+               ORDER BY r.id ASC""",
+            (org_id,),
+        )
+        enqueued = cursor.rowcount
+    return {"ok": True, "org_id": org_id, "enqueued": enqueued}

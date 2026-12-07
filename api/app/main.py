@@ -17,8 +17,9 @@ from fastapi.responses import JSONResponse
 
 from .config import get_settings, resolve_smtp_security
 from .completion_mail import run_completion_mail
-from .db import init_db
+from .db import db_health_check, init_db
 from .routers import admin, auth_routes, catalog, forms, me, requests
+from .sheets import run_sheet_sync
 from .web_static import mount_web_app
 
 logger = logging.getLogger(__name__)
@@ -217,16 +218,18 @@ class _SecurityHeadersMiddleware:
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_db()
     settings = get_settings()
-    if not settings.smtp_host and not settings.mail_webhook_url:
-        yield
-        return
     stop = asyncio.Event()
-    worker = asyncio.create_task(run_completion_mail(settings, stop))
+    workers: list[asyncio.Task[None]] = []
+    if settings.smtp_host or settings.mail_webhook_url:
+        workers.append(asyncio.create_task(run_completion_mail(settings, stop)))
+    if settings.sheets_enabled and settings.sheets_webhook_url:
+        workers.append(asyncio.create_task(run_sheet_sync(settings, stop)))
     try:
         yield
     finally:
         stop.set()
-        await worker
+        if workers:
+            await asyncio.gather(*workers)
 
 
 def _validate_security_settings() -> None:
@@ -255,6 +258,18 @@ def _validate_security_settings() -> None:
         )
     ):
         raise RuntimeError("CADASTRO_MAIL_WEBHOOK_URL deve usar HTTPS")
+    if bool(settings.sheets_webhook_url) != bool(settings.sheets_webhook_secret):
+        raise RuntimeError("Configure CADASTRO_SHEETS_WEBHOOK_URL e CADASTRO_SHEETS_WEBHOOK_SECRET em conjunto")
+    if settings.sheets_enabled and not settings.sheets_webhook_url:
+        raise RuntimeError("Configure CADASTRO_SHEETS_WEBHOOK_URL e CADASTRO_SHEETS_WEBHOOK_SECRET quando CADASTRO_SHEETS_ENABLED=1")
+    if settings.sheets_webhook_url and not (
+        settings.sheets_webhook_url.startswith("https://")
+        or (
+            settings.env not in {"prod", "production"}
+            and settings.sheets_webhook_url.startswith(("http://127.0.0.1", "http://localhost"))
+        )
+    ):
+        raise RuntimeError("CADASTRO_SHEETS_WEBHOOK_URL deve usar HTTPS")
     if settings.noauth:
         if settings.env in {"prod", "production"}:
             raise RuntimeError("CADASTRO_NOAUTH=1 nao e permitido em producao")
@@ -313,12 +328,23 @@ def create_app() -> FastAPI:
     app.include_router(forms.router)
 
     @app.get("/health", tags=["health"])
-    def health() -> dict[str, str]:
-        return {
-            "status": "ok",
-            "app": "cadastro-prontuario-api",
-            "version": "0.1.0",
-        }
+    def health() -> JSONResponse:
+        try:
+            schema_version = db_health_check()
+        except Exception:
+            return JSONResponse(
+                status_code=503,
+                content={"status": "error", "app": "cadastro-prontuario-api", "detail": "database_unavailable"},
+            )
+        return JSONResponse(
+            status_code=200,
+            content={
+                "status": "ok",
+                "app": "cadastro-prontuario-api",
+                "version": "0.1.0",
+                "schema_version": schema_version,
+            },
+        )
 
     if settings.web_dist_dir:
         return mount_web_app(app, settings.web_dist_dir)

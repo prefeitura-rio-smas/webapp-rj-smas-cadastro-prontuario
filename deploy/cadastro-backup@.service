@@ -1,0 +1,18 @@
+[Unit]
+Description=Cadastro Prontuário Social — Backup SQLite criptografado (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cadastro-backup %i
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadOnlyPaths=/var/lib/cadastro /etc/cadastro
+ReadWritePaths=/var/backups/cadastro /run
+MemoryMax=256M
+CPUQuota=100%

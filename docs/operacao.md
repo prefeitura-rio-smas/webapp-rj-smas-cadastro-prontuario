@@ -75,14 +75,47 @@ Configure `CADASTRO_SMTP_HOST`, `CADASTRO_SMTP_PORT` (`587` STARTTLS ou `465` SS
 `CADASTRO_SMTP_SECURITY=auto`, `CADASTRO_SMTP_USER`, `CADASTRO_SMTP_PASSWORD` e `CADASTRO_SMTP_FROM`.
 *(Observação: muitas VPS bloqueiam portas SMTP `25`/`465`/`587` de saída; nesse caso use a Opção 1.)*
 
+## Sincronização com Google Drive / Planilhas (`sheet_sync`)
+
+Veja o guia completo em [docs/apps-script-sheets.md](apps-script-sheets.md) e o script em
+[docs/apps-script-sheets.gs](apps-script-sheets.gs). Com `CADASTRO_SHEETS_ENABLED=1`,
+`CADASTRO_SHEETS_WEBHOOK_URL` e `CADASTRO_SHEETS_WEBHOOK_SECRET` configurados, a API espelha cada
+solicitação exclusivamente na planilha do próprio órgão (`orgs.sheet_id`).
+
+Para consulta ad-hoc e exportação autenticada (respeitando RBAC por órgão):
+- `GET /api/requests/export?format=csv` (ou `format=json`, com filtros `org_id`, `status`, `since`, `until`)
+- `GET /api/admin/db-status` (versão de schema, tamanho do banco e resumo das filas)
+- `GET /api/admin/sheet-sync` / `POST /api/admin/sheet-sync/{id}/retry` / `POST /api/admin/orgs/{org_id}/sheet-sync/backfill`
+
 ## Backup e Restore
 
-O `cadastro-deploy` faz backup automático antes de cada release. Para backup/teste manual:
+Além do backup pré-deploy feito pelo `cadastro-deploy`, instale o backup automático agendado
+(criptografado com `age` e envio offsite opcional para o Google Drive via `rclone`):
 
 ```bash
-python3 -c "import sqlite3; s=sqlite3.connect('/var/lib/cadastro/staging/cadastro.sqlite'); d=sqlite3.connect('/var/backups/cadastro/manual.sqlite'); s.backup(d); d.close(); s.close()"
-python3 -c "import sqlite3; db=sqlite3.connect('/var/backups/cadastro/manual.sqlite'); print(db.execute('PRAGMA integrity_check').fetchall(), db.execute('SELECT count(*) FROM requests').fetchone())"
+sudo install -m 0755 deploy/cadastro-backup.sh /usr/local/bin/cadastro-backup
+sudo install -m 0755 deploy/cadastro-restore-test.sh /usr/local/bin/cadastro-restore-test
+sudo install -m 0644 deploy/cadastro-backup@.service deploy/cadastro-backup@.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cadastro-backup@staging.timer   # ou cadastro-backup@prod.timer
 ```
+
+1. **Gerar chave `age` (fora da VPS ou mover a privada para cofre seguro):**
+   ```bash
+   age-keygen -o backup-age.key
+   # Copie APENAS a linha pública "age1..." para /etc/cadastro/backup-age.pub na VPS
+   ```
+2. **Configurar destino offsite no Google Drive (opcional, recomendado):**
+   ```bash
+   sudo rclone config --config /etc/cadastro/rclone.conf
+   sudo cp deploy/cadastro-backup.env.example /etc/cadastro/backup.env
+   # Preencha CADASTRO_BACKUP_RCLONE_REMOTE=gdrive-smas:Backups-Cadastro-PCSS
+   ```
+3. **Executar backup manual e testar restore:**
+   ```bash
+   sudo /usr/local/bin/cadastro-backup staging
+   sudo /usr/local/bin/cadastro-restore-test /var/backups/cadastro/staging/cadastro-staging-*.sqlite.gz.age /caminho/backup-age.key
+   ```
 
 ## Incidente / Rollback
 
