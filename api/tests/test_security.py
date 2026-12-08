@@ -401,53 +401,50 @@ def test_csv_cell_sanitization_neutralizes_formula_prefixes():
     assert sanitize_csv_cell(None) is None
 
 
-def test_open_panel_is_blocked_in_production(tmp_path, monkeypatch):
-    with _make_app_client(
-        tmp_path,
-        monkeypatch,
-        CADASTRO_ENV="production",
-        CADASTRO_NOAUTH="0",
-        CADASTRO_BOOTSTRAP_ADMIN="gdados.smas@prefeitura.rio",
-    ) as api_client:
-        for path in ("/admin/orgs", "/admin/users", "/requests", "/requests/export?format=csv"):
-            response = api_client.get(path)
-            assert response.status_code == 401, path
-            assert "login" in response.json()["detail"]
-
-
-def test_panel_is_open_without_auth_while_cadastro_requires_google_auth(tmp_path, monkeypatch):
+def test_panel_and_cadastro_require_google_auth(tmp_path, monkeypatch):
     def fake_verify(token, _req, audience, **_kwargs):
         assert audience == "test-client.apps.googleusercontent.com"
-        if token != f"{_VALID_JWT_SHAPE}1":
-            raise ValueError("invalid signature")
-        return {
-            "email": "servidora@prefeitura.rio",
-            "email_verified": True,
-            "hd": "prefeitura.rio",
-            "name": "Servidora",
-        }
+        if token == f"{_VALID_JWT_SHAPE}1":
+            return {
+                "email": "servidora@prefeitura.rio",
+                "email_verified": True,
+                "hd": "prefeitura.rio",
+                "name": "Servidora",
+            }
+        if token == f"{_VALID_JWT_SHAPE}2":
+            return {
+                "email": "gdados.smas@prefeitura.rio",
+                "email_verified": True,
+                "hd": "prefeitura.rio",
+                "name": "Master",
+            }
+        raise ValueError("invalid signature")
 
     monkeypatch.setattr("app.auth.id_token.verify_oauth2_token", fake_verify)
 
     with _make_app_client(
         tmp_path,
         monkeypatch,
+        CADASTRO_ENV="staging",
         CADASTRO_NOAUTH="0",
         CADASTRO_BOOTSTRAP_ADMIN="gdados.smas@prefeitura.rio",
     ) as api_client:
-        # Painel (admin, formulários, usuários e leitura/status de solicitações) funciona sem auth
-        assert api_client.get("/admin/orgs").status_code == 200
-        org = api_client.post("/admin/orgs", json={"nome": "SMAS Aberta", "sigla": "SMAS"}).json()
-        unit = api_client.post(f"/admin/orgs/{org['id']}/units", json={"nome": "CRAS Centro"}).json()
-        ptype = api_client.post(
-            f"/admin/orgs/{org['id']}/professional-types", json={"nome": "Assistente Social"},
-        ).json()
-        assert api_client.get(f"/orgs/{org['id']}/form/draft").status_code == 200
-        assert api_client.put(f"/orgs/{org['id']}/form/draft", json={"questions": []}).status_code == 200
-        assert api_client.get("/admin/users").status_code == 200
-        assert api_client.get("/requests").status_code == 200
+        # Painel e cadastro exigem autenticação em todos os ambientes (quando CADASTRO_NOAUTH=0)
+        for path in ("/me", "/admin/orgs", "/admin/users", "/requests", "/requests/export?format=csv"):
+            assert api_client.get(path).status_code == 401, path
 
-        # Cadastro (POST /requests) e /me continuam exigindo autenticação Google
+        admin_login = api_client.post("/auth/google", json={"credential": f"{_VALID_JWT_SHAPE}2"})
+        assert admin_login.status_code == 200
+        admin_headers = {"Authorization": f"Bearer {admin_login.json()['token']}"}
+
+        org = api_client.post("/admin/orgs", json={"nome": "SMAS Auth", "sigla": "SMAS"}, headers=admin_headers).json()
+        unit = api_client.post(f"/admin/orgs/{org['id']}/units", json={"nome": "CRAS Centro"}, headers=admin_headers).json()
+        ptype = api_client.post(
+            f"/admin/orgs/{org['id']}/professional-types",
+            json={"nome": "Assistente Social"},
+            headers=admin_headers,
+        ).json()
+
         payload = {
             "org_id": org["id"],
             "unit_id": unit["id"],
@@ -457,28 +454,26 @@ def test_panel_is_open_without_auth_while_cadastro_requires_google_auth(tmp_path
             "email": "maria@prefeitura.rio",
             "declaracao_consentimento": True,
         }
-        assert api_client.get("/me").status_code == 401
         assert api_client.post("/requests", json=payload).status_code == 401
 
-        login = api_client.post("/auth/google", json={"credential": f"{_VALID_JWT_SHAPE}1"})
-        assert login.status_code == 200
-        headers = {"Authorization": f"Bearer {login.json()['token']}"}
+        user_login = api_client.post("/auth/google", json={"credential": f"{_VALID_JWT_SHAPE}1"})
+        assert user_login.status_code == 200
+        user_headers = {"Authorization": f"Bearer {user_login.json()['token']}"}
 
-        created = api_client.post("/requests", json=payload, headers=headers)
+        created = api_client.post("/requests", json=payload, headers=user_headers)
         assert created.status_code == 201, created.text
         request_id = created.json()["id"]
-        assert created.json()["created_by_email"] == "servidora@prefeitura.rio"
 
-        # Painel livre consulta e conclui a solicitação sem Authorization
-        listed = api_client.get("/requests")
-        assert listed.status_code == 200
-        assert [item["id"] for item in listed.json()] == [request_id]
-        assert listed.json()[0]["pode_concluir"] is True
+        # Sem token continua 401; como Master autenticado conclui normalmente
+        assert api_client.get(f"/requests/{request_id}").status_code == 401
+        assert api_client.patch(f"/requests/{request_id}/status", json={"status": "FEITO"}).status_code == 401
+        assert api_client.get("/admin/orgs", headers=user_headers).status_code == 403
 
-        detail = api_client.get(f"/requests/{request_id}")
-        assert detail.status_code == 200
-
-        done = api_client.patch(f"/requests/{request_id}/status", json={"status": "FEITO"})
+        done = api_client.patch(
+            f"/requests/{request_id}/status",
+            json={"status": "FEITO"},
+            headers=admin_headers,
+        )
         assert done.status_code == 200, done.text
         assert done.json()["status"] == "FEITO"
         assert done.json()["feito_por"] == "gdados.smas@prefeitura.rio"

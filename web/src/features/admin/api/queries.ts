@@ -6,11 +6,11 @@ import type { AdminUser, DbRole, Gestor, Org, OrgDetail } from '@/types/api';
 // Default page size of GET /admin/users.
 export const ADMIN_USERS_PAGE_LIMIT = 500;
 
-export function useAdminOrgs(token: string | null, options?: { enabled?: boolean }) {
+export function useAdminOrgs(token: string | null) {
   return useQuery({
     queryKey: ['admin-orgs', token],
     queryFn: () => apiFetch<Org[]>('/admin/orgs', { token }),
-    enabled: options?.enabled ?? true,
+    enabled: Boolean(token),
   });
 }
 
@@ -18,7 +18,7 @@ export function useAdminOrg(token: string | null, orgId: number | null) {
   return useQuery({
     queryKey: ['admin-org', orgId, token],
     queryFn: () => apiFetch<OrgDetail>(`/admin/orgs/${orgId}`, { token }),
-    enabled: Boolean(orgId),
+    enabled: Boolean(token) && Boolean(orgId),
   });
 }
 
@@ -81,6 +81,7 @@ export function useAdminUsers(token: string | null) {
   return useQuery({
     queryKey: ['admin-users', token],
     queryFn: () => apiFetch<AdminUser[]>('/admin/users', { token }),
+    enabled: Boolean(token),
   });
 }
 

@@ -11,16 +11,18 @@ from app.config import get_settings
 from app.db import connect
 
 
-def _setup_org_catalog(client: TestClient, *, nome: str, sigla: str) -> tuple[int, int, int]:
-    org = client.post("/admin/orgs", json={"nome": nome, "sigla": sigla})
+def _setup_org_catalog(
+    client: TestClient, *, nome: str, sigla: str, headers: dict[str, str] | None = None,
+) -> tuple[int, int, int]:
+    org = client.post("/admin/orgs", json={"nome": nome, "sigla": sigla}, headers=headers)
     assert org.status_code == 201, org.text
     org_id = org.json()["id"]
 
-    unit = client.post(f"/admin/orgs/{org_id}/units", json={"nome": f"Unidade {sigla}"})
+    unit = client.post(f"/admin/orgs/{org_id}/units", json={"nome": f"Unidade {sigla}"}, headers=headers)
     assert unit.status_code == 201, unit.text
     unit_id = unit.json()["id"]
 
-    prof = client.post(f"/admin/orgs/{org_id}/professional-types", json={"nome": f"Técnico {sigla}"})
+    prof = client.post(f"/admin/orgs/{org_id}/professional-types", json={"nome": f"Técnico {sigla}"}, headers=headers)
     assert prof.status_code == 201, prof.text
     prof_id = prof.json()["id"]
     return org_id, unit_id, prof_id
@@ -99,8 +101,8 @@ def test_export_csv_sanitizes_formulas_and_enforces_rbac(tmp_path, monkeypatch):
                 master_token, _ = create_session(db, master_id, verified=True)
 
         master_headers = {"Authorization": f"Bearer {master_token}"}
-        org1, u1, p1 = _setup_org_catalog(client, nome="Secretaria A", sigla="SECA")
-        org2, u2, p2 = _setup_org_catalog(client, nome="Secretaria B", sigla="SECB")
+        org1, u1, p1 = _setup_org_catalog(client, nome="Secretaria A", sigla="SECA", headers=master_headers)
+        org2, u2, p2 = _setup_org_catalog(client, nome="Secretaria B", sigla="SECB", headers=master_headers)
 
         _create_request(
             client,

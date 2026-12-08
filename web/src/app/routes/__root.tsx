@@ -5,7 +5,6 @@ import { AppShell } from '@/components/app-shell';
 import { modeRedirect } from '@/config/app-mode';
 import { env } from '@/config/env';
 import { useAuth } from '@/features/auth/auth-provider';
-import { resolvePanelMe } from '@/features/auth/panel-access';
 
 export const Route = createRootRoute({
   beforeLoad: ({ location }) => {
@@ -19,14 +18,11 @@ export const Route = createRootRoute({
 function RootComponent() {
   const { user, me, isLoading } = useAuth();
   const outlet = <Outlet />;
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const isPublicForm = pathname.startsWith('/cadastro');
-  const isRequesterTracking = pathname.startsWith('/minhas-solicitacoes');
-  const shellMe = isRequesterTracking ? (user && me && !isLoading ? me : null) : resolvePanelMe(me);
+  const isPublicForm = useLocation({ select: (location) => location.pathname.startsWith('/cadastro') });
 
   return (
     <>
-      {!isPublicForm && shellMe ? <AppShell me={shellMe}>{outlet}</AppShell> : outlet}
+      {user && me && !isLoading && !isPublicForm ? <AppShell me={me}>{outlet}</AppShell> : outlet}
       {import.meta.env.DEV ? <TanStackRouterDevtools position="bottom-right" /> : null}
     </>
   );
