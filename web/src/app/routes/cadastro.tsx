@@ -446,6 +446,22 @@ function SolicitarForm() {
                   {errors.declaracao_consentimento.message}
                 </p>
               )}
+              <details className="rounded-lg border border-line bg-surface-muted p-3 text-xs text-muted">
+                <summary className="cursor-pointer font-semibold text-brand">
+                  Aviso de Privacidade e Direitos do Titular (LGPD — Lei 13.709/2018)
+                </summary>
+                <div className="mt-2 space-y-1.5 leading-relaxed">
+                  <p>
+                    <strong>Controlador e finalidade:</strong> Secretaria Municipal de Assistência Social (SMAS / Prefeitura do Rio). Os dados pessoais informados são tratados exclusivamente para criação, atualização e auditoria de contas no Prontuário Carioca de Proteção Social (Art. 7º, III — execução de políticas públicas).
+                  </p>
+                  <p>
+                    <strong>Acesso e segurança:</strong> o acesso é restrito aos administradores e gestores autorizados do órgão selecionado, com registro de auditoria e sem compartilhamento com terceiros não autorizados.
+                  </p>
+                  <p>
+                    <strong>Direitos do titular (Art. 18):</strong> confirmação, correção, eliminação ou anonimização podem ser solicitadas junto à Gerência de Dados (GDS/SMAS) pelo e-mail <span className="font-medium text-ink">gdados.smas@prefeitura.rio</span>.
+                  </p>
+                </div>
+              </details>
             </div>
           </FormSection>
 

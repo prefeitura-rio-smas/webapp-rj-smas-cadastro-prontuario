@@ -254,6 +254,18 @@ class RequestEventOut(BaseModel):
     created_at: str
 
 
+class ExportAuditOut(BaseModel):
+    id: int
+    actor_email: str
+    export_format: Literal["csv", "json"]
+    org_id: int | None = None
+    status_filter: str | None = None
+    since_filter: str | None = None
+    until_filter: str | None = None
+    record_count: int
+    created_at: str
+
+
 class RequestOut(BaseModel):
     pode_concluir: bool = False
     pode_cancelar: bool = False

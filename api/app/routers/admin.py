@@ -11,6 +11,7 @@ from ..db import db_status_summary, get_db
 from ..schemas import (
     AdminUser,
     AdminUserCreate,
+    ExportAuditOut,
     Gestor,
     GestorCreate,
     Org,
@@ -732,3 +733,22 @@ def remove_org_admin(org_id: int, user_id: int, user: dict = Depends(require_adm
 @router.get("/admin/db-status")
 def get_db_status(user: dict = Depends(require_admin), db=Depends(get_db)):
     return db_status_summary(db)
+
+
+@router.get("/admin/audit/exports", response_model=list[ExportAuditOut])
+def list_export_audit(
+    limit: int = Query(default=50, ge=1, le=200),
+    user: dict = Depends(require_admin),
+    db=Depends(get_db),
+) -> list[dict]:
+    rows = db.execute(
+        """
+        SELECT id, actor_email, export_format, org_id, status_filter,
+               since_filter, until_filter, record_count, created_at
+        FROM export_audit_logs
+        ORDER BY id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+    return [dict(row) for row in rows]

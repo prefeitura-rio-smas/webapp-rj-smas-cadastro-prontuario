@@ -594,3 +594,22 @@ def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch
             ev["antes"] and '"PENDENTE"' in ev["antes"] and ev["depois"] and '"EM_ANDAMENTO"' in ev["depois"]
             for ev in events.json()
         )
+
+        # Auditoria LGPD de exportação
+        exported = api_client.get("/requests/export?format=csv", headers=master_headers)
+        assert exported.status_code == 200
+        audit = api_client.get("/admin/audit/exports", headers=master_headers)
+        assert audit.status_code == 200
+        assert audit.json()[0]["actor_email"] == "master@prefeitura.rio"
+        assert audit.json()[0]["export_format"] == "csv"
+        assert audit.json()[0]["record_count"] >= 1
+
+        # Anonimização LGPD (Master) remove PII e preserva protocolo
+        anon = api_client.post(f"/requests/{rid}/anonymize", headers=master_headers)
+        assert anon.status_code == 200, anon.text
+        assert anon.json()["nome_completo"] == "[ANONIMIZADO]"
+        assert anon.json()["email"] == "anonimizado@lgpd.local"
+        assert anon.json()["cpf"] is None
+        assert anon.json()["obs"] is None
+        anon_events = api_client.get(f"/requests/{rid}/events", headers=master_headers).json()
+        assert any(ev["tipo"] == "lgpd_anonymize" for ev in anon_events)

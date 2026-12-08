@@ -63,6 +63,25 @@ export function useUpdateRequestStatus(token: string | null) {
   });
 }
 
+export function useAnonymizeRequest(token: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (requestId: number) =>
+      apiFetch<RequestRecord>(`/requests/${requestId}/anonymize`, {
+        token,
+        method: 'POST',
+      }),
+    onSuccess: async (updated) => {
+      const queryKey = ['requests', token];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<RequestRecord[]>(queryKey, (records) =>
+        records?.map((record) => record.id === updated.id ? updated : record),
+      );
+      await queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
+
 export function useRequestStatusActions(token: string | null) {
   const update = useUpdateRequestStatus(token);
   return {

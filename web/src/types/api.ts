@@ -88,6 +88,18 @@ export interface RequestEvent {
   created_at: string;
 }
 
+export interface ExportAuditRecord {
+  id: number;
+  actor_email: string;
+  export_format: 'csv' | 'json';
+  org_id: number | null;
+  status_filter: string | null;
+  since_filter: string | null;
+  until_filter: string | null;
+  record_count: number;
+  created_at: string;
+}
+
 export interface DbStatusSummary {
   engine: string;
   schema_version: string | null;

@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 
-from ..auth import can_access_request, get_current_user, request_org_ids, user_can_administer_org
+from ..auth import can_access_request, get_current_user, request_org_ids, require_admin, user_can_administer_org
 from ..completion_mail import enqueue_completion_mail
 from ..db import get_db
 from ..schemas import RequestCreate, RequestEventOut, RequestOut, StatusUpdate
@@ -310,6 +310,23 @@ def export_requests(
         records = [_record(row, user) for row in rows]
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%SZ")
+    with db:
+        db.execute(
+            """
+            INSERT INTO export_audit_logs (
+              actor_email, export_format, org_id, status_filter, since_filter, until_filter, record_count
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user["email"],
+                export_format,
+                org_id,
+                status.strip().upper() if status else None,
+                since.strip() if since else None,
+                until.strip() if until else None,
+                len(records),
+            ),
+        )
     headers = {"Cache-Control": "no-store"}
 
     if export_format == "json":
@@ -459,4 +476,64 @@ def update_request_status(
             ),
         )
 
+    return _fetch(db, request_id, user)
+
+
+@router.post("/requests/{request_id}/anonymize", response_model=RequestOut)
+def anonymize_request(
+    request_id: int,
+    user: dict = Depends(require_admin),
+    db=Depends(get_db),
+) -> RequestOut:
+    """Anonimiza os dados pessoais (PII) de uma solicitação preservando protocolo e métricas (LGPD Art. 18)."""
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT id, status FROM requests WHERE id = ?", (request_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
+        db.execute(
+            """
+            UPDATE requests
+            SET nome_completo = '[ANONIMIZADO]',
+                nome_social = NULL,
+                email = 'anonimizado@lgpd.local',
+                cpf = NULL,
+                data_nascimento = NULL,
+                matricula = NULL,
+                cargo = NULL,
+                funcao_efetiva = NULL,
+                telefone = NULL,
+                cbo = NULL,
+                inscricao_orgao_classe = NULL,
+                sexo_biologico = NULL,
+                identidade_genero = NULL,
+                responsavel_unidade_nome = NULL,
+                responsavel_email = NULL,
+                responsavel_preenchimento = NULL,
+                nome_responsavel_preenchimento = NULL,
+                email_institucional_responsavel = NULL,
+                obs = NULL,
+                email_enviado = NULL,
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            WHERE id = ?
+            """,
+            (request_id,),
+        )
+        db.execute("DELETE FROM request_form_answers WHERE request_id = ?", (request_id,))
+        db.execute(
+            "DELETE FROM request_completion_mail WHERE request_id = ? AND status = 'pending'",
+            (request_id,),
+        )
+        db.execute(
+            """
+            INSERT INTO request_events (request_id, tipo, actor_email, origem, antes, depois)
+            VALUES (?, 'lgpd_anonymize', ?, 'api', ?, ?)
+            """,
+            (
+                request_id,
+                user["email"],
+                json.dumps({"status": row["status"]}, ensure_ascii=False),
+                json.dumps({"status": row["status"], "anonimizado": True}, ensure_ascii=False),
+            ),
+        )
     return _fetch(db, request_id, user)

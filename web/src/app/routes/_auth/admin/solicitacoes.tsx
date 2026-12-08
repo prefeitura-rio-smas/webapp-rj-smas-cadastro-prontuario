@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useAdminOrgs } from '@/features/admin/api/queries';
 import { useAuth } from '@/features/auth/auth-provider';
-import { REQUESTS_PAGE_LIMIT, useRequests, useRequestStatusActions } from '@/features/requests/api/queries';
+import { REQUESTS_PAGE_LIMIT, useAnonymizeRequest, useRequests, useRequestStatusActions } from '@/features/requests/api/queries';
 import { RequestsPanel } from '@/features/requests/components/requests-panel';
 import { readRequestTypeFilter, type RequestTypeFilter } from '@/features/requests/request-type';
 import type { RequestRecord } from '@/types/api';
@@ -29,6 +29,7 @@ function AdminRequestsPage() {
   const requests = useRequests(token);
   const orgs = useAdminOrgs(isMaster ? token : null);
   const actions = useRequestStatusActions(token);
+  const anonymize = useAnonymizeRequest(token);
   const scopedRequests = useMemo(
     () => orgId === undefined ? requests.data : requests.data?.filter((request) => request.org_id === orgId),
     [requests.data, orgId],
@@ -75,6 +76,7 @@ function AdminRequestsPage() {
         </div>
       )}
       {...tableProps}
+      onAnonymize={isMaster ? (id) => anonymize.mutate(id) : undefined}
     />
   );
 }

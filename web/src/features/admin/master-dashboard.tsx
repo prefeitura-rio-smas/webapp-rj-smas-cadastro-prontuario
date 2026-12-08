@@ -4,7 +4,7 @@ import { ArrowRight, Building2, ClipboardList, Database, UsersRound } from 'luci
 import { PageHeading } from '@/components/page-heading';
 import { Card } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
-import { useAdminOrgs, useDbStatus } from '@/features/admin/api/queries';
+import { useAdminOrgs, useDbStatus, useExportAudit } from '@/features/admin/api/queries';
 import { REQUESTS_PAGE_LIMIT, useRequests } from '@/features/requests/api/queries';
 
 const actionClass = 'inline-flex min-h-11 w-fit items-center gap-2 rounded-lg text-sm font-semibold text-brand hover:underline';
@@ -15,6 +15,7 @@ export function MasterDashboard({ token }: { token: string | null }) {
   const orgs = useAdminOrgs(token);
   const requests = useRequests(token);
   const dbStatus = useDbStatus(token);
+  const exportAudit = useExportAudit(token);
   const active = orgs.data?.filter((org) => org.ativo).length ?? 0;
   const indicators = [
     { label: 'Pendentes', value: requests.data?.filter((request) => request.status === 'PENDENTE').length },
@@ -111,10 +112,31 @@ export function MasterDashboard({ token }: { token: string | null }) {
               <dd className={metricClass}>{dbStatus.data.mail_queue.review ?? 0}</dd>
             </div>
           </dl>
+          {exportAudit.data && exportAudit.data.length > 0 && (
+            <div className="border-t border-line pt-3">
+              <h3 className="mb-2 text-sm font-semibold text-ink">Últimas exportações (Auditoria LGPD)</h3>
+              <ul className="space-y-1 text-xs text-muted">
+                {exportAudit.data.map((item) => (
+                  <li key={item.id} className="flex flex-wrap gap-x-2">
+                    <span className="font-medium text-ink">{item.actor_email}</span>
+                    <span>exportou {item.record_count} registro(s) em {item.export_format.toUpperCase()}</span>
+                    <span>· {formatAuditDate(item.created_at)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
       )}
     </div>
   );
+}
+
+const auditDateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+function formatAuditDate(value: string) {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : auditDateFormatter.format(parsed);
 }
 
 function formatBytes(bytes: number) {

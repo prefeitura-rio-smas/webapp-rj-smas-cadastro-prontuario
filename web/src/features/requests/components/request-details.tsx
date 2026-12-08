@@ -52,7 +52,7 @@ function DetailGroup({ title, fields, onCopy, copyControls }: {
   );
 }
 
-export function RequestDetails({ request, tracking, expanded, id, onClose, token, canEditObs, onSaveObs }: {
+export function RequestDetails({ request, tracking, expanded, id, onClose, token, canEditObs, onSaveObs, onAnonymize }: {
   request: RequestRecord;
   tracking: boolean;
   expanded: boolean;
@@ -61,6 +61,7 @@ export function RequestDetails({ request, tracking, expanded, id, onClose, token
   token?: string | null;
   canEditObs?: boolean;
   onSaveObs?: (requestId: number, status: RequestStatus, obs: string) => void;
+  onAnonymize?: (requestId: number) => void;
 }) {
   const [copyStatus, setCopyStatus] = useState<{ attempt: number; message: string; fallback?: string }>();
   const [events, setEvents] = useState<RequestEvent[] | null>(null);
@@ -251,6 +252,26 @@ export function RequestDetails({ request, tracking, expanded, id, onClose, token
                     </ul>
                   </section>
                 )}
+                {!tracking && onAnonymize && request.nome_completo !== '[ANONIMIZADO]' && (
+                  <section className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                    <p className="text-xs text-muted">
+                      LGPD (Art. 18): remove dados pessoais preservando protocolo e histórico estatístico.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-error"
+                      onClick={() => {
+                        if (window.confirm(`Anonimizar definitivamente os dados pessoais da solicitação ${request.protocolo}?`)) {
+                          onAnonymize(request.id);
+                        }
+                      }}
+                    >
+                      Anonimizar dados (LGPD)
+                    </Button>
+                  </section>
+                )}
               </div>
             </div>
           </div>
@@ -277,6 +298,7 @@ function parseEventJson(raw: string | null): { status?: string; obs?: string | n
 }
 
 function formatEventSummary(event: RequestEvent): string {
+  if (event.tipo === 'lgpd_anonymize') return 'Dados pessoais anonimizados (LGPD)';
   const before = parseEventJson(event.antes);
   const after = parseEventJson(event.depois);
   if (before?.status && after?.status) {

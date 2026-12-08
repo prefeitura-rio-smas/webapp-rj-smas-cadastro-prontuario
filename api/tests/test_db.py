@@ -27,7 +27,7 @@ def test_request_connection_can_be_used_and_closed_on_another_thread():
 def test_migrations_apply_and_are_idempotent(client):
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json()["schema_version"] == "0005_user_passwords"
+    assert health.json()["schema_version"] == "0006_lgpd_audit"
 
     # Re-executar init_db() deve ser idempotente e preservar schema_migrations.
     init_db()
@@ -43,6 +43,7 @@ def test_migrations_apply_and_are_idempotent(client):
             "0003_requests_query_indexes",
             "0004_drop_sheet_sync",
             "0005_user_passwords",
+            "0006_lgpd_audit",
         ]
         has_sheet_sync = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sheet_sync'"
@@ -92,7 +93,7 @@ def test_admin_db_status_endpoint(client):
     assert response.status_code == 200
     data = response.json()
     assert data["engine"] == "sqlite-wal"
-    assert data["schema_version"] == "0005_user_passwords"
+    assert data["schema_version"] == "0006_lgpd_audit"
     assert "0004_drop_sheet_sync" in data["migrations_applied"]
     assert data["db_size_bytes"] > 0
     assert data["requests_total"] == 0

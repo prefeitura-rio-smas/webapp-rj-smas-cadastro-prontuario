@@ -22,6 +22,7 @@ interface RequestsTableProps {
   requests: RequestRecord[];
   token?: string | null;
   onStatusChange?: (requestId: number, status: RequestStatus, obs?: string) => void;
+  onAnonymize?: (requestId: number) => void;
   canChangeStatus?: (request: RequestRecord) => boolean;
   showOrg?: boolean;
   emptyMessage?: string;
@@ -35,6 +36,7 @@ export function RequestsTable({
   requests,
   token,
   onStatusChange,
+  onAnonymize,
   canChangeStatus,
   showOrg = true,
   emptyMessage = 'Nenhuma solicitação.',
@@ -170,6 +172,7 @@ export function RequestsTable({
                 token={token}
                 canEditObs={Boolean(onStatusChange && canChangeStatus?.(request))}
                 onSaveObs={onStatusChange}
+                onAnonymize={onAnonymize}
               />
             )}
           </tbody>
