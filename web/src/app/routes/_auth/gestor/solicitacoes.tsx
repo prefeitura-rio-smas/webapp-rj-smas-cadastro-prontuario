@@ -2,7 +2,6 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useMemo } from 'react';
 
 import { useAuth } from '@/features/auth/auth-provider';
-import { resolvePanelMe, resolvePanelToken } from '@/features/auth/panel-access';
 import { useRequests, useRequestStatusActions } from '@/features/requests/api/queries';
 import { RequestsPanel } from '@/features/requests/components/requests-panel';
 import { readRequestTypeFilter, type RequestTypeFilter } from '@/features/requests/request-type';
@@ -16,15 +15,13 @@ export const Route = createFileRoute('/_auth/gestor/solicitacoes')({
 
 function GestorRequestsPage() {
   const { token, me } = useAuth();
-  const panelMe = resolvePanelMe(me);
-  const panelToken = resolvePanelToken(me, token);
   const { tipo } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const requests = useRequests(panelToken);
-  const actions = useRequestStatusActions(panelToken);
+  const requests = useRequests(token);
+  const actions = useRequestStatusActions(token);
   const orgRequests = useMemo(
-    () => requests.data?.filter((request) => panelMe.role === 'admin' || panelMe.orgs.some((org) => org.id === request.org_id)),
-    [requests.data, panelMe],
+    () => requests.data?.filter((request) => me?.role === 'admin' || me?.orgs.some((org) => org.id === request.org_id)),
+    [requests.data, me],
   );
 
   return (

@@ -30,6 +30,66 @@ _CERT_FETCH_TIMEOUT_SECONDS = 5
 _MIN_CERT_TTL_SECONDS = 60
 _MAX_CERT_TTL_SECONDS = 3600
 _DEFAULT_CERT_TTL_SECONDS = 300
+_SCRYPT_N = 16_384
+_SCRYPT_R = 8
+_SCRYPT_P = 1
+_SCRYPT_DKLEN = 32
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    derived = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt,
+        n=_SCRYPT_N,
+        r=_SCRYPT_R,
+        p=_SCRYPT_P,
+        dklen=_SCRYPT_DKLEN,
+    )
+    salt_b64 = base64.urlsafe_b64encode(salt).decode("ascii")
+    hash_b64 = base64.urlsafe_b64encode(derived).decode("ascii")
+    return f"scrypt${_SCRYPT_N}${_SCRYPT_R}${_SCRYPT_P}${salt_b64}${hash_b64}"
+
+
+def verify_password(password: str, stored_hash: str | None) -> bool:
+    if not stored_hash:
+        hashlib.scrypt(password.encode("utf-8"), salt=b"0" * 16, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P, dklen=_SCRYPT_DKLEN)
+        return False
+    parts = stored_hash.split("$")
+    if len(parts) != 6 or parts[0] != "scrypt":
+        return False
+    try:
+        n, r, p = int(parts[1]), int(parts[2]), int(parts[3])
+        salt = base64.urlsafe_b64decode(parts[4].encode("ascii"))
+        expected = base64.urlsafe_b64decode(parts[5].encode("ascii"))
+    except (ValueError, TypeError):
+        return False
+    derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, dklen=len(expected))
+    return hmac.compare_digest(derived, expected)
+
+
+def ensure_bootstrap_admin_password(connection: sqlite3.Connection) -> None:
+    settings = get_settings()
+    if not settings.bootstrap_admin or not settings.bootstrap_admin_password:
+        return
+    email = settings.bootstrap_admin.strip().lower()
+    with connection:
+        connection.execute(
+            "INSERT INTO users (email, nome, role, ativo) VALUES (?, 'Master', 'admin', 1) ON CONFLICT(email) DO NOTHING",
+            (email,),
+        )
+        row = connection.execute(
+            "SELECT id, role, password_hash FROM users WHERE email = ?", (email,)
+        ).fetchone()
+        if row is None:
+            return
+        if row["role"] != "admin":
+            connection.execute("UPDATE users SET role = 'admin', ativo = 1 WHERE id = ?", (row["id"],))
+        if not row["password_hash"]:
+            connection.execute(
+                "UPDATE users SET password_hash = ? WHERE id = ?",
+                (hash_password(settings.bootstrap_admin_password), row["id"]),
+            )
 
 
 class _CachedGoogleRequest(grequests.Request):
@@ -299,39 +359,7 @@ def get_current_user(
     }
 
 
-def _open_panel_user() -> dict[str, Any]:
-    settings = get_settings()
-    actor_email = settings.bootstrap_admin or f"painel@{settings.allowed_email_domain}"
-    return {
-        "id": 0,
-        "email": actor_email,
-        "email_verified": True,
-        "nome": "Painel",
-        "role": "admin",
-        "db_role": "admin",
-        "orgs": [],
-        "orgaos_administrados": [],
-        "pode_solicitar_para_qualquer_orgao": True,
-        "perfil": "master",
-    }
-
-
-def get_panel_user(
-    authorization: str = Header(default=""),
-    connection: sqlite3.Connection = Depends(get_db),
-) -> dict[str, Any]:
-    """Permite acesso livre (Master) ao painel sem token, mantendo o contexto
-    da sessão quando Authorization ou CADASTRO_NOAUTH está presente.
-    """
-    if get_settings().noauth or authorization.strip():
-        return get_current_user(authorization=authorization, connection=connection)
-    # O acesso aberto ao painel existe apenas fora de produção (dev/staging sem dados reais).
-    if get_settings().env in {"prod", "production"}:
-        raise HTTPException(status_code=401, detail="login obrigatorio para acessar o painel")
-    return _open_panel_user()
-
-
-def require_admin(user: dict[str, Any] = Depends(get_panel_user)) -> dict[str, Any]:
+def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="acesso restrito ao administrador")
     return user
@@ -339,7 +367,7 @@ def require_admin(user: dict[str, Any] = Depends(get_panel_user)) -> dict[str, A
 
 def require_gestor(
     org_id: int,
-    user: dict[str, Any] = Depends(get_panel_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
     if user["role"] == "admin":
         return user
@@ -353,14 +381,14 @@ def user_can_administer_org(user: dict[str, Any], org_id: int) -> bool:
 
 
 def require_org_admin(
-    org_id: int, user: dict[str, Any] = Depends(get_panel_user),
+    org_id: int, user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
     if not user_can_administer_org(user, org_id):
         raise HTTPException(403, "acesso restrito ao administrador do órgão")
     return user
 
 
-def require_administration(user: dict[str, Any] = Depends(get_panel_user)) -> dict[str, Any]:
+def require_administration(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     if user["role"] != "admin" and not user["orgaos_administrados"]:
         raise HTTPException(403, "acesso restrito à administração")
     return user

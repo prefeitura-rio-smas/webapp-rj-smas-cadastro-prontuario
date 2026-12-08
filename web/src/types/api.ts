@@ -72,6 +72,7 @@ export interface AdminUser {
   nome: string | null;
   role: DbRole;
   ativo: boolean;
+  tem_senha?: boolean;
   orgs: OrgMembership[];
   perfil: Profile;
   orgaos_administrados: OrgMembership[];

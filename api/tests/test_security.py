@@ -46,7 +46,7 @@ def test_startup_blocks_noauth_in_production(tmp_path, monkeypatch):
 
 
 def test_startup_requires_google_client_id_when_auth_enabled(tmp_path, monkeypatch):
-    with pytest.raises(RuntimeError, match="CADASTRO_GOOGLE_CLIENT_ID ou CADASTRO_EMAIL_LOGIN"):
+    with pytest.raises(RuntimeError, match="CADASTRO_GOOGLE_CLIENT_ID"):
         _make_app_client(tmp_path, monkeypatch, CADASTRO_NOAUTH="0", CADASTRO_GOOGLE_CLIENT_ID="")
 
 
@@ -401,84 +401,74 @@ def test_csv_cell_sanitization_neutralizes_formula_prefixes():
     assert sanitize_csv_cell(None) is None
 
 
-def test_open_panel_is_blocked_in_production(tmp_path, monkeypatch):
+def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch):
     with _make_app_client(
         tmp_path,
         monkeypatch,
-        CADASTRO_ENV="production",
+        CADASTRO_ENV="staging",
         CADASTRO_NOAUTH="0",
-        CADASTRO_BOOTSTRAP_ADMIN="gdados.smas@prefeitura.rio",
+        CADASTRO_BOOTSTRAP_ADMIN="master@prefeitura.rio",
+        CADASTRO_BOOTSTRAP_ADMIN_PASSWORD="SenhaMasterInicial123!",
     ) as api_client:
-        for path in ("/admin/orgs", "/admin/users", "/requests", "/requests/export?format=csv"):
-            response = api_client.get(path)
-            assert response.status_code == 401, path
-            assert "login" in response.json()["detail"]
+        # Rotas do painel exigem autenticação
+        for path in ("/me", "/admin/orgs", "/admin/users", "/requests", "/requests/export?format=csv"):
+            assert api_client.get(path).status_code == 401, path
 
+        # Senha errada falha com 401 genérico
+        bad = api_client.post(
+            "/auth/password",
+            json={"email": "master@prefeitura.rio", "password": "errada"},
+        )
+        assert bad.status_code == 401
 
-def test_panel_is_open_without_auth_while_cadastro_requires_google_auth(tmp_path, monkeypatch):
-    def fake_verify(token, _req, audience, **_kwargs):
-        assert audience == "test-client.apps.googleusercontent.com"
-        if token != f"{_VALID_JWT_SHAPE}1":
-            raise ValueError("invalid signature")
-        return {
-            "email": "servidora@prefeitura.rio",
-            "email_verified": True,
-            "hd": "prefeitura.rio",
-            "name": "Servidora",
-        }
+        # Master entra com a senha bootstrap
+        login = api_client.post(
+            "/auth/password",
+            json={"email": "master@prefeitura.rio", "password": "SenhaMasterInicial123!"},
+        )
+        assert login.status_code == 200, login.text
+        master_headers = {"Authorization": f"Bearer {login.json()['token']}"}
 
-    monkeypatch.setattr("app.auth.id_token.verify_oauth2_token", fake_verify)
-
-    with _make_app_client(
-        tmp_path,
-        monkeypatch,
-        CADASTRO_NOAUTH="0",
-        CADASTRO_BOOTSTRAP_ADMIN="gdados.smas@prefeitura.rio",
-    ) as api_client:
-        # Painel (admin, formulários, usuários e leitura/status de solicitações) funciona sem auth
-        assert api_client.get("/admin/orgs").status_code == 200
-        org = api_client.post("/admin/orgs", json={"nome": "SMAS Aberta", "sigla": "SMAS"}).json()
-        unit = api_client.post(f"/admin/orgs/{org['id']}/units", json={"nome": "CRAS Centro"}).json()
-        ptype = api_client.post(
-            f"/admin/orgs/{org['id']}/professional-types", json={"nome": "Assistente Social"},
-        ).json()
-        assert api_client.get(f"/orgs/{org['id']}/form/draft").status_code == 200
-        assert api_client.put(f"/orgs/{org['id']}/form/draft", json={"questions": []}).status_code == 200
-        assert api_client.get("/admin/users").status_code == 200
-        assert api_client.get("/requests").status_code == 200
-
-        # Cadastro (POST /requests) e /me continuam exigindo autenticação Google
-        payload = {
-            "org_id": org["id"],
-            "unit_id": unit["id"],
-            "professional_type_id": ptype["id"],
-            "tipo_solicitacao": "Cadastro",
-            "nome_completo": "Maria da Silva",
-            "email": "maria@prefeitura.rio",
-            "declaracao_consentimento": True,
-        }
-        assert api_client.get("/me").status_code == 401
-        assert api_client.post("/requests", json=payload).status_code == 401
-
-        login = api_client.post("/auth/google", json={"credential": f"{_VALID_JWT_SHAPE}1"})
-        assert login.status_code == 200
-        headers = {"Authorization": f"Bearer {login.json()['token']}"}
-
-        created = api_client.post("/requests", json=payload, headers=headers)
+        # Master cria usuário com qualquer e-mail válido e senha inicial
+        created = api_client.post(
+            "/admin/users",
+            json={
+                "email": "gestor@externo.org.br",
+                "nome": "Gestor Externo",
+                "role": "preenchedor",
+                "password": "SenhaInicial123!",
+            },
+            headers=master_headers,
+        )
         assert created.status_code == 201, created.text
-        request_id = created.json()["id"]
-        assert created.json()["created_by_email"] == "servidora@prefeitura.rio"
+        user_id = created.json()["id"]
+        assert created.json()["tem_senha"] is True
+        assert "password_hash" not in created.json()
 
-        # Painel livre consulta e conclui a solicitação sem Authorization
-        listed = api_client.get("/requests")
-        assert listed.status_code == 200
-        assert [item["id"] for item in listed.json()] == [request_id]
-        assert listed.json()[0]["pode_concluir"] is True
+        # Novo usuário entra com e-mail e senha
+        user_login = api_client.post(
+            "/auth/password",
+            json={"email": "gestor@externo.org.br", "password": "SenhaInicial123!"},
+        )
+        assert user_login.status_code == 200, user_login.text
+        old_token = user_login.json()["token"]
+        assert api_client.get("/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 200
+        assert api_client.get("/admin/users", headers={"Authorization": f"Bearer {old_token}"}).status_code == 403
 
-        detail = api_client.get(f"/requests/{request_id}")
-        assert detail.status_code == 200
-
-        done = api_client.patch(f"/requests/{request_id}/status", json={"status": "FEITO"})
-        assert done.status_code == 200, done.text
-        assert done.json()["status"] == "FEITO"
-        assert done.json()["feito_por"] == "gdados.smas@prefeitura.rio"
+        # Master redefine a senha -> revoga sessão antiga e aceita a nova
+        reset = api_client.post(
+            f"/admin/users/{user_id}/password",
+            json={"password": "NovaSenhaForte456!"},
+            headers=master_headers,
+        )
+        assert reset.status_code == 200, reset.text
+        assert api_client.get("/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 401
+        assert api_client.post(
+            "/auth/password",
+            json={"email": "gestor@externo.org.br", "password": "SenhaInicial123!"},
+        ).status_code == 401
+        new_login = api_client.post(
+            "/auth/password",
+            json={"email": "gestor@externo.org.br", "password": "NovaSenhaForte456!"},
+        )
+        assert new_login.status_code == 200, new_login.text

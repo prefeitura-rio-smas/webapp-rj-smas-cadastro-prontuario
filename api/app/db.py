@@ -143,6 +143,9 @@ def init_db() -> None:
         apply_migrations(connection)
         with connection:
             seed_smas_professional_types(connection)
+        from .auth import ensure_bootstrap_admin_password
+
+        ensure_bootstrap_admin_password(connection)
 
 
 def db_health_check() -> str | None:

@@ -6,11 +6,11 @@ import type { AdminUser, DbRole, Gestor, Org, OrgDetail } from '@/types/api';
 // Default page size of GET /admin/users.
 export const ADMIN_USERS_PAGE_LIMIT = 500;
 
-export function useAdminOrgs(token: string | null, options?: { enabled?: boolean }) {
+export function useAdminOrgs(token: string | null) {
   return useQuery({
     queryKey: ['admin-orgs', token],
     queryFn: () => apiFetch<Org[]>('/admin/orgs', { token }),
-    enabled: options?.enabled ?? true,
+    enabled: Boolean(token),
   });
 }
 
@@ -18,7 +18,7 @@ export function useAdminOrg(token: string | null, orgId: number | null) {
   return useQuery({
     queryKey: ['admin-org', orgId, token],
     queryFn: () => apiFetch<OrgDetail>(`/admin/orgs/${orgId}`, { token }),
-    enabled: Boolean(orgId),
+    enabled: Boolean(token) && Boolean(orgId),
   });
 }
 
@@ -81,6 +81,7 @@ export function useAdminUsers(token: string | null) {
   return useQuery({
     queryKey: ['admin-users', token],
     queryFn: () => apiFetch<AdminUser[]>('/admin/users', { token }),
+    enabled: Boolean(token),
   });
 }
 
@@ -92,6 +93,42 @@ export function useUpdateUserRole(token: string | null) {
         token,
         method: 'PATCH',
         body: { role },
+      }),
+    onSuccess: async (updated) => {
+      const queryKey = ['admin-users', token];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<AdminUser[]>(queryKey, (users) =>
+        users?.map((user) => user.id === updated.id ? updated : user),
+      );
+      await queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
+
+export function useCreateUser(token: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { email: string; nome?: string; role: DbRole; password: string }) =>
+      apiFetch<AdminUser>('/admin/users', { token, method: 'POST', body }),
+    onSuccess: async (created) => {
+      const queryKey = ['admin-users', token];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<AdminUser[]>(queryKey, (users) =>
+        users ? [...users, created].sort((a, b) => a.email.localeCompare(b.email)) : [created],
+      );
+      await queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
+
+export function useSetUserPassword(token: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, password }: { userId: number; password: string }) =>
+      apiFetch<AdminUser>(`/admin/users/${userId}/password`, {
+        token,
+        method: 'POST',
+        body: { password },
       }),
     onSuccess: async (updated) => {
       const queryKey = ['admin-users', token];

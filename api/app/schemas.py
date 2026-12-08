@@ -89,9 +89,25 @@ class AdminUser(BaseModel):
     nome: str | None = None
     role: DbRole
     ativo: bool
+    tem_senha: bool = False
     orgs: list[OrgMembership]
     perfil: Profile
     orgaos_administrados: list[OrgMembership]
+
+
+class AdminUserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    email: EmailStr
+    nome: str | None = Field(default=None, max_length=200)
+    role: DbRole = "preenchedor"
+    password: str = Field(min_length=6, max_length=256)
+
+
+class UserPasswordUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=6, max_length=256)
 
 
 class RequestCreate(BaseModel):

@@ -259,8 +259,10 @@ def _validate_security_settings() -> None:
         if settings.env in {"prod", "production"}:
             raise RuntimeError("CADASTRO_NOAUTH=1 nao e permitido em producao")
         logger.warning("CADASTRO_NOAUTH=1 ativo; autenticacao desabilitada (somente dev/testes)")
-    elif not settings.google_client_id and not settings.email_login:
-        raise RuntimeError("CADASTRO_GOOGLE_CLIENT_ID ou CADASTRO_EMAIL_LOGIN=1 obrigatorio quando autenticacao esta ativa")
+    elif not settings.google_client_id and not settings.email_login and not settings.bootstrap_admin_password:
+        raise RuntimeError(
+            "CADASTRO_GOOGLE_CLIENT_ID, CADASTRO_EMAIL_LOGIN=1 ou CADASTRO_BOOTSTRAP_ADMIN_PASSWORD obrigatorio"
+        )
 
 
 def create_app() -> FastAPI:

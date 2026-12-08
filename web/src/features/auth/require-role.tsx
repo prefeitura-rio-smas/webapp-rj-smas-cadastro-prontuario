@@ -1,15 +1,14 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { InstitutionalLogo } from '@/components/institutional-logo';
 import { PageHeading } from '@/components/page-heading';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
-import { DomainWarningDialog } from '@/features/auth/domain-warning-dialog';
-import { EmailEntry } from '@/features/auth/email-entry';
-import { cancelOneTap } from '@/features/auth/one-tap';
-import { resolvePanelMe } from '@/features/auth/panel-access';
 import { InstallAppButton } from '@/features/pwa/install-app-button';
 import type { Role } from '@/types/api';
 
@@ -29,17 +28,28 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
   loading?: boolean;
   canSignIn?: boolean;
 }) {
-  const { isGoogleConfigured, promptGoogle, rejectedEmail } = useAuth();
-  const button = useRef<HTMLDivElement>(null);
-  const dialogButton = useRef<HTMLDivElement>(null);
+  const { loginWithPassword } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [validationError, setValidationError] = useState<string | null>(null);
   const waiting = canSignIn && !loading;
 
-  useEffect(() => {
-    if (!waiting || !isGoogleConfigured) return;
-    const target = rejectedEmail !== null ? dialogButton.current : button.current;
-    void promptGoogle(target);
-    return () => cancelOneTap();
-  }, [waiting, isGoogleConfigured, rejectedEmail, promptGoogle]);
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setValidationError('Informe um e-mail válido.');
+      return;
+    }
+    if (!password) {
+      setValidationError('Informe sua senha.');
+      return;
+    }
+    setValidationError(null);
+    await loginWithPassword(trimmedEmail, password);
+  }
+
+  const displayError = validationError ?? error;
 
   return (
     <main className="service-entry">
@@ -64,7 +74,7 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
         <section className="service-entry-panel space-y-4" aria-labelledby="acesso-institucional">
           <div className="flex items-start justify-between gap-3">
             <h2 id="acesso-institucional" className="pt-1 text-xl font-bold tracking-tight text-brand sm:text-2xl">
-              Acesso institucional
+              Acesso ao painel
             </h2>
             <div className="flex items-center gap-2">
               <InstallAppButton compact />
@@ -72,35 +82,49 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
             </div>
           </div>
           <p className="text-sm leading-relaxed text-muted">
-            {isGoogleConfigured ? 'Entre com sua conta oficial @prefeitura.rio.' : 'Informe seu e-mail @prefeitura.rio.'}
+            Entre com o e-mail e a senha cadastrados pelo administrador.
           </p>
           {!canSignIn && (
             <p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">
-              O login institucional ainda não está configurado neste ambiente.
+              O login ainda não está configurado neste ambiente.
             </p>
           )}
           {loading && <Spinner label="Verificando acesso…" />}
           {waiting && (
-            <>
-              {error && (
+            <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
+              {displayError && (
                 <p role="alert" className="rounded-lg bg-error-soft p-3 text-sm text-error">
-                  {error}
+                  {displayError}
                 </p>
               )}
-              {isGoogleConfigured ? (
-                <>
-                  {rejectedEmail === null && <div ref={button} className="flex justify-center" />}
-                  {rejectedEmail !== null && (
-                    <DomainWarningDialog email={rejectedEmail || null} googleButtonRef={dialogButton} />
-                  )}
-                </>
-              ) : (
-                <>
-                  <EmailEntry />
-                  {rejectedEmail !== null && <DomainWarningDialog email={rejectedEmail || null} />}
-                </>
-              )}
-            </>
+              <div className="space-y-1.5">
+                <Label htmlFor="login-email">E-mail</Label>
+                <Input
+                  id="login-email"
+                  type="email"
+                  autoComplete="username"
+                  placeholder="seu.email@prefeitura.rio"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="login-password">Senha</Label>
+                <Input
+                  id="login-password"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="Digite sua senha"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={loading}>
+                Entrar
+              </Button>
+            </form>
           )}
         </section>
       </div>
@@ -110,8 +134,7 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
 
 export function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const { me } = useAuth();
-  const panelMe = resolvePanelMe(me);
 
-  if (!roles.includes(panelMe.role)) return <AccessDenied />;
+  if (!me || !roles.includes(me.role)) return <AccessDenied />;
   return <>{children}</>;
 }

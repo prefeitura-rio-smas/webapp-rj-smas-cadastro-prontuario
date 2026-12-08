@@ -37,7 +37,7 @@ function renderSession(
     oneTapFallback: false,
     isLoading: false,
     error: null,
-    rejectedEmail: null, loginWithEmail: vi.fn(), clearRejection: vi.fn(),
+    rejectedEmail: null, loginWithEmail: vi.fn(), loginWithPassword: vi.fn(), clearRejection: vi.fn(),
     exchangeWorkspaceTicket: vi.fn(),
     promptGoogle: vi.fn(),
     signOut,
@@ -773,6 +773,8 @@ it('normaliza os dados do formulário SMAS e envia apenas datas e identificadore
 });
 
 function renderAnonymous(path = '/', queryClient = createTestQueryClient()) {
+  const loginWithPassword = vi.fn().mockResolvedValue(undefined);
+  const promptGoogle = vi.fn().mockResolvedValue(undefined);
   vi.mocked(useAuth).mockReturnValue({
     user: null,
     me: null,
@@ -784,9 +786,10 @@ function renderAnonymous(path = '/', queryClient = createTestQueryClient()) {
     error: null,
     rejectedEmail: null,
     loginWithEmail: vi.fn(),
+    loginWithPassword,
     clearRejection: vi.fn(),
     exchangeWorkspaceTicket: vi.fn(),
-    promptGoogle: vi.fn(),
+    promptGoogle,
     signOut: vi.fn(),
   });
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
@@ -795,83 +798,29 @@ function renderAnonymous(path = '/', queryClient = createTestQueryClient()) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { router };
+  return { router, loginWithPassword, promptGoogle };
 }
 
-it('abre o Painel Master livre de autenticação sem exibir tela de login ou enviar Authorization', async () => {
-  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
-    if (url.endsWith('/admin/orgs')) return Response.json([activeOrg]);
-    if (url.endsWith('/requests')) return Response.json([request]);
-    return Response.json([]);
-  });
-  vi.stubGlobal('fetch', fetchMock);
+it('exibe tela de login com e-mail e senha sem botão Google ao acessar o painel sem sessão', async () => {
+  const user = userEvent.setup();
+  const { loginWithPassword, promptGoogle } = renderAnonymous('/painel');
 
-  renderAnonymous('/');
+  expect(await screen.findByRole('heading', { name: 'Acesso ao painel' })).toBeVisible();
+  expect(promptGoogle).not.toHaveBeenCalled();
 
-  expect(await screen.findByRole('heading', { name: 'Painel Master', level: 1 })).toBeVisible();
-  expect(screen.queryByRole('heading', { name: 'Acesso institucional' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Trocar de conta' })).not.toBeInTheDocument();
-  expect(await screen.findByText('Ativos')).toBeVisible();
-  for (const [, init] of fetchMock.mock.calls) {
-    const headers = (init?.headers ?? {}) as Record<string, string>;
-    expect(headers.Authorization).toBeUndefined();
-  }
+  await user.type(screen.getByLabelText('E-mail'), 'gestor@externo.org.br');
+  await user.type(screen.getByLabelText('Senha'), 'SenhaForte123!');
+  await user.click(screen.getByRole('button', { name: 'Entrar' }));
+
+  expect(loginWithPassword).toHaveBeenCalledWith('gestor@externo.org.br', 'SenhaForte123!');
 });
 
-it('permite abrir abas de formulário e gestão do órgão no painel sem autenticação', async () => {
-  const fetchMock = vi.fn(async (url: string) => {
-    if (url.endsWith('/admin/orgs/1')) {
-      return Response.json({ org: activeOrg, gestores: [], units: [], professional_types: [] });
-    }
-    if (url.endsWith('/orgs/1/form/draft')) {
-      return Response.json({
-        questions: [],
-        hidden_fields: [],
-        published: { id: 1, model: 'current', choices: {}, consent: null, hidden_fields: [], questions: [] },
-      });
-    }
-    return Response.json([]);
-  });
-  vi.stubGlobal('fetch', fetchMock);
+it('redireciona /painel para o Painel Master quando autenticado e mantém Início do preenchedor em /cadastro', async () => {
+  const queryClient = createTestQueryClient();
+  queryClient.setQueryData(['admin-orgs', 'token-master'], [activeOrg]);
+  queryClient.setQueryData(['requests', 'token-master'], [request]);
 
-  renderAnonymous('/admin/orgaos/1?secao=formulario');
-  expect(await screen.findByRole('heading', { name: 'Formulário do órgão' })).toBeVisible();
-
-  await userEvent.click(screen.getByRole('button', { name: 'Equipe e órgão' }));
-  expect(await screen.findByRole('heading', { name: 'Administradores do órgão' })).toBeVisible();
-});
-
-it('mantém o Painel Master livre mesmo quando há sessão de preenchedor vinda do cadastro', async () => {
-  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
-    if (url.endsWith('/admin/orgs')) return Response.json([activeOrg]);
-    if (url.endsWith('/requests')) return Response.json([request]);
-    return Response.json([]);
-  });
-  vi.stubGlobal('fetch', fetchMock);
-
-  renderSession({ role: 'preenchedor', perfil: 'preenchedor' }, '/', createTestQueryClient(), 'token-preenchedor');
-
-  expect(await screen.findByRole('heading', { name: 'Painel Master', level: 1 })).toBeVisible();
-  for (const [, init] of fetchMock.mock.calls) {
-    const headers = (init?.headers ?? {}) as Record<string, string>;
-    expect(headers.Authorization).toBeUndefined();
-  }
-});
-
-it('continua exigindo autenticação Google em minhas-solicitacoes quando não há sessão', async () => {
-  renderAnonymous('/minhas-solicitacoes');
-  expect(await screen.findByRole('heading', { name: 'Acesso institucional' })).toBeVisible();
-});
-
-it('redireciona /painel para o painel administrativo e mantém Início do preenchedor em /cadastro', async () => {
-  const fetchMock = vi.fn(async (url: string) => {
-    if (url.endsWith('/admin/orgs')) return Response.json([activeOrg]);
-    if (url.endsWith('/requests')) return Response.json([request]);
-    return Response.json([]);
-  });
-  vi.stubGlobal('fetch', fetchMock);
-
-  const { router } = renderAnonymous('/painel');
+  const { router } = renderSession({ role: 'admin', perfil: 'master' }, '/painel', queryClient, 'token-master');
   expect(await screen.findByRole('heading', { name: 'Painel Master', level: 1 })).toBeVisible();
   expect(router.history.location.pathname).toBe('/');
 

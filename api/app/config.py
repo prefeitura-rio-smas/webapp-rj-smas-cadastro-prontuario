@@ -23,6 +23,7 @@ class Settings:
     noauth: bool
     dev_email: str
     bootstrap_admin: str
+    bootstrap_admin_password: str = ""
     allowed_email_domain: str = "prefeitura.rio"
     env: str = "development"
     docs_enabled: bool = False
@@ -76,6 +77,7 @@ def get_settings() -> Settings:
         noauth=os.getenv("CADASTRO_NOAUTH", "0") == "1",
         dev_email=os.getenv("CADASTRO_DEV_EMAIL", "dev@prefeitura.rio").strip().lower(),
         bootstrap_admin=os.getenv("CADASTRO_BOOTSTRAP_ADMIN", "").strip().lower(),
+        bootstrap_admin_password=os.getenv("CADASTRO_BOOTSTRAP_ADMIN_PASSWORD", "").strip(),
         env=os.getenv("CADASTRO_ENV", "development").strip().lower(),
         docs_enabled=os.getenv("CADASTRO_DOCS_ENABLED", "0") == "1",
         max_body_bytes=_int_env("CADASTRO_MAX_BODY_BYTES", 262_144, minimum=1024),

@@ -6,11 +6,11 @@ import unicodedata
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ..auth import effective_profile, require_admin, require_administration, require_org_admin
-from ..config import get_settings
+from ..auth import effective_profile, hash_password, require_admin, require_administration, require_org_admin
 from ..db import db_status_summary, get_db
 from ..schemas import (
     AdminUser,
+    AdminUserCreate,
     Gestor,
     GestorCreate,
     Org,
@@ -23,6 +23,7 @@ from ..schemas import (
     Unit,
     UnitCreate,
     UnitUpdate,
+    UserPasswordUpdate,
     UserRoleUpdate,
 )
 
@@ -246,12 +247,9 @@ def add_gestor(
     user: dict = Depends(require_admin),
     db=Depends(get_db),
 ) -> dict:
-    settings = get_settings()
     _org_or_404(db, org_id)
 
     email = str(payload.email).strip().lower()
-    if not email.endswith(f"@{settings.allowed_email_domain}"):
-        raise HTTPException(status_code=400, detail="email fora do dominio permitido")
 
     with db:
         db.execute(
@@ -472,6 +470,9 @@ def update_professional_type(
     return dict(row)
 
 
+_USER_ADMIN_COLUMNS = "id, email, nome, role, ativo, (password_hash IS NOT NULL) AS tem_senha"
+
+
 @router.get("/admin/users", response_model=list[AdminUser])
 def list_users(
     limit: int = Query(default=500, ge=1, le=500),
@@ -480,10 +481,58 @@ def list_users(
     db=Depends(get_db),
 ) -> list[AdminUser]:
     rows = db.execute(
-        "SELECT id, email, nome, role, ativo FROM users ORDER BY email LIMIT ? OFFSET ?",
+        f"SELECT {_USER_ADMIN_COLUMNS} FROM users ORDER BY email LIMIT ? OFFSET ?",
         (limit, offset),
     ).fetchall()
     return _admin_users(db, rows)
+
+
+@router.post("/admin/users", response_model=AdminUser, status_code=201)
+def create_user(
+    payload: AdminUserCreate,
+    user: dict = Depends(require_admin),
+    db=Depends(get_db),
+) -> AdminUser:
+    email = str(payload.email).strip().lower()
+    nome = payload.nome.strip() if payload.nome else None
+    password_hash = hash_password(payload.password)
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            cursor = db.execute(
+                "INSERT INTO users (email, nome, role, ativo, password_hash) VALUES (?, ?, ?, 1, ?)",
+                (email, nome, payload.role, password_hash),
+            )
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="usuario ja cadastrado") from exc
+
+    row = db.execute(
+        f"SELECT {_USER_ADMIN_COLUMNS} FROM users WHERE id = ?", (cursor.lastrowid,)
+    ).fetchone()
+    return _admin_users(db, [row])[0]
+
+
+@router.post("/admin/users/{user_id}/password", response_model=AdminUser)
+def set_user_password(
+    user_id: int,
+    payload: UserPasswordUpdate,
+    user: dict = Depends(require_admin),
+    db=Depends(get_db),
+) -> AdminUser:
+    password_hash = hash_password(payload.password)
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="usuario nao encontrado")
+        db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+        if user_id != user["id"]:
+            db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+    updated = db.execute(
+        f"SELECT {_USER_ADMIN_COLUMNS} FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    return _admin_users(db, [updated])[0]
 
 
 @router.patch("/admin/users/{user_id}", response_model=AdminUser)
@@ -499,7 +548,7 @@ def update_user_role(
     with db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute(
-            "SELECT id, email, nome, role, ativo FROM users WHERE id = ?", (user_id,)
+            f"SELECT {_USER_ADMIN_COLUMNS} FROM users WHERE id = ?", (user_id,)
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="usuario nao encontrado")
@@ -514,7 +563,7 @@ def update_user_role(
         db.execute("UPDATE users SET role = ? WHERE id = ?", (payload.role, user_id))
 
     row = db.execute(
-        "SELECT id, email, nome, role, ativo FROM users WHERE id = ?", (user_id,)
+        f"SELECT {_USER_ADMIN_COLUMNS} FROM users WHERE id = ?", (user_id,)
     ).fetchone()
     return _admin_users(db, [row])[0]
 
@@ -533,8 +582,6 @@ def list_org_admins(org_id: int, user: dict = Depends(require_admin), db=Depends
 def add_org_admin(org_id: int, payload: GestorCreate, user: dict = Depends(require_admin), db=Depends(get_db)):
     _org_or_404(db, org_id)
     email = str(payload.email).strip().lower()
-    if not email.endswith(f"@{get_settings().allowed_email_domain}"):
-        raise HTTPException(400, "email fora do domínio permitido")
     with db:
         db.execute("INSERT INTO users (email) VALUES (?) ON CONFLICT(email) DO NOTHING", (email,))
         db.execute(

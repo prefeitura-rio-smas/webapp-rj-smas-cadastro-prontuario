@@ -11,6 +11,7 @@ from ..auth import (
     create_session,
     revoke_session,
     verify_google_credential,
+    verify_password,
     verify_workspace_ticket,
 )
 from ..config import get_settings
@@ -57,6 +58,29 @@ def login_email(body: EmailLogin, connection: sqlite3.Connection = Depends(get_d
         raise HTTPException(status_code=403, detail="usuario inativo")
     token, ttl = create_session(connection, user["id"], verified=False)
     return SessionOut(token=token, expires_in=ttl, email=user["email"])
+
+
+class PasswordLogin(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=256)
+
+
+@router.post("/password", response_model=SessionOut)
+def login_password(body: PasswordLogin, connection: sqlite3.Connection = Depends(get_db)) -> SessionOut:
+    """Autentica um usuário do painel cadastrado pelo Master usando e-mail e senha."""
+    email = body.email.strip().lower()
+    row = connection.execute(
+        "SELECT id, email, ativo, password_hash FROM users WHERE email = ?",
+        (email,),
+    ).fetchone()
+    stored_hash = row["password_hash"] if row is not None else None
+    password_ok = verify_password(body.password, stored_hash)
+    if row is None or not password_ok:
+        raise HTTPException(status_code=401, detail="e-mail ou senha invalidos")
+    if not row["ativo"]:
+        raise HTTPException(status_code=403, detail="usuario inativo")
+    token, ttl = create_session(connection, row["id"], verified=True)
+    return SessionOut(token=token, expires_in=ttl, email=row["email"])
 
 
 class WorkspaceTicketLogin(BaseModel):

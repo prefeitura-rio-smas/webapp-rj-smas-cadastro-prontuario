@@ -11,7 +11,6 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
-import { resolvePanelMe, resolvePanelToken } from '@/features/auth/panel-access';
 import { useAdminOrgs, useCreateOrg } from '@/features/admin/api/queries';
 import { OrgCard, orgCardLink } from '@/features/admin/org-card';
 import { orgSectionControl, orgSectionIdle, orgSections } from '@/features/admin/org-sections';
@@ -24,9 +23,8 @@ export const Route = createFileRoute('/_auth/admin/')({
 
 function AdminOrgsPage() {
   const { me } = useAuth();
-  const panelMe = resolvePanelMe(me);
 
-  return panelMe.role === 'admin' ? <MasterOrgsPage /> : <OrgAdminPage me={panelMe} />;
+  return me?.role === 'admin' ? <MasterOrgsPage /> : me && <OrgAdminPage me={me} />;
 }
 
 function OrgAdminPage({ me }: { me: Me }) {
@@ -59,12 +57,11 @@ function OrgAdminPage({ me }: { me: Me }) {
 }
 
 function MasterOrgsPage() {
-  const { me, token } = useAuth();
-  const panelToken = resolvePanelToken(me, token);
+  const { token } = useAuth();
   const hash = useLocation({ select: (location) => location.hash });
   const createPanel = useRef<HTMLDivElement>(null);
-  const orgs = useAdminOrgs(panelToken);
-  const createOrg = useCreateOrg(panelToken);
+  const orgs = useAdminOrgs(token);
+  const createOrg = useCreateOrg(token);
   const [nome, setNome] = useState('');
   const [sigla, setSigla] = useState('');
   const [query, setQuery] = useState('');

@@ -33,7 +33,7 @@ export function useAdminUnits(token: string | null, orgId: number | null) {
   return useQuery({
     queryKey: ['admin-units', orgId, token],
     queryFn: () => apiFetch<Unit[]>(`/admin/orgs/${orgId}/units`, { token }),
-    enabled: Boolean(orgId),
+    enabled: Boolean(token) && Boolean(orgId),
   });
 }
 
@@ -43,7 +43,7 @@ export function useAdminProfessionalTypes(token: string | null, orgId: number | 
     queryFn: () => apiFetch<ProfessionalType[]>(`/admin/orgs/${orgId}/professional-types`, {
       token,
     }),
-    enabled: Boolean(orgId),
+    enabled: Boolean(token) && Boolean(orgId),
   });
 }
 

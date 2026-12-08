@@ -4,7 +4,6 @@ import { PageHeading } from '@/components/page-heading';
 import { Card, CardContent } from '@/components/ui/card';
 import { OrgCard, orgCardLink } from '@/features/admin/org-card';
 import { useAuth } from '@/features/auth/auth-provider';
-import { resolvePanelMe } from '@/features/auth/panel-access';
 
 export const Route = createFileRoute('/_auth/gestor/')({
   component: GestorOrgsPage,
@@ -12,10 +11,9 @@ export const Route = createFileRoute('/_auth/gestor/')({
 
 function GestorOrgsPage() {
   const { me } = useAuth();
-  const panelMe = resolvePanelMe(me);
-  const orgs = panelMe.orgs ?? [];
+  const orgs = me?.orgs ?? [];
 
-  if (panelMe.perfil === 'admin_orgao') return <Navigate to="/admin" replace />;
+  if (me?.perfil === 'admin_orgao') return <Navigate to="/admin" replace />;
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
