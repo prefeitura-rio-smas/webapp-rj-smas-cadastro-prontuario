@@ -303,6 +303,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         me={me}
         token={token}
         open={showTour}
+        startDirectly={tourOpen}
         onClose={() => {
           setTourOpen(false);
           setTourDismissed(true);

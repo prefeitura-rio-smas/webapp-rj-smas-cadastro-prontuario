@@ -860,7 +860,7 @@ it('força criação de senha forte no primeiro login e oferece tour guiado apó
     queryClient,
     'token-gestor',
   );
-  expect(await screen.findByRole('heading', { name: 'Bem-vindo ao painel!' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Iniciar tour' }));
-  expect(await screen.findByRole('heading', { name: 'Bem-vindo ao Painel do Gestor' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Tour interativo do painel' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /Iniciar demo interativa/i }));
+  expect(await screen.findByRole('heading', { name: 'Visão geral das solicitações do órgão' })).toBeVisible();
 });
