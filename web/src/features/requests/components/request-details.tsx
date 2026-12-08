@@ -1,4 +1,3 @@
-import { AlertTriangle } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -7,9 +6,8 @@ import { Label } from '@/components/ui/label';
 import { formatBirthDate } from '@/features/requests/birth-date';
 import { isValidPhone, phoneDigits } from '@/features/requests/contact';
 import { cpfDigits } from '@/features/requests/cpf';
-import { statusLabels } from '@/features/requests/status-labels';
 import { apiFetch } from '@/lib/api-client';
-import type { RequestDuplicate, RequestEvent, RequestRecord, RequestStatus } from '@/types/api';
+import type { RequestEvent, RequestRecord, RequestStatus } from '@/types/api';
 
 type DetailField = [label: string, value: string | null | undefined];
 
@@ -189,28 +187,6 @@ export function RequestDetails({ request, tracking, expanded, id, onClose, token
               <h3 className="mb-3 font-semibold text-ink">
                 {tracking ? 'Detalhes da solicitação' : 'Dados para criar a conta'}
               </h3>
-              {!tracking && request.duplicidades && request.duplicidades.length > 0 && (
-                <section
-                  aria-label="Possível duplicidade detectada"
-                  className="mb-4 space-y-2 rounded-lg border border-warning-line bg-warning-soft p-3 text-xs text-warning"
-                >
-                  <h4 className="flex items-center gap-1.5 text-sm font-semibold">
-                    <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-                    Possível duplicidade detectada
-                  </h4>
-                  <ul className="space-y-1">
-                    {request.duplicidades.map((item) => (
-                      <li key={item.id} className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="font-semibold">{item.protocolo}</span>
-                        <span>({statusLabels[item.status]})</span>
-                        <span>· {duplicateReasonLabel[item.motivo]}</span>
-                        <span>· {item.org_nome}</span>
-                        <span>· {formatEventDate(item.created_at)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
               <div className="space-y-4">
                 {groups.map(({ title, fields, copyable }) => (
                   <DetailGroup key={title} title={title} fields={fields} onCopy={copyable ? copy : undefined}
@@ -283,12 +259,6 @@ export function RequestDetails({ request, tracking, expanded, id, onClose, token
     </tr>
   );
 }
-
-const duplicateReasonLabel: Record<RequestDuplicate['motivo'], string> = {
-  cpf: 'Mesmo CPF',
-  email: 'Mesmo e-mail',
-  cpf_e_email: 'Mesmo CPF e e-mail',
-};
 
 const eventDateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 

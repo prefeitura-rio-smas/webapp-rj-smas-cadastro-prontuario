@@ -61,7 +61,6 @@ export function RequestsPanel({
   ...tableProps
 }: RequestsPanelProps) {
   const [statusFilter, setStatusFilter] = useState<RequestFilter>('ALL');
-  const [onlyDuplicates, setOnlyDuplicates] = useState(false);
   const [requestQuery, setRequestQuery] = useState('');
   const [sinceDate, setSinceDate] = useState('');
   const [untilDate, setUntilDate] = useState('');
@@ -84,16 +83,10 @@ export function RequestsPanel({
     return counts;
   }, [requestsByType]);
 
-  const duplicateCount = useMemo(
-    () => (requestsByType ?? []).filter((request) => (request.duplicidades?.length ?? 0) > 0).length,
-    [requestsByType],
-  );
-
   const filteredRequests = useMemo(() => {
     const normalized = requestQuery.trim().toLocaleLowerCase('pt-BR');
     return (requestsByType ?? []).filter((request) => {
       if (statusFilter !== 'ALL' && request.status !== statusFilter) return false;
-      if (onlyDuplicates && !(request.duplicidades && request.duplicidades.length > 0)) return false;
       const createdDay = request.created_at ? request.created_at.slice(0, 10) : '';
       if (sinceDate && (!createdDay || createdDay < sinceDate)) return false;
       if (untilDate && (!createdDay || createdDay > untilDate)) return false;
@@ -101,7 +94,7 @@ export function RequestsPanel({
       return [request.protocolo, request.nome_completo, request.email, request.unit_nome]
         .some((value) => value.toLocaleLowerCase('pt-BR').includes(normalized));
     });
-  }, [requestsByType, statusFilter, onlyDuplicates, requestQuery, sinceDate, untilDate]);
+  }, [requestsByType, statusFilter, requestQuery, sinceDate, untilDate]);
 
   async function handleExport(format: 'csv' | 'json') {
     setExportError(null);
@@ -264,21 +257,6 @@ export function RequestsPanel({
                   {label}
                 </button>
               ))}
-              {duplicateCount > 0 && (
-                <button
-                  type="button"
-                  aria-pressed={onlyDuplicates}
-                  onClick={() => setOnlyDuplicates((prev) => !prev)}
-                  className={cn(
-                    'min-h-10 rounded-md px-2.5 font-medium transition-colors',
-                    onlyDuplicates
-                      ? 'border border-warning-line bg-warning-soft text-warning shadow-xs'
-                      : 'text-warning hover:bg-warning-soft/60',
-                  )}
-                >
-                  Possíveis duplicidades ({duplicateCount})
-                </button>
-              )}
             </div>
           </div>
 

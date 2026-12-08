@@ -3,7 +3,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-import re
 from datetime import datetime, timezone
 from typing import Any, Literal
 
@@ -13,7 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from ..auth import can_access_request, get_current_user, request_org_ids, user_can_administer_org
 from ..completion_mail import enqueue_completion_mail
 from ..db import get_db
-from ..schemas import RequestCreate, RequestDuplicate, RequestEventOut, RequestOut, StatusUpdate
+from ..schemas import RequestCreate, RequestEventOut, RequestOut, StatusUpdate
 from ..forms import validate_submission
 
 router = APIRouter(tags=["requests"])
@@ -148,86 +147,12 @@ def _status_permissions(user, row):
     return can_manage, can_manage or is_author
 
 
-def _normalize_cpf(value: str | None) -> str:
-    if not value:
-        return ""
-    digits = re.sub(r"\D", "", value)
-    return digits if len(digits) == 11 else ""
-
-
-def _normalize_email(value: str | None) -> str:
-    return value.strip().lower() if value else ""
-
-
-def _find_duplicates_map(db, user: dict, rows: list) -> dict[int, list[RequestDuplicate]]:
-    if not rows:
-        return {}
-    scope = _build_requests_scope(user)
-    if scope is None:
-        return {}
-    where_sql, params = scope
-    non_cancelled = " AND r.status != 'CANCELADO'" if where_sql else " WHERE r.status != 'CANCELADO'"
-    candidates = db.execute(
-        f"""
-        SELECT r.id, r.protocolo, r.status, o.nome AS org_nome, r.email, r.cpf, r.created_at
-        FROM requests r
-        JOIN orgs o ON o.id = r.org_id
-        {where_sql}{non_cancelled}
-        ORDER BY r.created_at DESC, r.id DESC
-        """,
-        params,
-    ).fetchall()
-
-    by_cpf: dict[str, list] = {}
-    by_email: dict[str, list] = {}
-    for item in candidates:
-        cpf_key = _normalize_cpf(item["cpf"])
-        email_key = _normalize_email(item["email"])
-        if cpf_key:
-            by_cpf.setdefault(cpf_key, []).append(item)
-        if email_key:
-            by_email.setdefault(email_key, []).append(item)
-
-    result: dict[int, list[RequestDuplicate]] = {}
-    for row in rows:
-        if row["status"] == "CANCELADO":
-            continue
-        rid = row["id"]
-        cpf_key = _normalize_cpf(row["cpf"])
-        email_key = _normalize_email(row["email"])
-        matched_by_id: dict[int, tuple[Any, bool, bool]] = {}
-        if cpf_key:
-            for item in by_cpf.get(cpf_key, ()):
-                if item["id"] != rid:
-                    matched_by_id[item["id"]] = (item, True, False)
-        if email_key:
-            for item in by_email.get(email_key, ()):
-                if item["id"] != rid:
-                    prev = matched_by_id.get(item["id"])
-                    matched_by_id[item["id"]] = (item, prev[1] if prev else False, True)
-        if matched_by_id:
-            result[rid] = [
-                RequestDuplicate(
-                    id=item["id"],
-                    protocolo=item["protocolo"],
-                    status=item["status"],
-                    org_nome=item["org_nome"],
-                    motivo="cpf_e_email" if (has_cpf and has_email) else ("cpf" if has_cpf else "email"),
-                    created_at=item["created_at"],
-                )
-                for item, has_cpf, has_email in matched_by_id.values()
-            ]
-    return result
-
-
-def _record(row, user, duplicates: list[RequestDuplicate] | None = None):
+def _record(row, user):
     data = dict(row)
     can_complete, can_cancel = _status_permissions(user, data)
     is_open = data["status"] in _OPEN_STATUSES
     data["pode_concluir"] = can_complete and is_open
     data["pode_cancelar"] = can_cancel and is_open
-    if duplicates:
-        data["duplicidades"] = duplicates
     if not can_complete:
         data["notificacao_conclusao"] = None
     if data["form_version_id"] is not None:
@@ -360,8 +285,7 @@ def list_requests(
         f"{_SELECT}{where_sql} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?",
         params,
     ).fetchall()
-    duplicates_map = _find_duplicates_map(db, user, rows)
-    return [_record(row, user, duplicates_map.get(row["id"])) for row in rows]
+    return [_record(row, user) for row in rows]
 
 
 @router.get("/requests/export")
@@ -438,8 +362,7 @@ def get_request(
     data = dict(row)
     if not can_access_request(user, data):
         raise HTTPException(status_code=403, detail="acesso negado")
-    duplicates_map = _find_duplicates_map(db, user, [row])
-    return _record(row, user, duplicates_map.get(row["id"]))
+    return _record(row, user)
 
 
 @router.get("/requests/{request_id}/events", response_model=list[RequestEventOut])
