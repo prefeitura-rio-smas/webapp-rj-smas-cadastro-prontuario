@@ -100,7 +100,7 @@ function AdminUsersPage() {
       setNewProfile('preenchedor');
       setNewOrgId('');
       setNewCpf('');
-      setCreateFeedback('Usuário criado! A senha temporária são os 6 primeiros dígitos do CPF.');
+      setCreateFeedback('Usuário criado! Senha temporária = 6 primeiros dígitos do CPF; e-mail de boas-vindas enfileirado.');
     } catch {
       // erro exibido via createUser.error
     }

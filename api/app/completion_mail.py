@@ -26,6 +26,14 @@ RETRY_DELAYS = (60, 300, 1800)
 STALE_AFTER = 900
 
 
+_WELCOME_PROFILE_LABELS = {
+    "master": "Master",
+    "admin_orgao": "Administrador de órgão",
+    "gestor": "Gestor local",
+    "preenchedor": "Preenchedor",
+}
+
+
 def enqueue_completion_mail(db: sqlite3.Connection, request: sqlite3.Row) -> None:
     recipients = dict.fromkeys(
         address.strip().lower()
@@ -35,6 +43,28 @@ def enqueue_completion_mail(db: sqlite3.Connection, request: sqlite3.Row) -> Non
     db.executemany(
         "INSERT INTO request_completion_mail (request_id, recipient) VALUES (?, ?)",
         [(request["id"], address) for address in recipients],
+    )
+
+
+def enqueue_welcome_mail(
+    db: sqlite3.Connection,
+    *,
+    user_id: int,
+    recipient: str,
+    nome: str | None,
+    perfil: str,
+    org_nome: str | None,
+    uses_cpf_temp_password: bool,
+) -> None:
+    address = recipient.strip().lower()
+    if not address:
+        return
+    db.execute(
+        """
+        INSERT INTO user_welcome_mail (user_id, recipient, nome, perfil, org_nome, uses_cpf_temp_password)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (user_id, address, nome, perfil, org_nome, int(uses_cpf_temp_password)),
     )
 
 
@@ -221,15 +251,151 @@ def _compose_content(item: sqlite3.Row) -> tuple[str, str, str]:
     return subject, text_body, html_body
 
 
-def _build_message(settings: Settings, item: sqlite3.Row) -> EmailMessage:
-    subject, text_body, html_body = _compose_content(item)
+def _build_message(settings: Settings, recipient: str, subject: str, text_body: str, html_body: str) -> EmailMessage:
     message = EmailMessage()
     message["From"] = settings.smtp_from
-    message["To"] = item["recipient"]
+    message["To"] = recipient
     message["Subject"] = subject
     message.set_content(text_body)
     message.add_alternative(html_body, subtype="html")
     return message
+
+
+def _panel_url(settings: Settings) -> str:
+    for origin in settings.cors_origins:
+        if origin.startswith("https://"):
+            return f"{origin.rstrip('/')}/painel"
+    return "https://smas.enzostana.space/painel"
+
+
+def _compose_welcome_content(settings: Settings, item: sqlite3.Row) -> tuple[str, str, str]:
+    recipient = str(item["recipient"]).strip()
+    nome = (item["nome"] or recipient).strip()
+    perfil_label = _WELCOME_PROFILE_LABELS.get(str(item["perfil"]), str(item["perfil"]))
+    org_nome = (item["org_nome"] or "").strip()
+    uses_cpf = bool(item["uses_cpf_temp_password"])
+    panel_url = _panel_url(settings)
+
+    subject = "Bem-vindo(a) ao Painel — Cadastro Prontuário Social"
+    if uses_cpf:
+        password_hint = (
+            "Sua senha temporária de primeiro acesso são os 6 primeiros dígitos do seu CPF (somente números). "
+            "Ao entrar pela primeira vez, você deverá criar uma senha forte pessoal e poderá fazer um tour guiado pelo painel."
+        )
+    else:
+        password_hint = (
+            "Use a senha inicial informada pelo administrador para acessar o painel. "
+            "Recomendamos alterá-la após o primeiro acesso."
+        )
+
+    org_line_text = f"- Órgão vinculado: {org_nome}\n" if org_nome else ""
+    text_body = (
+        f"Olá, {nome}!\n\n"
+        "Sua conta de acesso ao Painel do Cadastro Prontuário Social foi criada.\n\n"
+        f"Como acessar:\n"
+        f"- Endereço do painel: {panel_url}\n"
+        f"- E-mail de login: {recipient}\n"
+        f"- Perfil: {perfil_label}\n"
+        f"{org_line_text}\n"
+        f"Primeiro acesso:\n{password_hint}\n\n"
+        "Cadastro Prontuário Social · SMAS / Prefeitura do Rio\n"
+    )
+
+    e_nome = html.escape(nome, quote=True)
+    e_email = html.escape(recipient, quote=True)
+    e_perfil = html.escape(perfil_label, quote=True)
+    e_org = html.escape(org_nome, quote=True)
+    e_url = html.escape(panel_url, quote=True)
+    e_hint = html.escape(password_hint, quote=True)
+    org_row_html = (
+        f'<tr><td style="padding:4px 0;color:#53647b;">Órgão vinculado</td>'
+        f'<td style="padding:4px 0;color:#142239;">{e_org}</td></tr>'
+        if org_nome
+        else ""
+    )
+
+    html_body = f"""<!doctype html>
+<html lang="pt-BR">
+  <body style="margin:0;padding:24px 12px;background-color:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#142239;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f4f6f9;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background-color:#ffffff;border:1px solid #d7e0eb;border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="background-color:#193257;background-image:linear-gradient(135deg,#193257,#122541);padding:24px 28px;color:#ffffff;">
+                <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#cfe2ff;">
+                  SMAS · Prefeitura do Rio
+                </p>
+                <h1 style="margin:0;font-size:20px;line-height:1.25;font-weight:700;color:#ffffff;">
+                  Cadastro Prontuário Social — Painel
+                </h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:28px;">
+                <h2 style="margin:0 0 10px;font-size:22px;line-height:1.25;color:#193257;">
+                  Bem-vindo(a), {e_nome}!
+                </h2>
+                <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#334155;">
+                  Sua conta de acesso ao painel administrativo do <strong>Cadastro Prontuário Social</strong> foi criada.
+                </p>
+
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;background-color:#e9f0f8;border-left:4px solid #193257;border-radius:10px;">
+                  <tr>
+                    <td style="padding:16px 18px;">
+                      <p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#193257;">
+                        Instruções de primeiro acesso
+                      </p>
+                      <p style="margin:0;font-size:14px;line-height:1.55;color:#1e3a5f;">
+                        {e_hint}
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;background-color:#f8fafc;border:1px solid #d7e0eb;border-radius:12px;">
+                  <tr>
+                    <td style="padding:16px 18px;">
+                      <p style="margin:0 0 12px;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#53647b;">
+                        Dados da conta
+                      </p>
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:1.5;">
+                        <tr>
+                          <td style="padding:4px 0;color:#53647b;width:36%;">E-mail de login</td>
+                          <td style="padding:4px 0;font-weight:600;color:#142239;">{e_email}</td>
+                        </tr>
+                        <tr>
+                          <td style="padding:4px 0;color:#53647b;">Perfil</td>
+                          <td style="padding:4px 0;font-weight:600;color:#193257;">{e_perfil}</td>
+                        </tr>
+                        {org_row_html}
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+
+                <p style="margin:0;">
+                  <a href="{e_url}" style="display:inline-block;padding:12px 20px;border-radius:10px;background-color:#193257;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;">
+                    Acessar o painel
+                  </a>
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 28px 22px;border-top:1px solid #e2e8f0;background-color:#fbfcfe;">
+                <p style="margin:0;font-size:11px;color:#78879b;">
+                  Cadastro Prontuário Social · SMAS / Gerência de Dados e Sistemas · Mensagem automática
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+"""
+    return subject, text_body, html_body
 
 
 def _sign_webhook_body(payload: dict[str, object], secret: str) -> bytes:
@@ -288,12 +454,11 @@ def _open_webhook(request: urllib.request.Request, *, prefer_ipv4: bool, timeout
     return opener.open(request, timeout=timeout)
 
 
-def _webhook_result(settings: Settings, item: sqlite3.Row) -> str:
-    subject, text_body, html_body = _compose_content(item)
+def _webhook_send(settings: Settings, recipient: str, subject: str, text_body: str, html_body: str) -> str:
     request_body = _sign_webhook_body(
         {
             "ts": int(time.time()),
-            "to": item["recipient"],
+            "to": recipient,
             "subject": subject,
             "body": text_body,
             "html_body": html_body,
@@ -347,8 +512,8 @@ def _webhook_result(settings: Settings, item: sqlite3.Row) -> str:
     return "review"
 
 
-def _smtp_result(settings: Settings, item: sqlite3.Row) -> str:
-    message = _build_message(settings, item)
+def _smtp_send(settings: Settings, recipient: str, subject: str, text_body: str, html_body: str) -> str:
+    message = _build_message(settings, recipient, subject, text_body, html_body)
     security = resolve_smtp_security(settings)
     tls_context = ssl.create_default_context() if security in {"ssl", "starttls"} else None
 
@@ -398,12 +563,80 @@ def _smtp_result(settings: Settings, item: sqlite3.Row) -> str:
     return "accepted"
 
 
+def _webhook_result(settings: Settings, item: sqlite3.Row) -> str:
+    subject, text_body, html_body = _compose_content(item)
+    return _webhook_send(settings, item["recipient"], subject, text_body, html_body)
+
+
+def _smtp_result(settings: Settings, item: sqlite3.Row) -> str:
+    subject, text_body, html_body = _compose_content(item)
+    return _smtp_send(settings, item["recipient"], subject, text_body, html_body)
+
+
+def _deliver(settings: Settings, recipient: str, subject: str, text_body: str, html_body: str) -> str:
+    if settings.mail_webhook_url:
+        return _webhook_send(settings, recipient, subject, text_body, html_body)
+    return _smtp_send(settings, recipient, subject, text_body, html_body)
+
+
+def _claim_welcome(db: sqlite3.Connection, now: int) -> sqlite3.Row | None:
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute(
+            """UPDATE user_welcome_mail SET status = 'review', claimed_at = NULL
+               WHERE status = 'sending' AND claimed_at <= ?""",
+            (now - STALE_AFTER,),
+        )
+        item = db.execute(
+            """SELECT * FROM user_welcome_mail
+               WHERE status = 'pending' AND available_at <= ?
+               ORDER BY available_at, id LIMIT 1""",
+            (now,),
+        ).fetchone()
+        if item is not None:
+            db.execute(
+                """UPDATE user_welcome_mail SET status = 'sending', claimed_at = ?, attempts = attempts + 1
+                   WHERE id = ?""",
+                (now, item["id"]),
+            )
+        return item
+
+
+def send_next_welcome(settings: Settings) -> bool:
+    now = int(time.time())
+    with closing(connect()) as db:
+        item = _claim_welcome(db, now)
+        if item is None:
+            return False
+        subject, text_body, html_body = _compose_welcome_content(settings, item)
+        try:
+            status = _deliver(settings, item["recipient"], subject, text_body, html_body)
+        except ValueError:
+            status = "review"
+        next_attempt = 0
+        if status == "pending":
+            retries = item["attempts"]
+            if retries < len(RETRY_DELAYS):
+                next_attempt = int(time.time()) + RETRY_DELAYS[retries]
+            else:
+                status = "review"
+        with db:
+            db.execute(
+                """UPDATE user_welcome_mail SET status = ?, available_at = ?, claimed_at = NULL
+                   WHERE id = ? AND status = 'sending' AND claimed_at = ?""",
+                (status, next_attempt, item["id"], now),
+            )
+        if status == "review":
+            logger.warning("E-mail de boas-vindas requer revisão (usuário %s)", item["user_id"])
+    return True
+
+
 def send_next(settings: Settings) -> bool:
     now = int(time.time())
     with closing(connect()) as db:
         item = _claim(db, now)
         if item is None:
-            return False
+            return send_next_welcome(settings)
         try:
             if settings.mail_webhook_url:
                 status = _webhook_result(settings, item)

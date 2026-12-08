@@ -7,6 +7,7 @@ import unicodedata
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import effective_profile, hash_password, require_admin, require_administration, require_org_admin
+from ..completion_mail import enqueue_welcome_mail
 from ..db import db_status_summary, get_db
 from ..schemas import (
     AdminUser,
@@ -591,8 +592,11 @@ def create_user(
     try:
         with db:
             db.execute("BEGIN IMMEDIATE")
+            org_nome: str | None = None
             if payload.org_id is not None and perfil in {"admin_orgao", "gestor"}:
                 _active_org_or_400(db, payload.org_id)
+                org_row = db.execute("SELECT nome FROM orgs WHERE id = ?", (payload.org_id,)).fetchone()
+                org_nome = str(org_row["nome"]) if org_row else None
             db_role = "admin" if perfil == "master" else "preenchedor"
             cursor = db.execute(
                 """
@@ -605,6 +609,15 @@ def create_user(
             assert user_id is not None
             if perfil in {"admin_orgao", "gestor"}:
                 _apply_user_profile(db, user_id, perfil, payload.org_id)
+            enqueue_welcome_mail(
+                db,
+                user_id=user_id,
+                recipient=email,
+                nome=nome,
+                perfil=perfil,
+                org_nome=org_nome,
+                uses_cpf_temp_password=bool(payload.cpf),
+            )
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="usuario ja cadastrado") from exc
 

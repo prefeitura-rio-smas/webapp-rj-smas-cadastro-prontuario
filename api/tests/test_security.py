@@ -570,6 +570,26 @@ def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch
         )
         assert cpf_user.status_code == 201, cpf_user.text
         assert cpf_user.json()["must_change_password"] is True
+
+        # E-mail de boas-vindas enfileirado e enviado sem vazar CPF ou senha
+        from app.completion_mail import send_next
+        from app.config import get_settings as _get_settings
+
+        sent_mails: list[tuple[str, str, str, str]] = []
+
+        def fake_deliver(_settings, recipient, subject, text_body, html_body):
+            sent_mails.append((recipient, subject, text_body, html_body))
+            return "accepted"
+
+        monkeypatch.setattr("app.completion_mail._deliver", fake_deliver)
+        while send_next(_get_settings()):
+            pass
+        welcome = [m for m in sent_mails if m[0] == "primeiro.acesso@externo.org.br"]
+        assert len(welcome) == 1
+        assert "Bem-vindo" in welcome[0][1]
+        assert "6 primeiros dígitos do seu CPF" in welcome[0][2]
+        assert "529982" not in welcome[0][2]
+        assert "529982" not in welcome[0][3]
         first_login = api_client.post(
             "/auth/password",
             json={"email": "primeiro.acesso@externo.org.br", "password": "529982"},
