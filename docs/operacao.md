@@ -15,67 +15,54 @@ npm run dev
 - `CADASTRO_EMAIL_LOGIN=1` habilita login por e-mail `@prefeitura.rio` para testes locais sem Google OAuth.
 - Em staging e produção, use `CADASTRO_GOOGLE_CLIENT_ID` (Google Identity Services) com `CADASTRO_EMAIL_LOGIN=0`.
 
-## Infraestrutura (Front no Firebase Hosting + API/SQLite na VPS)
+## Infraestrutura na VPS (100% VPS)
 
-O frontend (`web/dist`, incluindo PWA) é publicado no **Firebase Hosting** (`cadastro-prontuario-smas`),
-enquanto a **API FastAPI + SQLite WAL** roda na VPS atrás de um subdomínio HTTPS dedicado (Cloudflare
-Tunnel ou Caddy TLS).
+O frontend (`web/dist`, incluindo PWA) e a API (`/api/*`) rodam juntos no mesmo serviço `systemd`
+via `CADASTRO_WEB_DIST`, na mesma origem HTTPS (Cloudflare Tunnel ou Caddy TLS), sem CORS entre
+domínios separados.
 
-- **Staging:**
-  - Cadastro (Firebase Hosting): `https://cadastro-prontuariosocial-staging.web.app`
-  - Painel admin (Firebase Hosting): `https://cadastro-prontuariosocial-admin-staging.web.app`
-  - API (VPS): `https://api-cadastro-pcps.enzostana.space` → `127.0.0.1:3108`
-- **Produção:**
-  - Cadastro (Firebase Hosting): `https://cadastro-prontuariosocial.web.app`
-  - Painel admin (Firebase Hosting): `https://cadastro-prontuariosocial-admin.web.app`
-  - API (VPS): subdomínio HTTPS dedicado → `127.0.0.1:3107`
+- **Staging (`https://smas.enzostana.space` → `127.0.0.1:3108`):**
+  - Link do cadastro (formulário): `https://smas.enzostana.space/cadastro`
+  - Link do painel (administração e gestão): `https://smas.enzostana.space/painel` (ou `https://smas.enzostana.space/`)
+  - API: `https://smas.enzostana.space/api/*`
+- **Produção (domínio HTTPS dedicado → `127.0.0.1:3107`):**
+  - Link do cadastro: `<PROD_URL>/cadastro`
+  - Link do painel: `<PROD_URL>/painel` (ou `<PROD_URL>/`)
+  - API: `<PROD_URL>/api/*`
+
+*(Os arquivos `firebase.json` e `.firebaserc` permanecem no repositório como referência caso se opte
+futuramente por publicar builds separados no Firebase Hosting, mas o deploy automatizado é 100% VPS.)*
 
 ```
-/opt/cadastro/{staging,prod}/releases/<sha>   releases versionadas da API (mantém as 5 mais recentes)
+/opt/cadastro/{staging,prod}/releases/<sha>   releases versionadas Web + API (mantém as 5 mais recentes)
 /opt/cadastro/{staging,prod}/current          symlink atômico para a release ativa
 /var/lib/cadastro/{staging,prod}/cadastro.sqlite
 /var/backups/cadastro/{staging,prod}/         backups agendados criptografados (.sqlite.gz.age)
-/etc/cadastro/cadastro-{staging,prod}.env     variáveis de ambiente da API (0640 root:cadastro-api)
+/etc/cadastro/cadastro-{staging,prod}.env     variáveis de ambiente (0640 root:cadastro-api)
 /etc/cadastro/backup.env                      configuração de backup offsite (0600 root:root)
 /etc/cadastro/backup-age.pub                  apenas chave pública age1... (privada fora da VPS)
-/usr/local/bin/cadastro-deploy                script de deploy API-only (deploy/cadastro-deploy.sh)
+/usr/local/bin/cadastro-deploy                script de deploy Web + API (deploy/cadastro-deploy.sh)
 /usr/local/bin/cadastro-backup                backup online + criptografia + offsite (deploy/cadastro-backup.sh)
 /usr/local/bin/cadastro-restore-test          validação de restore (deploy/cadastro-restore-test.sh)
 systemd: cadastro-api-staging (127.0.0.1:3108) / cadastro-api (127.0.0.1:3107)
-systemd: cadastro-tunnel-staging (Cloudflare Tunnel → https://api-cadastro-pcps.enzostana.space)
+systemd: cadastro-tunnel-staging (Cloudflare Tunnel → https://smas.enzostana.space)
 systemd: cadastro-backup@staging.timer / cadastro-backup@prod.timer (a cada 6 horas)
 ```
 
-### Sites do Firebase Hosting (criar uma vez)
+A origem pública (`https://smas.enzostana.space` em staging) deve constar em *Origens JavaScript
+autorizadas* do cliente OAuth no Google Cloud Console e em `CADASTRO_CORS_ORIGINS`. O acesso aberto
+ao painel (sem login) só funciona fora de produção: com `CADASTRO_ENV=production` a API exige login
+Google em `/api/admin/*`, `/api/requests` e exportações.
 
-São quatro sites no projeto `cadastro-prontuario-smas`; os IDs precisam existir antes do primeiro deploy:
-
-```bash
-for site in cadastro-prontuariosocial cadastro-prontuariosocial-staging \
-            cadastro-prontuariosocial-admin cadastro-prontuariosocial-admin-staging; do
-  firebase hosting:sites:create "$site" --project cadastro-prontuario-smas
-done
-```
-
-Cada URL `.web.app` e `.firebaseapp.com` também deve constar em *Origens JavaScript autorizadas* do
-cliente OAuth e em `CADASTRO_CORS_ORIGINS` da API. O acesso aberto ao painel (sem login) só funciona
-fora de produção: com `CADASTRO_ENV=production` a API exige login Google em `/admin/*`, `/requests` e exportações.
-
-### Deploy automatizado via GitHub Actions (sem tokens estáticos)
+### Deploy automatizado via GitHub Actions
 
 Os workflows `.github/workflows/deploy-staging.yml` (push em `main`/`staging`) e
 `.github/workflows/deploy-production.yml` (tag `v*`) executam:
-1. **API na VPS** via SSH restrito (`sudo /usr/local/bin/cadastro-deploy <env> <sha>`).
-2. **Dois sites no Firebase Hosting** (cadastro e painel admin, `build:cadastro` e `build:admin`) via **Workload Identity Federation (WIF)** — sem `FIREBASE_TOKEN`
-   nem chave JSON estática.
-3. **Smoke test** validando `/health`, `/orgs`, preflight CORS da origem Firebase, rotas SPA e PWA.
+1. **Build + deploy Web + API na VPS** via SSH restrito (`sudo /usr/local/bin/cadastro-deploy <env> <sha>`).
+2. **Smoke test** validando `/api/health`, `/api/orgs`, rotas SPA (`/`, `/painel`, `/cadastro`, `/solicitar`, `/minhas-solicitacoes`, `/admin`, `/gestor`) e PWA (`/manifest.webmanifest`, `/sw.js`).
 
 Variáveis e segredos do GitHub Environment (`staging` / `production`):
-- **Variables:**
-  - `CADASTRO_STAGING_API_URL` (`https://api-cadastro-pcps.enzostana.space`) ou `CADASTRO_PROD_API_URL`
-  - `VITE_GOOGLE_CLIENT_ID` (ID público do cliente OAuth web — incluir as URLs do Firebase em *Origens JavaScript autorizadas* no Google Cloud Console)
-  - `CADASTRO_WIF_PROVIDER` (Workload Identity Provider do projeto `cadastro-prontuario-smas`)
-  - `CADASTRO_FIREBASE_SA` (Service Account autorizada a fazer deploy de Firebase Hosting)
+- **Variables:** `STAGING_URL` (`https://smas.enzostana.space`, opcional pois já é o padrão) ou `PROD_URL`
 - **Secrets:** `VPS_HOST`, `VPS_PORT`, `VPS_USER` (`cadastro-deploy`), `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`
 
 ### Deploy manual / Smoke na VPS
@@ -83,21 +70,20 @@ Variáveis e segredos do GitHub Environment (`staging` / `production`):
 ```bash
 sudo /usr/local/bin/cadastro-deploy staging <git-sha-40>
 
-# Smoke da API + CORS (repita com o Origin do painel admin)
-curl -fsS https://api-cadastro-pcps.enzostana.space/health
-curl -fsS https://api-cadastro-pcps.enzostana.space/orgs >/dev/null
-curl -fsS -I -X OPTIONS \
-  -H "Origin: https://cadastro-prontuariosocial-staging.web.app" \
-  -H "Access-Control-Request-Method: GET" \
-  https://api-cadastro-pcps.enzostana.space/orgs
+# Smoke
+curl -fsS https://smas.enzostana.space/api/health
+curl -fsS https://smas.enzostana.space/api/orgs >/dev/null
+curl -fsS -o /dev/null -w "%{http_code}\n" https://smas.enzostana.space/cadastro
+curl -fsS -o /dev/null -w "%{http_code}\n" https://smas.enzostana.space/painel
+curl -fsS https://smas.enzostana.space/manifest.webmanifest >/dev/null
 systemctl is-active cadastro-api-staging cadastro-tunnel-staging
 ```
 
 ## Consulta e Exportação
 
-- `GET /requests?limit=2000&org_id=...&status=...` (aceita até 5.000 registros por página)
-- `GET /requests/export?format=csv` (ou `format=json`, com filtros `org_id`, `status`, `since`, `until` — respeita RBAC por órgão e neutraliza Formula/CSV Injection)
-- `GET /admin/db-status` (versão do schema, tamanho do SQLite/WAL, totais e fila de e-mail)
+- `GET /api/requests?limit=2000&org_id=...&status=...` (aceita até 5.000 registros por página)
+- `GET /api/requests/export?format=csv` (ou `format=json`, com filtros `org_id`, `status`, `since`, `until` — respeita RBAC por órgão e neutraliza Formula/CSV Injection)
+- `GET /api/admin/db-status` (versão do schema, tamanho do SQLite/WAL, totais e fila de e-mail)
 
 ## E-mails de conclusão
 
@@ -152,12 +138,11 @@ sudo systemctl enable --now cadastro-backup@staging.timer   # ou cadastro-backup
 
 ## Incidente / Rollback
 
-1. Verificar serviço e logs da API:
+1. Verificar serviço e logs:
    ```bash
    systemctl status cadastro-api-staging cadastro-tunnel-staging
    journalctl -u cadastro-api-staging -n 200 --no-pager
    ```
-2. Rollback de API: apontar `/opt/cadastro/staging/current` para uma release anterior em
+2. Rollback de release: apontar `/opt/cadastro/staging/current` para uma release anterior em
    `/opt/cadastro/staging/releases/` e rodar `sudo systemctl restart cadastro-api-staging`.
-3. Rollback de frontend: restaurar versão anterior no console do Firebase Hosting (`cadastro-prontuario-smas`).
-4. Rollback de banco: parar o serviço, restaurar backup validado de `/var/backups/cadastro/` e subir.
+3. Rollback de banco: parar o serviço, restaurar backup validado (descriptografado com `age -d`) e subir.

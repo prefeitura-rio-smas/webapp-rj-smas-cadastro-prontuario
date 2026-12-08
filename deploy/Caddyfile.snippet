@@ -1,6 +1,6 @@
-# Snippet opcional para Caddy edge (caso exponha a API via Caddy em vez de Cloudflare Tunnel)
+# Snippet opcional para Caddy edge (caso exponha Web + API via Caddy em vez de Cloudflare Tunnel)
 
-api-cadastro-pcps.prefeitura.rio {
+cadastro-pcps.prefeitura.rio {
     encode zstd gzip
     request_body {
         max_size 256KB
@@ -11,7 +11,7 @@ api-cadastro-pcps.prefeitura.rio {
     }
 }
 
-api-cadastro-pcps.enzostana.space {
+smas.enzostana.space {
     encode zstd gzip
     request_body {
         max_size 256KB

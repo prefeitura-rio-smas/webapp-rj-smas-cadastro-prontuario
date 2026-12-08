@@ -51,8 +51,10 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
-  // No site de cadastro não há atalhos para o painel: só o acompanhamento das próprias solicitações.
+  // No site de cadastro ou para solicitante comum não há atalhos para o painel: só acompanhamento e formulário.
   const cadastroSite = env.appMode === 'cadastro';
+  const isRequesterOnly = me.role === 'preenchedor' && me.perfil !== 'admin_orgao';
+  const homeTo = cadastroSite || isRequesterOnly ? '/cadastro' : me.perfil === 'admin_orgao' ? '/admin/painel' : '/';
   const navigation = profileNavigation(me).filter(({ to }) => !cadastroSite || to === '/minhas-solicitacoes');
 
   useEffect(() => router.subscribe('onResolved', ({ pathChanged }) => {
@@ -85,7 +87,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
       </a>
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6 lg:py-4">
-          <Link to="/" onClick={closeOnNavigation}
+          <Link to={homeTo} onClick={closeOnNavigation}
             className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
             <InstitutionalLogo className="w-44 max-w-full sm:w-60" />
             <span className="flex items-center gap-2 text-xs font-semibold wrap-anywhere text-brand sm:border-l sm:border-line sm:pl-4 sm:text-base">
@@ -116,7 +118,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             className="mx-auto grid w-full max-w-6xl gap-2 px-4 py-3 sm:px-6 lg:flex lg:items-center lg:justify-between lg:gap-4 lg:py-2">
             <div className="grid gap-1 lg:flex lg:flex-wrap">
               <NavItem
-                to={cadastroSite ? '/cadastro' : me.perfil === 'admin_orgao' ? '/admin/painel' : '/'}
+                to={homeTo}
                 onClick={closeOnNavigation}
               >
                 <Home className="size-4" aria-hidden="true" />

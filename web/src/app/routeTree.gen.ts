@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as CadastroRouteImport } from './routes/cadastro'
+import { Route as PainelRouteImport } from './routes/painel'
 import { Route as AuthAdminRouteImport } from './routes/_auth/admin'
 import { Route as AuthGestorRouteImport } from './routes/_auth/gestor'
 import { Route as AuthMinhasSolicitacoesRouteImport } from './routes/_auth/minhas-solicitacoes'
@@ -37,6 +38,11 @@ const AuthRoute = AuthRouteImport.update({
 const CadastroRoute = CadastroRouteImport.update({
   id: '/cadastro',
   path: '/cadastro',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PainelRoute = PainelRouteImport.update({
+  id: '/painel',
+  path: '/painel',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthAdminRoute = AuthAdminRouteImport.update({
@@ -103,6 +109,7 @@ const AuthGestorOrgaosOrgIdRoute = AuthGestorOrgaosOrgIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/cadastro': typeof CadastroRoute
+  '/painel': typeof PainelRoute
   '/admin': typeof AuthAdminRouteWithChildren
   '/gestor': typeof AuthGestorRouteWithChildren
   '/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
@@ -119,6 +126,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/cadastro': typeof CadastroRoute
+  '/painel': typeof PainelRoute
   '/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
   '/solicitar': typeof AuthSolicitarRoute
   '/admin/painel': typeof AuthAdminPainelRoute
@@ -135,6 +143,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_auth': typeof AuthRouteWithChildren
   '/cadastro': typeof CadastroRoute
+  '/painel': typeof PainelRoute
   '/_auth/admin': typeof AuthAdminRouteWithChildren
   '/_auth/gestor': typeof AuthGestorRouteWithChildren
   '/_auth/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
@@ -153,6 +162,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/cadastro'
+    | '/painel'
     | '/admin'
     | '/gestor'
     | '/minhas-solicitacoes'
@@ -169,6 +179,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/cadastro'
+    | '/painel'
     | '/minhas-solicitacoes'
     | '/solicitar'
     | '/admin/painel'
@@ -184,6 +195,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_auth'
     | '/cadastro'
+    | '/painel'
     | '/_auth/admin'
     | '/_auth/gestor'
     | '/_auth/minhas-solicitacoes'
@@ -202,6 +214,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRouteWithChildren
   CadastroRoute: typeof CadastroRoute
+  PainelRoute: typeof PainelRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -225,6 +238,13 @@ declare module '@tanstack/react-router' {
       path: '/cadastro'
       fullPath: '/cadastro'
       preLoaderRoute: typeof CadastroRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/painel': {
+      id: '/painel'
+      path: '/painel'
+      fullPath: '/painel'
+      preLoaderRoute: typeof PainelRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth/admin': {
@@ -370,6 +390,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRouteWithChildren,
   CadastroRoute: CadastroRoute,
+  PainelRoute: PainelRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

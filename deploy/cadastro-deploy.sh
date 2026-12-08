@@ -72,18 +72,29 @@ PY
   ls -1t "$BACKUP_DIR/$ENV_NAME"-*.sqlite 2>/dev/null | tail -n +15 | xargs -r rm -f
 fi
 
+# Carrega apenas o Google Client ID para o build do frontend
+GOOGLE_CLIENT_ID="$(grep -E '^CADASTRO_GOOGLE_CLIENT_ID=' "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d '[:space:]' || true)"
+
 TMP_DIR="$(mktemp -d "$RELEASES_DIR/.build-$SHA.XXXXXX")"
 cleanup_tmp() {
   rm -rf "$TMP_DIR"
 }
 trap cleanup_tmp EXIT
 
-echo "==> Baixando commit $SHA ($ENV_NAME — API)"
+echo "==> Baixando commit $SHA ($ENV_NAME — Web + API)"
 git init -q "$TMP_DIR"
 git -C "$TMP_DIR" remote add origin "$REPO_URL"
 git -C "$TMP_DIR" fetch --depth 1 origin "$SHA"
 git -C "$TMP_DIR" checkout -q --detach FETCH_HEAD
-rm -rf "$TMP_DIR/.git" "$TMP_DIR/web"
+rm -rf "$TMP_DIR/.git"
+
+echo "==> Compilando frontend (web/dist)"
+(
+  cd "$TMP_DIR/web"
+  VITE_API_URL=/api VITE_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" npm ci --no-audit --no-fund
+  VITE_API_URL=/api VITE_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" npm run build
+  rm -rf node_modules
+)
 
 rm -rf "$RELEASE_DIR"
 mv "$TMP_DIR" "$RELEASE_DIR"
@@ -109,7 +120,7 @@ systemctl restart "$SERVICE"
 
 health_ok=0
 for _ in $(seq 1 20); do
-  if curl -fsS --max-time 3 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
+  if curl -fsS --max-time 3 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
     health_ok=1
     break
   fi
@@ -117,8 +128,12 @@ for _ in $(seq 1 20); do
 done
 
 if [[ "$health_ok" -eq 1 ]]; then
-  if curl -fsS --max-time 5 "http://127.0.0.1:$PORT/orgs" >/dev/null 2>&1; then
-    echo "==> Deploy API $ENV_NAME ($SHA) ativo e saudavel na porta $PORT"
+  if curl -fsS --max-time 5 "http://127.0.0.1:$PORT/api/orgs" >/dev/null 2>&1 \
+    && curl -fsS --max-time 5 "http://127.0.0.1:$PORT/" >/dev/null 2>&1 \
+    && curl -fsS --max-time 5 "http://127.0.0.1:$PORT/cadastro" >/dev/null 2>&1 \
+    && curl -fsS --max-time 5 "http://127.0.0.1:$PORT/painel" >/dev/null 2>&1 \
+    && curl -fsS --max-time 5 "http://127.0.0.1:$PORT/manifest.webmanifest" >/dev/null 2>&1; then
+    echo "==> Deploy Web + API $ENV_NAME ($SHA) ativo e saudavel na porta $PORT"
   else
     health_ok=0
   fi

@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: deploy-production
@@ -20,10 +19,7 @@ jobs:
     steps:
       - name: Validar configuração de produção
         env:
-          CADASTRO_PROD_API_URL: ${{ vars.CADASTRO_PROD_API_URL }}
-          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
-          CADASTRO_WIF_PROVIDER: ${{ vars.CADASTRO_WIF_PROVIDER }}
-          CADASTRO_FIREBASE_SA: ${{ vars.CADASTRO_FIREBASE_SA }}
+          PROD_URL: ${{ vars.PROD_URL }}
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -31,7 +27,7 @@ jobs:
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           missing=0
-          for name in CADASTRO_PROD_API_URL VITE_GOOGLE_CLIENT_ID CADASTRO_WIF_PROVIDER CADASTRO_FIREBASE_SA VPS_HOST VPS_PORT VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+          for name in PROD_URL VPS_HOST VPS_PORT VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
             if [[ -z "${!name}" ]]; then
               echo "::error::Configuração de produção ausente: $name"
               missing=1
@@ -39,12 +35,12 @@ jobs:
           done
           exit "$missing"
 
-  api:
+  deploy:
     needs: preflight
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Deploy API na VPS via SSH
+      - name: Deploy Web + API na VPS via SSH
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
@@ -66,83 +62,27 @@ jobs:
             "$VPS_USER@$VPS_HOST" \
             "sudo /usr/local/bin/cadastro-deploy prod ${{ github.sha }}"
 
-  hosting:
-    needs: api
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Instalar dependências
-        working-directory: web
-        run: npm ci
-      # Dois sites independentes a partir do mesmo código: cadastro (público) e painel de administração.
-      - name: Build do site de cadastro
-        working-directory: web
-        run: npm run build:cadastro
-        env:
-          VITE_API_URL: ${{ vars.CADASTRO_PROD_API_URL }}
-          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
-      - name: Build do painel de administração
-        working-directory: web
-        run: npm run build:admin
-        env:
-          VITE_API_URL: ${{ vars.CADASTRO_PROD_API_URL }}
-          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
-          VITE_CADASTRO_URL: https://cadastro-prontuariosocial.web.app
-      - uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.CADASTRO_WIF_PROVIDER }}
-          service_account: ${{ vars.CADASTRO_FIREBASE_SA }}
-      - name: Deploy Firebase Hosting - production (cadastro e painel)
-        run: npx --yes firebase-tools@13 deploy --only hosting:cadastro-prontuariosocial,hosting:cadastro-prontuariosocial-admin --project cadastro-prontuario-smas --non-interactive
-
   smoke:
-    needs: [api, hosting]
+    needs: deploy
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Verificar API, CORS e os dois sites (cadastro e painel)
+      - name: Verificar API, links de cadastro/painel e arquivos PWA
         env:
-          API_URL: ${{ vars.CADASTRO_PROD_API_URL }}
-          CADASTRO_URL: https://cadastro-prontuariosocial.web.app
-          ADMIN_URL: https://cadastro-prontuariosocial-admin.web.app
+          BASE_URL: ${{ vars.PROD_URL }}
         run: |
-          API_URL="${API_URL%/}"
-          curl -fsS --max-time 20 "$API_URL/health" | jq -e '.status == "ok"'
-          curl -fsS --max-time 20 "$API_URL/orgs" | jq -e 'type == "array"'
-          for origin in "$CADASTRO_URL" "$ADMIN_URL"; do
-            cors_origin=$(curl -fsS --max-time 20 -I -X OPTIONS \
-              -H "Origin: $origin" \
-              -H "Access-Control-Request-Method: GET" \
-              "$API_URL/orgs" | tr -d '\r' | awk 'tolower($1) == "access-control-allow-origin:" { print $2 }')
-            if [[ "$cors_origin" != "$origin" ]]; then
-              echo "::error::CORS invalido na API (esperado $origin, recebido '$cors_origin')"
-              exit 1
-            fi
-          done
-          # Site de cadastro: formulário e acompanhamento das próprias solicitações
-          for path in / /cadastro /minhas-solicitacoes; do
-            code=$(curl -fsS --max-time 20 -o /dev/null -w "%{http_code}" "$CADASTRO_URL$path")
-            echo "cadastro $path -> $code"
+          BASE_URL="${BASE_URL%/}"
+          curl -fsS --max-time 20 "$BASE_URL/api/health" | jq -e '.status == "ok"'
+          curl -fsS --max-time 20 "$BASE_URL/api/orgs" | jq -e 'type == "array"'
+          for path in / /painel /cadastro /solicitar /minhas-solicitacoes /admin /gestor; do
+            code=$(curl -fsS --max-time 20 -o /dev/null -w "%{http_code}" "$BASE_URL$path")
+            echo "$path -> $code"
             test "$code" = "200"
           done
-          # Painel de administração
-          for path in / /admin /gestor; do
-            code=$(curl -fsS --max-time 20 -o /dev/null -w "%{http_code}" "$ADMIN_URL$path")
-            echo "painel $path -> $code"
-            test "$code" = "200"
-          done
-          for base in "$CADASTRO_URL" "$ADMIN_URL"; do
-            manifest=$(curl -fsS --max-time 20 "$base/manifest.webmanifest")
-            jq -e '(.name | type == "string") and (.icons | type == "array")' <<< "$manifest"
-            worker_type=$(curl -fsS --max-time 20 -o /dev/null -w "%{content_type}" "$base/sw.js")
-            case "$worker_type" in
-              application/javascript*|text/javascript*) ;;
-              *) echo "::error::Content-Type inesperado para $base/sw.js: $worker_type"; exit 1 ;;
-            esac
-          done
+          manifest=$(curl -fsS --max-time 20 "$BASE_URL/manifest.webmanifest")
+          jq -e '(.name | type == "string") and (.short_name == "Cadastro PCSS") and (.icons | type == "array")' <<< "$manifest"
+          worker_type=$(curl -fsS --max-time 20 -o /dev/null -w "%{content_type}" "$BASE_URL/sw.js")
+          case "$worker_type" in
+            application/javascript*|text/javascript*) ;;
+            *) echo "::error::Content-Type inesperado para /sw.js: $worker_type"; exit 1 ;;
+          esac

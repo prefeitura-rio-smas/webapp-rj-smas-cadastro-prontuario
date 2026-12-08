@@ -862,3 +862,21 @@ it('continua exigindo autenticação Google em minhas-solicitacoes quando não h
   renderAnonymous('/minhas-solicitacoes');
   expect(await screen.findByRole('heading', { name: 'Acesso institucional' })).toBeVisible();
 });
+
+it('redireciona /painel para o painel administrativo e mantém Início do preenchedor em /cadastro', async () => {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.endsWith('/admin/orgs')) return Response.json([activeOrg]);
+    if (url.endsWith('/requests')) return Response.json([request]);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  const { router } = renderAnonymous('/painel');
+  expect(await screen.findByRole('heading', { name: 'Painel Master', level: 1 })).toBeVisible();
+  expect(router.history.location.pathname).toBe('/');
+
+  cleanup();
+  renderSession({ role: 'preenchedor', perfil: 'preenchedor' }, '/minhas-solicitacoes');
+  const nav = within(await screen.findByRole('navigation', { name: 'Navegação principal' }));
+  expect(nav.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/cadastro');
+});
