@@ -628,10 +628,15 @@ def update_user_role(
     user: dict = Depends(require_admin),
     db=Depends(get_db),
 ) -> AdminUser:
-    target_role = ("admin" if payload.perfil == "master" else "preenchedor") if payload.perfil is not None else payload.role
-    assert target_role is not None
-    if user_id == user["id"] and target_role != "admin":
+    target_role = (
+        ("admin" if payload.perfil == "master" else "preenchedor")
+        if payload.perfil is not None
+        else payload.role
+    )
+    if user_id == user["id"] and target_role is not None and target_role != "admin":
         raise HTTPException(status_code=400, detail="nao pode rebaixar a si mesmo")
+    if user_id == user["id"] and payload.ativo is False:
+        raise HTTPException(status_code=400, detail="nao pode desativar a si mesmo")
 
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -641,7 +646,12 @@ def update_user_role(
         if row is None:
             raise HTTPException(status_code=404, detail="usuario nao encontrado")
 
-        if row["role"] == "admin" and target_role != "admin":
+        losing_admin = (
+            row["role"] == "admin"
+            and bool(row["ativo"])
+            and ((target_role is not None and target_role != "admin") or payload.ativo is False)
+        )
+        if losing_admin:
             active_admins = db.execute(
                 "SELECT COUNT(*) AS total FROM users WHERE role = 'admin' AND ativo = 1"
             ).fetchone()["total"]
@@ -650,13 +660,41 @@ def update_user_role(
 
         if payload.perfil is not None:
             _apply_user_profile(db, user_id, payload.perfil, payload.org_id)
-        else:
+        elif target_role is not None:
             db.execute("UPDATE users SET role = ? WHERE id = ?", (target_role, user_id))
+
+        if payload.ativo is not None:
+            db.execute("UPDATE users SET ativo = ? WHERE id = ?", (int(payload.ativo), user_id))
+            if not payload.ativo:
+                db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
     row = db.execute(
         f"SELECT {_USER_ADMIN_COLUMNS} FROM users WHERE id = ?", (user_id,)
     ).fetchone()
     return _admin_users(db, [row])[0]
+
+
+@router.delete("/admin/users/{user_id}", status_code=204)
+def delete_user(
+    user_id: int,
+    user: dict = Depends(require_admin),
+    db=Depends(get_db),
+) -> None:
+    if user_id == user["id"]:
+        raise HTTPException(status_code=400, detail="nao pode excluir a si mesmo")
+
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT id, role, ativo FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="usuario nao encontrado")
+        if row["role"] == "admin" and row["ativo"]:
+            active_admins = db.execute(
+                "SELECT COUNT(*) AS total FROM users WHERE role = 'admin' AND ativo = 1"
+            ).fetchone()["total"]
+            if active_admins <= 1:
+                raise HTTPException(status_code=400, detail="nao pode remover o ultimo administrador ativo")
+        db.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
 
 @router.get("/admin/orgs/{org_id}/administradores", response_model=list[Gestor])

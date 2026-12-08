@@ -1,14 +1,17 @@
 import { Link, useMatchRoute, useRouter } from '@tanstack/react-router';
-import { Home, LogOut, Menu, Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Home, KeyRound, LogOut, Menu, Plus, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { InstitutionalLogo } from '@/components/institutional-logo';
 import { profileNavigation } from '@/components/profile-navigation';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { env } from '@/config/env';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useAuth } from '@/features/auth/auth-provider';
 import { InstallAppButton } from '@/features/pwa/install-app-button';
+import { apiFetch } from '@/lib/api-client';
 import type { Me, Role } from '@/types/api';
 
 const roleLabels: Record<Role, string> = {
@@ -45,10 +48,16 @@ function NavItem({ to, sectionActive, children, onClick }: {
 }
 
 export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
-  const { user, signOut } = useAuth();
+  const { user, token, signOut } = useAuth();
   const matchRoute = useMatchRoute();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
   // No site de cadastro ou para solicitante comum não há atalhos para o painel: só acompanhamento e formulário.
@@ -65,6 +74,31 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
     if (!menuOpen) return;
     setMenuOpen(false);
     main.current?.focus({ preventScroll: true });
+  }
+
+  async function handleChangeOwnPassword(event: FormEvent) {
+    event.preventDefault();
+    setPasswordError(null);
+    setPasswordSuccess(false);
+    if (!currentPassword || newPassword.length < 6) {
+      setPasswordError('Informe a senha atual e uma nova senha com pelo menos 6 caracteres.');
+      return;
+    }
+    setPasswordSaving(true);
+    try {
+      await apiFetch<void>('/auth/change-password', {
+        token,
+        method: 'POST',
+        body: { current_password: currentPassword, new_password: newPassword },
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setPasswordSuccess(true);
+    } catch (cause) {
+      setPasswordError(cause instanceof Error ? cause.message : 'Não foi possível alterar a senha.');
+    } finally {
+      setPasswordSaving(false);
+    }
   }
 
   const account = (
@@ -150,10 +184,29 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               )}
               <div className="px-2 pt-2 lg:hidden">{account}</div>
               {user && (
-                <Button variant="ghost" size="sm" className="justify-start px-2 lg:justify-center" onClick={() => void signOut()}>
-                  <LogOut className="size-4" aria-hidden="true" />
-                  Trocar de conta
-                </Button>
+                <>
+                  {token && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start px-2 lg:justify-center"
+                      onClick={() => {
+                        setPasswordError(null);
+                        setPasswordSuccess(false);
+                        setCurrentPassword('');
+                        setNewPassword('');
+                        setPasswordModalOpen(true);
+                      }}
+                    >
+                      <KeyRound className="size-4" aria-hidden="true" />
+                      Alterar senha
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" className="justify-start px-2 lg:justify-center" onClick={() => void signOut()}>
+                    <LogOut className="size-4" aria-hidden="true" />
+                    Trocar de conta
+                  </Button>
+                </>
               )}
             </div>
           </nav>
@@ -163,6 +216,59 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
       <footer className="border-t border-line px-4 py-4 text-center text-xs text-muted">
         Cadastro Prontuário Social · SMAS/Prefeitura do Rio
       </footer>
+      {passwordModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="alterar-senha-titulo"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-xl border border-line bg-surface p-5 shadow-lg">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="alterar-senha-titulo" className="text-lg font-semibold text-brand">Alterar minha senha</h2>
+              <Button variant="ghost" size="sm" aria-label="Fechar" onClick={() => setPasswordModalOpen(false)}>
+                <X className="size-4" aria-hidden="true" />
+              </Button>
+            </div>
+            <form onSubmit={(event) => void handleChangeOwnPassword(event)} className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="own-current-password">Senha atual</Label>
+                <Input
+                  id="own-current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="own-new-password">Nova senha</Label>
+                <Input
+                  id="own-new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={6}
+                  placeholder="Mínimo 6 caracteres"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  required
+                />
+              </div>
+              {passwordError && <p role="alert" className="rounded-lg bg-error-soft p-2.5 text-sm text-error">{passwordError}</p>}
+              {passwordSuccess && <p role="status" className="rounded-lg bg-success-soft p-2.5 text-sm text-success">Senha alterada com sucesso.</p>}
+              <div className="flex justify-end gap-2 pt-1">
+                <Button type="button" variant="outline" size="sm" onClick={() => setPasswordModalOpen(false)}>
+                  Fechar
+                </Button>
+                <Button type="submit" size="sm" disabled={passwordSaving || newPassword.length < 6 || !currentPassword}>
+                  {passwordSaving ? 'Salvando…' : 'Salvar nova senha'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

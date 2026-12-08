@@ -78,10 +78,36 @@ export interface AdminUser {
   orgaos_administrados: OrgMembership[];
 }
 
+export interface RequestEvent {
+  id: number;
+  tipo: string;
+  actor_email: string | null;
+  origem: string;
+  antes: string | null;
+  depois: string | null;
+  created_at: string;
+}
+
+export interface DbStatusSummary {
+  engine: string;
+  schema_version: string | null;
+  db_size_bytes: number;
+  wal_size_bytes: number;
+  counts: {
+    orgs: number;
+    users: number;
+    requests: number;
+    request_events: number;
+    completion_mail_pending: number;
+    completion_mail_review: number;
+  };
+}
+
 export interface RequestRecord {
   pode_concluir?: boolean;
   pode_cancelar?: boolean;
   notificacao_conclusao?: 'pendente' | 'aceita' | 'verificar' | null;
+  obs?: string | null;
   respostas_extras?: { label: string; value: Answer }[];
   declaracao_consentimento?: boolean;
   sexo_biologico?: string | null;

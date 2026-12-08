@@ -244,6 +244,16 @@ class RequestCreate(BaseModel):
         return value
 
 
+class RequestEventOut(BaseModel):
+    id: int
+    tipo: str
+    actor_email: str | None = None
+    origem: str
+    antes: str | None = None
+    depois: str | None = None
+    created_at: str
+
+
 class RequestOut(BaseModel):
     pode_concluir: bool = False
     pode_cancelar: bool = False
@@ -326,11 +336,12 @@ class UserRoleUpdate(BaseModel):
     role: DbRole | None = None
     perfil: Profile | None = None
     org_id: int | None = Field(default=None, gt=0)
+    ativo: bool | None = None
 
     @model_validator(mode="after")
-    def require_role_or_perfil(self) -> UserRoleUpdate:
-        if self.role is None and self.perfil is None:
-            raise ValueError("Informe role ou perfil.")
+    def require_any_field(self) -> UserRoleUpdate:
+        if self.role is None and self.perfil is None and self.ativo is None:
+            raise ValueError("Informe role, perfil ou ativo.")
         return self
 
 

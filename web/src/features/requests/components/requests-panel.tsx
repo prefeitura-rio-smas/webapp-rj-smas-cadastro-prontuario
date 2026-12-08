@@ -1,12 +1,14 @@
-import { Search, X } from 'lucide-react';
+import { Download, Search, X } from 'lucide-react';
 import { useId, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 
 import { PageHeading } from '@/components/page-heading';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { exportRequestsFile } from '@/features/requests/api/queries';
 import { matchesRequestType, readRequestTypeFilter, type RequestTypeFilter } from '@/features/requests/request-type';
 import { cn } from '@/lib/utils';
 import type { RequestStatus } from '@/types/api';
@@ -60,7 +62,13 @@ export function RequestsPanel({
 }: RequestsPanelProps) {
   const [statusFilter, setStatusFilter] = useState<RequestFilter>('ALL');
   const [requestQuery, setRequestQuery] = useState('');
+  const [sinceDate, setSinceDate] = useState('');
+  const [untilDate, setUntilDate] = useState('');
+  const [exporting, setExporting] = useState<'csv' | 'json' | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const typeSelectId = useId();
+  const sinceId = useId();
+  const untilId = useId();
   const type = typeFilter?.value;
 
   const requestsByType = useMemo(
@@ -79,11 +87,31 @@ export function RequestsPanel({
     const normalized = requestQuery.trim().toLocaleLowerCase('pt-BR');
     return (requestsByType ?? []).filter((request) => {
       if (statusFilter !== 'ALL' && request.status !== statusFilter) return false;
+      const createdDay = request.created_at ? request.created_at.slice(0, 10) : '';
+      if (sinceDate && (!createdDay || createdDay < sinceDate)) return false;
+      if (untilDate && (!createdDay || createdDay > untilDate)) return false;
       if (!normalized) return true;
       return [request.protocolo, request.nome_completo, request.email, request.unit_nome]
         .some((value) => value.toLocaleLowerCase('pt-BR').includes(normalized));
     });
-  }, [requestsByType, statusFilter, requestQuery]);
+  }, [requestsByType, statusFilter, requestQuery, sinceDate, untilDate]);
+
+  async function handleExport(format: 'csv' | 'json') {
+    setExportError(null);
+    setExporting(format);
+    try {
+      await exportRequestsFile(tableProps.token ?? null, {
+        format,
+        status: statusFilter === 'ALL' ? undefined : statusFilter,
+        since: sinceDate || undefined,
+        until: untilDate ? `${untilDate}T23:59:59Z` : undefined,
+      });
+    } catch (cause) {
+      setExportError(cause instanceof Error ? cause.message : 'Falha ao exportar.');
+    } finally {
+      setExporting(null);
+    }
+  }
 
   const cards = summary === 'dashboard' ? dashboardCards : compactCards;
   const noMatchesMessage = requests?.length === 0 ? emptyMessage
@@ -141,11 +169,26 @@ export function RequestsPanel({
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>{listTitle}</CardTitle>
-          <CardDescription>Busque por protocolo, profissional, e-mail ou unidade.</CardDescription>
+        <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle>{listTitle}</CardTitle>
+            <CardDescription>Busque por protocolo, profissional, e-mail ou unidade.</CardDescription>
+          </div>
+          {tableProps.token && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={exporting !== null} onClick={() => void handleExport('csv')}>
+                <Download className="size-4" aria-hidden="true" />
+                {exporting === 'csv' ? 'Exportando…' : 'Exportar CSV'}
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={exporting !== null} onClick={() => void handleExport('json')}>
+                <Download className="size-4" aria-hidden="true" />
+                {exporting === 'json' ? 'Exportando…' : 'Exportar JSON'}
+              </Button>
+            </div>
+          )}
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
+          {exportError && <p role="alert" className="rounded-lg bg-error-soft p-3 text-sm text-error">{exportError}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full min-w-0 sm:w-auto sm:grow sm:basis-56">
               <Search
@@ -169,6 +212,32 @@ export function RequestsPanel({
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor={sinceId} className="text-xs font-medium text-muted">De</label>
+              <Input
+                id={sinceId}
+                type="date"
+                aria-label="Data inicial"
+                value={sinceDate}
+                onChange={(event) => setSinceDate(event.target.value)}
+                className="w-auto"
+              />
+              <label htmlFor={untilId} className="text-xs font-medium text-muted">Até</label>
+              <Input
+                id={untilId}
+                type="date"
+                aria-label="Data final"
+                value={untilDate}
+                onChange={(event) => setUntilDate(event.target.value)}
+                className="w-auto"
+              />
+              {(sinceDate || untilDate) && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => { setSinceDate(''); setUntilDate(''); }}>
+                  Limpar datas
+                </Button>
+              )}
             </div>
 
             <div role="group" aria-label="Filtrar por status" className="flex flex-wrap items-center gap-1 rounded-lg bg-surface-muted p-1 text-xs">

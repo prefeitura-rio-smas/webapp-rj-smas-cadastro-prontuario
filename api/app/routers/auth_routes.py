@@ -7,8 +7,11 @@ from pydantic import BaseModel, Field
 
 from ..auth import (
     _ensure_user,
+    _hash_token,
     _validate_email,
     create_session,
+    get_current_user,
+    hash_password,
     revoke_session,
     verify_google_credential,
     verify_password,
@@ -99,6 +102,36 @@ def login_workspace_ticket(
         raise HTTPException(status_code=403, detail="usuario inativo")
     token, ttl = create_session(connection, user["id"], verified=True)
     return SessionOut(token=token, expires_in=ttl, email=user["email"])
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=6, max_length=256)
+
+
+@router.post("/change-password", status_code=204)
+def change_password(
+    body: ChangePasswordIn,
+    authorization: str = Header(default=""),
+    user: dict = Depends(get_current_user),
+    connection: sqlite3.Connection = Depends(get_db),
+) -> None:
+    """Permite que o usuário autenticado altere a própria senha e revoga outras sessões."""
+    row = connection.execute(
+        "SELECT id, password_hash FROM users WHERE id = ?",
+        (user["id"],),
+    ).fetchone()
+    if row is None or not verify_password(body.current_password, row["password_hash"]):
+        raise HTTPException(status_code=400, detail="senha atual incorreta")
+    new_hash = hash_password(body.new_password)
+    current_token = authorization[7:].strip() if authorization.startswith("Bearer ") else ""
+    with connection:
+        connection.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_hash, user["id"]))
+        if current_token:
+            connection.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                (user["id"], _hash_token(current_token)),
+            )
 
 
 @router.post("/logout", status_code=204)

@@ -1,10 +1,10 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, Building2, ClipboardList, UsersRound } from 'lucide-react';
+import { ArrowRight, Building2, ClipboardList, Database, UsersRound } from 'lucide-react';
 
 import { PageHeading } from '@/components/page-heading';
 import { Card } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
-import { useAdminOrgs } from '@/features/admin/api/queries';
+import { useAdminOrgs, useDbStatus } from '@/features/admin/api/queries';
 import { REQUESTS_PAGE_LIMIT, useRequests } from '@/features/requests/api/queries';
 
 const actionClass = 'inline-flex min-h-11 w-fit items-center gap-2 rounded-lg text-sm font-semibold text-brand hover:underline';
@@ -14,6 +14,7 @@ const metricClass = 'mt-1 text-2xl font-bold tabular-nums text-ink';
 export function MasterDashboard({ token }: { token: string | null }) {
   const orgs = useAdminOrgs(token);
   const requests = useRequests(token);
+  const dbStatus = useDbStatus(token);
   const active = orgs.data?.filter((org) => org.ativo).length ?? 0;
   const indicators = [
     { label: 'Pendentes', value: requests.data?.filter((request) => request.status === 'PENDENTE').length },
@@ -82,6 +83,42 @@ export function MasterDashboard({ token }: { token: string | null }) {
           </p>
         )}
       </Card>
+      {dbStatus.data && (
+        <Card className="space-y-3 p-4 sm:p-5">
+          <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
+            <Database className={iconClass} aria-hidden="true" />
+            Saúde do sistema e fila de e-mails
+          </h2>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-lg bg-surface-muted p-3">
+              <dt className="text-sm text-muted">Banco / Schema</dt>
+              <dd className="mt-1 text-sm font-semibold text-ink">
+                {dbStatus.data.engine} · {dbStatus.data.schema_version ?? '—'}
+              </dd>
+            </div>
+            <div className="rounded-lg bg-surface-muted p-3">
+              <dt className="text-sm text-muted">Tamanho (SQLite + WAL)</dt>
+              <dd className="mt-1 text-sm font-semibold tabular-nums text-ink">
+                {formatBytes(dbStatus.data.db_size_bytes + dbStatus.data.wal_size_bytes)}
+              </dd>
+            </div>
+            <div className="rounded-lg bg-surface-muted p-3">
+              <dt className="text-sm text-muted">E-mails pendentes</dt>
+              <dd className={metricClass}>{dbStatus.data.counts.completion_mail_pending}</dd>
+            </div>
+            <div className="rounded-lg bg-surface-muted p-3">
+              <dt className="text-sm text-muted">E-mails p/ verificar</dt>
+              <dd className={metricClass}>{dbStatus.data.counts.completion_mail_review}</dd>
+            </div>
+          </dl>
+        </Card>
+      )}
     </div>
   );
+}
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }

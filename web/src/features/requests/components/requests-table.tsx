@@ -20,7 +20,8 @@ const notificationLabels = {
 
 interface RequestsTableProps {
   requests: RequestRecord[];
-  onStatusChange?: (requestId: number, status: RequestStatus) => void;
+  token?: string | null;
+  onStatusChange?: (requestId: number, status: RequestStatus, obs?: string) => void;
   canChangeStatus?: (request: RequestRecord) => boolean;
   showOrg?: boolean;
   emptyMessage?: string;
@@ -32,6 +33,7 @@ interface RequestsTableProps {
 
 export function RequestsTable({
   requests,
+  token,
   onStatusChange,
   canChangeStatus,
   showOrg = true,
@@ -159,8 +161,16 @@ export function RequestsTable({
               </td>
             </tr>
             {showDetails && (
-              <RequestDetails request={request} tracking={tracking} expanded={expanded}
-                id={detailsId} onClose={finishClosing} />
+              <RequestDetails
+                request={request}
+                tracking={tracking}
+                expanded={expanded}
+                id={detailsId}
+                onClose={finishClosing}
+                token={token}
+                canEditObs={Boolean(onStatusChange && canChangeStatus?.(request))}
+                onSaveObs={onStatusChange}
+              />
             )}
           </tbody>
         );

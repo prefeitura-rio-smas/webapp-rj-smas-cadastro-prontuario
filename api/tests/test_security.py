@@ -528,3 +528,69 @@ def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch
         assert as_preenchedor.json()["role"] == "preenchedor"
         assert as_preenchedor.json()["orgs"] == []
         assert as_preenchedor.json()["orgaos_administrados"] == []
+
+        # Usuário altera a própria senha via /auth/change-password
+        g_login = api_client.post(
+            "/auth/password",
+            json={"email": "gestor.sep@externo.org.br", "password": "123456"},
+        )
+        assert g_login.status_code == 200
+        g_headers = {"Authorization": f"Bearer {g_login.json()['token']}"}
+        assert api_client.post(
+            "/auth/change-password",
+            json={"current_password": "errada", "new_password": "nova654321"},
+            headers=g_headers,
+        ).status_code == 400
+        assert api_client.post(
+            "/auth/change-password",
+            json={"current_password": "123456", "new_password": "nova654321"},
+            headers=g_headers,
+        ).status_code == 204
+        assert api_client.post(
+            "/auth/password",
+            json={"email": "gestor.sep@externo.org.br", "password": "nova654321"},
+        ).status_code == 200
+
+        # Master desativa (revoga sessão) e depois exclui o usuário
+        deactivated = api_client.patch(
+            f"/admin/users/{gdata['id']}",
+            json={"ativo": False},
+            headers=master_headers,
+        )
+        assert deactivated.status_code == 200 and deactivated.json()["ativo"] is False
+        assert api_client.get("/me", headers=g_headers).status_code == 401
+        assert api_client.delete(f"/admin/users/{gdata['id']}", headers=master_headers).status_code == 204
+
+        # Histórico de eventos da solicitação
+        unit = api_client.post(
+            f"/admin/orgs/{org['id']}/units", json={"nome": "Unidade Eventos"}, headers=master_headers
+        ).json()
+        ptype = api_client.post(
+            f"/admin/orgs/{org['id']}/professional-types", json={"nome": "Psicólogo"}, headers=master_headers
+        ).json()
+        req = api_client.post(
+            "/requests",
+            json={
+                "org_id": org["id"],
+                "unit_id": unit["id"],
+                "professional_type_id": ptype["id"],
+                "tipo_solicitacao": "Cadastro",
+                "nome_completo": "Teste Eventos",
+                "email": "eventos@prefeitura.rio",
+                "declaracao_consentimento": True,
+            },
+            headers=master_headers,
+        )
+        assert req.status_code == 201
+        rid = req.json()["id"]
+        assert api_client.patch(
+            f"/requests/{rid}/status",
+            json={"status": "EM_ANDAMENTO", "obs": "Verificando dados"},
+            headers=master_headers,
+        ).status_code == 200
+        events = api_client.get(f"/requests/{rid}/events", headers=master_headers)
+        assert events.status_code == 200
+        assert any(
+            ev["antes"] and '"PENDENTE"' in ev["antes"] and ev["depois"] and '"EM_ANDAMENTO"' in ev["depois"]
+            for ev in events.json()
+        )

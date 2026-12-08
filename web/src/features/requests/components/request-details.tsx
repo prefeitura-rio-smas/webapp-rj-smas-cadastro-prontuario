@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { formatBirthDate } from '@/features/requests/birth-date';
 import { isValidPhone, phoneDigits } from '@/features/requests/contact';
 import { cpfDigits } from '@/features/requests/cpf';
-import type { RequestRecord } from '@/types/api';
+import { apiFetch } from '@/lib/api-client';
+import type { RequestEvent, RequestRecord, RequestStatus } from '@/types/api';
 
 type DetailField = [label: string, value: string | null | undefined];
 
@@ -49,16 +52,41 @@ function DetailGroup({ title, fields, onCopy, copyControls }: {
   );
 }
 
-export function RequestDetails({ request, tracking, expanded, id, onClose }: {
+export function RequestDetails({ request, tracking, expanded, id, onClose, token, canEditObs, onSaveObs }: {
   request: RequestRecord;
   tracking: boolean;
   expanded: boolean;
   id: string;
   onClose: (id: number) => void;
+  token?: string | null;
+  canEditObs?: boolean;
+  onSaveObs?: (requestId: number, status: RequestStatus, obs: string) => void;
 }) {
   const [copyStatus, setCopyStatus] = useState<{ attempt: number; message: string; fallback?: string }>();
+  const [events, setEvents] = useState<RequestEvent[] | null>(null);
+  const [obsDraft, setObsDraft] = useState(request.obs ?? '');
+  const [obsSaved, setObsSaved] = useState(false);
   const copyAttempt = useRef(0);
   const manualCopy = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setObsDraft(request.obs ?? '');
+  }, [request.obs]);
+
+  useEffect(() => {
+    if (!expanded || !token) return;
+    let active = true;
+    void apiFetch<RequestEvent[]>(`/requests/${request.id}/events`, { token })
+      .then((data) => {
+        if (active) setEvents(data);
+      })
+      .catch(() => {
+        if (active) setEvents([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [expanded, token, request.id, request.updated_at]);
 
   useEffect(() => {
     if (expanded && copyStatus?.fallback) {
@@ -135,6 +163,7 @@ export function RequestDetails({ request, tracking, expanded, id, onClose }: {
     ) },
     { title: 'Declaração', fields: [
       ['Declaração de ciência', request.declaracao_consentimento ? 'Aceita' : undefined],
+      ['Observação', request.obs],
     ] },
   ];
   const identification = groups.find(({ copyable }) => copyable);
@@ -176,6 +205,52 @@ export function RequestDetails({ request, tracking, expanded, id, onClose }: {
                       </>
                     ) : undefined} />
                 ))}
+                {!tracking && canEditObs && onSaveObs && (
+                  <section className="space-y-2 border-t border-line pt-3">
+                    <h4 className="text-sm font-semibold text-brand">Observação interna</h4>
+                    <form
+                      onSubmit={(event: FormEvent) => {
+                        event.preventDefault();
+                        onSaveObs(request.id, request.status, obsDraft.trim());
+                        setObsSaved(true);
+                      }}
+                      className="flex flex-wrap items-end gap-2"
+                    >
+                      <div className="min-w-56 flex-1 space-y-1">
+                        <Label htmlFor={`obs-${request.id}`}>Nota de atendimento ou conclusão</Label>
+                        <Input
+                          id={`obs-${request.id}`}
+                          placeholder="Ex.: conta criada no PCSS, aguardando confirmação…"
+                          value={obsDraft}
+                          onChange={(event) => {
+                            setObsDraft(event.target.value);
+                            setObsSaved(false);
+                          }}
+                        />
+                      </div>
+                      <Button type="submit" size="sm" variant="outline">
+                        Salvar observação
+                      </Button>
+                      {obsSaved && <span role="status" className="text-xs font-medium text-success">Observação enviada.</span>}
+                    </form>
+                  </section>
+                )}
+                {events && events.length > 0 && (
+                  <section className="space-y-2 border-t border-line pt-3">
+                    <h4 className="text-sm font-semibold text-brand">Histórico de alterações</h4>
+                    <ul className="space-y-1.5 text-xs text-muted">
+                      {events.map((event) => (
+                        <li key={event.id} className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="font-medium text-ink">
+                            {formatEventSummary(event)}
+                          </span>
+                          {event.actor_email && <span>por {event.actor_email}</span>}
+                          <span>· {formatEventDate(event.created_at)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
               </div>
             </div>
           </div>
@@ -183,4 +258,32 @@ export function RequestDetails({ request, tracking, expanded, id, onClose }: {
       </td>
     </tr>
   );
+}
+
+const eventDateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+function formatEventDate(value: string) {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : eventDateFormatter.format(parsed);
+}
+
+function parseEventJson(raw: string | null): { status?: string; obs?: string | null } | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as { status?: string; obs?: string | null };
+  } catch {
+    return null;
+  }
+}
+
+function formatEventSummary(event: RequestEvent): string {
+  const before = parseEventJson(event.antes);
+  const after = parseEventJson(event.depois);
+  if (before?.status && after?.status) {
+    const transition = before.status === after.status
+      ? `Observação atualizada (${after.status})`
+      : `${before.status} → ${after.status}`;
+    return after.obs ? `${transition} — "${after.obs}"` : transition;
+  }
+  return event.tipo;
 }

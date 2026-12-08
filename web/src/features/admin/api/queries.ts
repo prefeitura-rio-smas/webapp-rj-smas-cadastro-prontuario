@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api-client';
-import type { AdminUser, Gestor, Org, OrgDetail, Profile } from '@/types/api';
+import type { AdminUser, DbStatusSummary, Gestor, Org, OrgDetail, Profile } from '@/types/api';
 
 // Default page size of GET /admin/users.
 export const ADMIN_USERS_PAGE_LIMIT = 500;
@@ -148,6 +148,53 @@ export function useSetUserPassword(token: string | null) {
       );
       await queryClient.invalidateQueries({ queryKey });
     },
+  });
+}
+
+export function useToggleUserActive(token: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, ativo }: { userId: number; ativo: boolean }) =>
+      apiFetch<AdminUser>(`/admin/users/${userId}`, {
+        token,
+        method: 'PATCH',
+        body: { ativo },
+      }),
+    onSuccess: async (updated) => {
+      const queryKey = ['admin-users', token];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<AdminUser[]>(queryKey, (users) =>
+        users?.map((user) => user.id === updated.id ? updated : user),
+      );
+      await queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
+
+export function useDeleteUser(token: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: number) =>
+      apiFetch<void>(`/admin/users/${userId}`, {
+        token,
+        method: 'DELETE',
+      }),
+    onSuccess: async (_data, userId) => {
+      const queryKey = ['admin-users', token];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<AdminUser[]>(queryKey, (users) =>
+        users?.filter((user) => user.id !== userId),
+      );
+      await queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
+
+export function useDbStatus(token: string | null) {
+  return useQuery({
+    queryKey: ['admin-db-status', token],
+    queryFn: () => apiFetch<DbStatusSummary>('/admin/db-status', { token }),
+    enabled: Boolean(token),
   });
 }
 

@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from ..auth import can_access_request, get_current_user, request_org_ids, user_can_administer_org
 from ..completion_mail import enqueue_completion_mail
 from ..db import get_db
-from ..schemas import RequestCreate, RequestOut, StatusUpdate
+from ..schemas import RequestCreate, RequestEventOut, RequestOut, StatusUpdate
 from ..forms import validate_submission
 
 router = APIRouter(tags=["requests"])
@@ -365,6 +365,29 @@ def get_request(
     return _record(row, user)
 
 
+@router.get("/requests/{request_id}/events", response_model=list[RequestEventOut])
+def list_request_events(
+    request_id: int,
+    user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+) -> list[dict]:
+    row = db.execute("SELECT id, org_id, created_by_email FROM requests WHERE id = ?", (request_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
+    if not can_access_request(user, dict(row)):
+        raise HTTPException(status_code=403, detail="acesso negado")
+    events = db.execute(
+        """
+        SELECT id, tipo, actor_email, origem, antes, depois, created_at
+        FROM request_events
+        WHERE request_id = ?
+        ORDER BY id DESC
+        """,
+        (request_id,),
+    ).fetchall()
+    return [dict(event) for event in events]
+
+
 @router.patch("/requests/{request_id}/status", response_model=RequestOut)
 def update_request_status(
     request_id: int,
@@ -390,9 +413,9 @@ def update_request_status(
             value is not None for value in (payload.obs, payload.feito_por, payload.email_enviado)
         )):
             raise HTTPException(status_code=403, detail="acesso negado")
-        if row["status"] == payload.status:
+        if row["status"] == payload.status and payload.obs is None:
             return _fetch(db, request_id, user)
-        if row["status"] not in _OPEN_STATUSES:
+        if row["status"] not in _OPEN_STATUSES and row["status"] != payload.status:
             raise HTTPException(status_code=409, detail="A solicitação já foi finalizada.")
 
         db.execute(

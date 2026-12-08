@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { env } from '@/config/env';
 import { ApiError, apiFetch } from '@/lib/api-client';
 import type { RequestCreate, RequestRecord, RequestStatus } from '@/types/api';
 
@@ -34,15 +35,17 @@ export function useUpdateRequestStatus(token: string | null) {
       requestId,
       status,
       email_enviado,
+      obs,
     }: {
       requestId: number;
       status: RequestStatus;
       email_enviado?: string;
+      obs?: string;
     }) =>
       apiFetch<RequestRecord>(`/requests/${requestId}/status`, {
         token,
         method: 'PATCH',
-        body: { status, email_enviado },
+        body: { status, ...(email_enviado !== undefined ? { email_enviado } : {}), ...(obs !== undefined ? { obs } : {}) },
       }),
     onSuccess: async (updated) => {
       const queryKey = ['requests', token];
@@ -63,8 +66,38 @@ export function useUpdateRequestStatus(token: string | null) {
 export function useRequestStatusActions(token: string | null) {
   const update = useUpdateRequestStatus(token);
   return {
+    token,
     updatingId: update.isPending ? update.variables.requestId : undefined,
     statusError: update.error,
-    onStatusChange: (requestId: number, status: RequestStatus) => update.mutate({ requestId, status }),
+    onStatusChange: (requestId: number, status: RequestStatus, obs?: string) =>
+      update.mutate({ requestId, status, obs }),
   };
+}
+
+export async function exportRequestsFile(
+  token: string | null,
+  options: { format: 'csv' | 'json'; orgId?: number; status?: RequestStatus; since?: string; until?: string },
+) {
+  const params = new URLSearchParams({ format: options.format });
+  if (options.orgId) params.set('org_id', String(options.orgId));
+  if (options.status) params.set('status', options.status);
+  if (options.since) params.set('since', options.since);
+  if (options.until) params.set('until', options.until);
+
+  const response = await fetch(`${env.apiUrl}/requests/export?${params.toString()}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    throw new Error('Não foi possível exportar as solicitações.');
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.download = `solicitacoes-${stamp}.${options.format}`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }

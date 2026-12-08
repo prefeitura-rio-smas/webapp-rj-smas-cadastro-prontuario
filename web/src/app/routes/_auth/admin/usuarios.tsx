@@ -13,7 +13,9 @@ import {
   useAdminOrgs,
   useAdminUsers,
   useCreateUser,
+  useDeleteUser,
   useSetUserPassword,
+  useToggleUserActive,
   useUpdateUserRole,
 } from '@/features/admin/api/queries';
 import { orgCardLink } from '@/features/admin/org-card';
@@ -45,6 +47,8 @@ function AdminUsersPage() {
   const orgs = useAdminOrgs(token);
   const createUser = useCreateUser(token);
   const updateRole = useUpdateUserRole(token);
+  const toggleActive = useToggleUserActive(token);
+  const deleteUser = useDeleteUser(token);
   const setUserPassword = useSetUserPassword(token);
 
   const activeOrgs = (orgs.data ?? []).filter((org) => org.ativo);
@@ -61,6 +65,7 @@ function AdminUsersPage() {
   const [createFeedback, setCreateFeedback] = useState<string | null>(null);
 
   const [pendingProfile, setPendingProfile] = useState<{ userId: number; perfil: Profile; orgId: string } | null>(null);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<number | null>(null);
   const [editingPasswordUserId, setEditingPasswordUserId] = useState<number | null>(null);
   const [resetPassword, setResetPassword] = useState('');
   const [passwordSavedUserId, setPasswordSavedUserId] = useState<number | null>(null);
@@ -399,6 +404,48 @@ function AdminUsersPage() {
                       >
                         {user.tem_senha ? 'Redefinir senha' : 'Definir senha'}
                       </Button>
+                    )}
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
+                        disabled={toggleActive.isPending}
+                        onClick={() => toggleActive.mutate({ userId: user.id, ativo: !user.ativo })}
+                      >
+                        {user.ativo ? 'Desativar' : 'Reativar'}
+                      </Button>
+                      {confirmDeleteUserId === user.id ? (
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          disabled={deleteUser.isPending}
+                          onClick={() => {
+                            deleteUser.mutate(user.id, {
+                              onSuccess: () => setConfirmDeleteUserId(null),
+                            });
+                          }}
+                        >
+                          Confirmar
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setConfirmDeleteUserId(user.id)}
+                        >
+                          Excluir
+                        </Button>
+                      )}
+                    </div>
+                    {toggleActive.isError && toggleActive.variables.userId === user.id && (
+                      <p role="alert" className="text-xs text-error">{toggleActive.error.message}</p>
+                    )}
+                    {deleteUser.isError && deleteUser.variables === user.id && (
+                      <p role="alert" className="text-xs text-error">{deleteUser.error.message}</p>
                     )}
                   </div>
                 </li>
