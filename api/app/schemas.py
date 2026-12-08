@@ -254,10 +254,20 @@ class RequestEventOut(BaseModel):
     created_at: str
 
 
+class RequestDuplicate(BaseModel):
+    id: int
+    protocolo: str
+    status: RequestStatus
+    org_nome: str
+    motivo: Literal["cpf", "email", "cpf_e_email"]
+    created_at: str
+
+
 class RequestOut(BaseModel):
     pode_concluir: bool = False
     pode_cancelar: bool = False
     notificacao_conclusao: Literal["pendente", "aceita", "verificar"] | None = None
+    duplicidades: list[RequestDuplicate] = Field(default_factory=list)
     id: int
     protocolo: str
     org_id: int

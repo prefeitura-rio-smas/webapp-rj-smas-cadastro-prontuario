@@ -98,10 +98,20 @@ export interface DbStatusSummary {
   mail_queue: Record<string, number>;
 }
 
+export interface RequestDuplicate {
+  id: number;
+  protocolo: string;
+  status: RequestStatus;
+  org_nome: string;
+  motivo: 'cpf' | 'email' | 'cpf_e_email';
+  created_at: string;
+}
+
 export interface RequestRecord {
   pode_concluir?: boolean;
   pode_cancelar?: boolean;
   notificacao_conclusao?: 'pendente' | 'aceita' | 'verificar' | null;
+  duplicidades?: RequestDuplicate[];
   obs?: string | null;
   respostas_extras?: { label: string; value: Answer }[];
   declaracao_consentimento?: boolean;

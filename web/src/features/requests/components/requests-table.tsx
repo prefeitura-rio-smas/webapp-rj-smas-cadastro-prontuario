@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { AlertTriangle, ChevronDown } from 'lucide-react';
 import { useCallback, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -105,6 +105,15 @@ export function RequestsTable({
               <td role="cell" className="col-span-2 row-start-2 wrap-anywhere lg:px-3 lg:py-4">
                 <p className={`font-semibold text-ink ${request.status === 'CANCELADO' ? 'line-through' : ''}`}>{request.nome_completo}</p>
                 <p className="text-xs text-muted">{request.email}</p>
+                {!tracking && request.duplicidades && request.duplicidades.length > 0 && (
+                  <p
+                    title={request.duplicidades.map((item) => `${item.protocolo} (${statusLabels[item.status]})`).join(', ')}
+                    className="mt-1 inline-flex items-center gap-1 rounded-full border border-warning-line bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning"
+                  >
+                    <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                    Possível duplicidade ({request.duplicidades.length})
+                  </p>
+                )}
               </td>
               <td role="cell" className="col-span-2 row-start-3 wrap-anywhere lg:px-3 lg:py-4">
                 {showOrg && <p className="font-medium text-ink">{request.org_nome}</p>}

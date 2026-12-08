@@ -167,3 +167,28 @@ it('mantém o acompanhamento sem expor as respostas nem ações de cópia', asyn
   expect(screen.queryByText('CPF')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^Copiar/ })).not.toBeInTheDocument();
 });
+
+it('destaca possíveis duplicidades na linha e nos detalhes da solicitação', async () => {
+  const user = userEvent.setup();
+  render(
+    <RequestsTable
+      requests={[{
+        ...request,
+        duplicidades: [{
+          id: 99,
+          protocolo: 'PRT-2026-00099',
+          status: 'FEITO',
+          org_nome: 'Órgão Teste',
+          motivo: 'cpf_e_email',
+          created_at: '2026-12-01T12:00:00Z',
+        }],
+      }]}
+    />,
+  );
+
+  expect(screen.getByText('Possível duplicidade (1)')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Ver detalhes de PRT-1' }));
+  expect(screen.getByRole('region', { name: 'Possível duplicidade detectada' })).toBeVisible();
+  expect(screen.getByText('PRT-2026-00099')).toBeVisible();
+  expect(screen.getByText(/Mesmo CPF e e-mail/)).toBeVisible();
+});
