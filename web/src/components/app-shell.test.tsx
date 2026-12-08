@@ -204,9 +204,10 @@ it('filtra usuários, deduplica vínculos e atualiza o perfil Master pela respos
   };
   const users = [local, inactive];
   queryClient.setQueryData(['admin-users', token], users.slice());
+  queryClient.setQueryData(['admin-orgs', token], [activeOrg]);
   const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === 'PATCH') {
-      users[0] = { ...local, role: 'admin', perfil: 'master' };
+      users[0] = { ...local, role: 'admin', perfil: 'master', orgs: [], orgaos_administrados: [] };
       return Response.json(users[0]);
     }
     return Response.json(users);
@@ -218,6 +219,10 @@ it('filtra usuários, deduplica vínculos e atualiza o perfil Master pela respos
   expect(screen.getByRole('link', { name: 'Órgão B · Administrador de órgão' })).toHaveAttribute('href', '/admin/orgaos/2?secao=gestao');
   expect(screen.queryByRole('link', { name: 'Órgão B · Gestor' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Órgão A · Gestor' })).toHaveAttribute('href', '/admin/orgaos/1?secao=gestao');
+  const initialProfile = screen.getByRole('combobox', { name: 'Perfil inicial' });
+  expect(within(initialProfile).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Master', 'Administrador de órgão', 'Gestor local', 'Preenchedor',
+  ]);
   const search = screen.getByRole('searchbox', { name: 'Buscar usuário' });
   await user.type(search, 'joao teste');
   expect(screen.getByRole('heading', { name: 'João Teste' })).toBeVisible();
@@ -232,12 +237,16 @@ it('filtra usuários, deduplica vínculos e atualiza o perfil Master pela respos
   const profile = screen.getByRole('combobox', { name: 'Perfil' });
   await user.selectOptions(profile, 'admin_orgao');
   expect(screen.queryByRole('heading', { name: inactive.email })).not.toBeInTheDocument();
-  await user.selectOptions(screen.getByRole('combobox', { name: `Acesso Master de ${local.email}` }), 'admin');
+  const profileSelect = screen.getByRole('combobox', { name: `Tipo de perfil de ${local.email}` });
+  expect(within(profileSelect).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Master', 'Administrador de órgão', 'Gestor local', 'Preenchedor',
+  ]);
+  await user.selectOptions(profileSelect, 'master');
   expect(await screen.findByText('Nenhum usuário encontrado para os filtros atuais.')).toBeVisible();
   await user.selectOptions(profile, 'master');
-  expect(screen.getByRole('combobox', { name: `Acesso Master de ${local.email}` })).toHaveValue('admin');
+  expect(screen.getByRole('combobox', { name: `Tipo de perfil de ${local.email}` })).toHaveValue('master');
   expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/admin\/users\/10$/),
-    expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ role: 'admin' }) }));
+    expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ perfil: 'master' }) }));
 });
 
 it('avisa sobre o alcance da lista de usuários mesmo quando a busca não encontra registros', async () => {

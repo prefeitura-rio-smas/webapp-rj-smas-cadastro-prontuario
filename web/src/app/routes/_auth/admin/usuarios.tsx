@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import {
   ADMIN_USERS_PAGE_LIMIT,
+  useAdminOrgs,
   useAdminUsers,
   useCreateUser,
   useSetUserPassword,
@@ -19,7 +20,7 @@ import { orgCardLink } from '@/features/admin/org-card';
 import { RequireRole } from '@/features/auth/require-role';
 import { useAuth } from '@/features/auth/auth-provider';
 import { normalizeSearch } from '@/lib/utils';
-import type { DbRole, Profile } from '@/types/api';
+import type { AdminUser, Profile } from '@/types/api';
 
 export const Route = createFileRoute('/_auth/admin/usuarios')({
   component: () => <RequireRole roles={['admin']}><AdminUsersPage /></RequireRole>,
@@ -32,12 +33,21 @@ const profileLabels: Record<Profile, string> = {
   preenchedor: 'Preenchedor',
 };
 
+const profileOptions: Profile[] = ['master', 'admin_orgao', 'gestor', 'preenchedor'];
+
+function profileNeedsOrg(perfil: Profile): boolean {
+  return perfil === 'admin_orgao' || perfil === 'gestor';
+}
+
 function AdminUsersPage() {
   const { token } = useAuth();
   const users = useAdminUsers(token);
+  const orgs = useAdminOrgs(token);
   const createUser = useCreateUser(token);
   const updateRole = useUpdateUserRole(token);
   const setUserPassword = useSetUserPassword(token);
+
+  const activeOrgs = (orgs.data ?? []).filter((org) => org.ativo);
 
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState('');
@@ -45,10 +55,12 @@ function AdminUsersPage() {
 
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
-  const [newRole, setNewRole] = useState<DbRole>('preenchedor');
+  const [newProfile, setNewProfile] = useState<Profile>('preenchedor');
+  const [newOrgId, setNewOrgId] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [createFeedback, setCreateFeedback] = useState<string | null>(null);
 
+  const [pendingProfile, setPendingProfile] = useState<{ userId: number; perfil: Profile; orgId: string } | null>(null);
   const [editingPasswordUserId, setEditingPasswordUserId] = useState<number | null>(null);
   const [resetPassword, setResetPassword] = useState('');
   const [passwordSavedUserId, setPasswordSavedUserId] = useState<number | null>(null);
@@ -60,25 +72,63 @@ function AdminUsersPage() {
     && [user.nome ?? '', user.email].some((value) => normalizeSearch(value).includes(search))
   ));
 
+  const newNeedsOrg = profileNeedsOrg(newProfile);
+
   async function handleCreateUser(event: FormEvent) {
     event.preventDefault();
     setCreateFeedback(null);
     const email = newEmail.trim();
     if (!email || newPassword.length < 6) return;
+    if (newNeedsOrg && !newOrgId) return;
     try {
       await createUser.mutateAsync({
         email,
         nome: newName.trim() || undefined,
-        role: newRole,
+        perfil: newProfile,
+        org_id: newNeedsOrg ? Number(newOrgId) : undefined,
         password: newPassword,
       });
       setNewEmail('');
       setNewName('');
-      setNewRole('preenchedor');
+      setNewProfile('preenchedor');
+      setNewOrgId('');
       setNewPassword('');
       setCreateFeedback('Usuário criado com sucesso.');
     } catch {
       // erro exibido via createUser.error
+    }
+  }
+
+  function handleProfileSelect(user: AdminUser, nextProfile: Profile) {
+    if (nextProfile === user.perfil) {
+      if (pendingProfile?.userId === user.id) setPendingProfile(null);
+      return;
+    }
+    const hasOrgLink = user.orgaos_administrados.length > 0 || user.orgs.length > 0;
+    if (profileNeedsOrg(nextProfile) && !hasOrgLink) {
+      setPendingProfile({
+        userId: user.id,
+        perfil: nextProfile,
+        orgId: activeOrgs[0] ? String(activeOrgs[0].id) : '',
+      });
+      return;
+    }
+    if (pendingProfile?.userId === user.id) setPendingProfile(null);
+    updateRole.mutate({ userId: user.id, perfil: nextProfile });
+  }
+
+  async function handleConfirmPendingProfile(event: FormEvent) {
+    event.preventDefault();
+    if (!pendingProfile || !pendingProfile.orgId) return;
+    try {
+      await updateRole.mutateAsync({
+        userId: pendingProfile.userId,
+        perfil: pendingProfile.perfil,
+        org_id: Number(pendingProfile.orgId),
+      });
+      setPendingProfile(null);
+    } catch {
+      // erro exibido via updateRole.error
     }
   }
 
@@ -139,18 +189,46 @@ function AdminUsersPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="new-user-role">Perfil inicial</Label>
+              <Label htmlFor="new-user-profile">Perfil inicial</Label>
               <Select
-                id="new-user-role"
-                value={newRole}
-                onChange={(event) => setNewRole(event.target.value === 'admin' ? 'admin' : 'preenchedor')}
+                id="new-user-profile"
+                value={newProfile}
+                onChange={(event) => {
+                  const next = event.target.value as Profile;
+                  setNewProfile(next);
+                  if (!profileNeedsOrg(next)) {
+                    setNewOrgId('');
+                  } else if (!newOrgId && activeOrgs[0]) {
+                    setNewOrgId(String(activeOrgs[0].id));
+                  }
+                }}
               >
-                <option value="preenchedor">Padrão / Gestor / Admin de órgão</option>
-                <option value="admin">Master</option>
+                {profileOptions.map((option) => (
+                  <option key={option} value={option}>{profileLabels[option]}</option>
+                ))}
               </Select>
             </div>
+            {newNeedsOrg && (
+              <div className="space-y-1 md:col-span-2">
+                <Label htmlFor="new-user-org">Órgão vinculado</Label>
+                <Select
+                  id="new-user-org"
+                  value={newOrgId}
+                  onChange={(event) => setNewOrgId(event.target.value)}
+                  required
+                >
+                  <option value="">Selecione o órgão</option>
+                  {activeOrgs.map((org) => (
+                    <option key={org.id} value={String(org.id)}>{org.nome}</option>
+                  ))}
+                </Select>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-3 md:col-span-2 lg:col-span-4">
-              <Button type="submit" disabled={createUser.isPending || newPassword.length < 6 || !newEmail.trim()}>
+              <Button
+                type="submit"
+                disabled={createUser.isPending || newPassword.length < 6 || !newEmail.trim() || (newNeedsOrg && !newOrgId)}
+              >
                 {createUser.isPending ? 'Criando…' : 'Criar usuário'}
               </Button>
               {createFeedback && <p role="status" className="text-sm text-success">{createFeedback}</p>}
@@ -172,7 +250,7 @@ function AdminUsersPage() {
               <Label htmlFor="user-profile">Perfil</Label>
               <Select id="user-profile" value={profile} onChange={(event) => setProfile(event.target.value)}>
                 <option value="">Todos os perfis</option>
-                {Object.entries(profileLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {profileOptions.map((value) => <option key={value} value={value}>{profileLabels[value]}</option>)}
               </Select>
             </div>
             <div className="space-y-1">
@@ -194,8 +272,10 @@ function AdminUsersPage() {
               const administeredIds = new Set(user.orgaos_administrados.map((org) => org.id));
               const links = [...user.orgaos_administrados, ...user.orgs.filter((org) => !administeredIds.has(org.id))];
               const editingPassword = editingPasswordUserId === user.id;
+              const isPendingOrg = pendingProfile?.userId === user.id;
+              const selectedProfile = isPendingOrg ? pendingProfile.perfil : user.perfil;
               return (
-                <li key={user.id} className="grid gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_13rem]">
+                <li key={user.id} className="grid gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_14rem]">
                   <div className="min-w-0 space-y-1 wrap-anywhere">
                     <h2 className="font-semibold text-ink">{user.nome || user.email}</h2>
                     {user.nome && <p className="text-sm text-muted">{user.email}</p>}
@@ -224,6 +304,35 @@ function AdminUsersPage() {
                     {passwordSavedUserId === user.id && (
                       <p role="status" className="text-xs font-medium text-success">Senha atualizada.</p>
                     )}
+                    {isPendingOrg && (
+                      <form onSubmit={(event) => void handleConfirmPendingProfile(event)} className="mt-2 flex flex-wrap items-end gap-2">
+                        <div className="min-w-48 flex-1 space-y-1">
+                          <Label htmlFor={`pending-org-${user.id}`}>Órgão para {user.email}</Label>
+                          <Select
+                            id={`pending-org-${user.id}`}
+                            value={pendingProfile.orgId}
+                            onChange={(event) => setPendingProfile({ ...pendingProfile, orgId: event.target.value })}
+                            required
+                          >
+                            <option value="">Selecione o órgão</option>
+                            {activeOrgs.map((org) => (
+                              <option key={org.id} value={String(org.id)}>{org.nome}</option>
+                            ))}
+                          </Select>
+                        </div>
+                        <Button type="submit" size="sm" disabled={updateRole.isPending || !pendingProfile.orgId}>
+                          {updateRole.isPending ? 'Salvando…' : 'Confirmar'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setPendingProfile(null)}
+                        >
+                          Cancelar
+                        </Button>
+                      </form>
+                    )}
                     {editingPassword && (
                       <form onSubmit={(event) => void handleResetPassword(event, user.id)} className="mt-2 flex flex-wrap items-end gap-2">
                         <div className="min-w-48 flex-1 space-y-1">
@@ -231,8 +340,8 @@ function AdminUsersPage() {
                           <Input
                             id={`password-${user.id}`}
                             type="password"
-                            minLength={8}
-                            placeholder="Mínimo 8 caracteres"
+                            minLength={6}
+                            placeholder="Mínimo 6 caracteres"
                             value={resetPassword}
                             onChange={(event) => setResetPassword(event.target.value)}
                             required
@@ -260,12 +369,17 @@ function AdminUsersPage() {
                   </div>
                   <div className="space-y-2">
                     <div className="space-y-1">
-                      <Label htmlFor={`master-${user.id}`}>Acesso Master</Label>
-                      <Select id={`master-${user.id}`} aria-label={`Acesso Master de ${user.email}`}
-                        value={user.role} disabled={updateRole.isPending} onChange={(event) =>
-                          updateRole.mutate({ userId: user.id, role: event.target.value === 'admin' ? 'admin' : 'preenchedor' })}>
-                        <option value="preenchedor">Sem acesso Master</option>
-                        <option value="admin">Master</option>
+                      <Label htmlFor={`profile-${user.id}`}>Tipo de perfil</Label>
+                      <Select
+                        id={`profile-${user.id}`}
+                        aria-label={`Tipo de perfil de ${user.email}`}
+                        value={selectedProfile}
+                        disabled={updateRole.isPending}
+                        onChange={(event) => handleProfileSelect(user, event.target.value as Profile)}
+                      >
+                        {profileOptions.map((option) => (
+                          <option key={option} value={option}>{profileLabels[option]}</option>
+                        ))}
                       </Select>
                       {updateRole.isError && updateRole.variables.userId === user.id && (
                         <p role="alert" className="text-sm text-error">{updateRole.error.message}</p>

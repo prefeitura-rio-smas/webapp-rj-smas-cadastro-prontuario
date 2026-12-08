@@ -5,7 +5,7 @@ from datetime import date
 from math import isfinite
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, TypeAdapter, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, TypeAdapter, field_validator, model_validator
 
 from .forms import ACCOUNT_TYPES
 
@@ -101,6 +101,8 @@ class AdminUserCreate(BaseModel):
     email: EmailStr
     nome: str | None = Field(default=None, max_length=200)
     role: DbRole = "preenchedor"
+    perfil: Profile | None = None
+    org_id: int | None = Field(default=None, gt=0)
     password: str = Field(min_length=6, max_length=256)
 
 
@@ -321,7 +323,15 @@ class GestorCreate(BaseModel):
 class UserRoleUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    role: DbRole
+    role: DbRole | None = None
+    perfil: Profile | None = None
+    org_id: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def require_role_or_perfil(self) -> UserRoleUpdate:
+        if self.role is None and self.perfil is None:
+            raise ValueError("Informe role ou perfil.")
+        return self
 
 
 class UnitCreate(BaseModel):

@@ -472,3 +472,59 @@ def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch
             json={"email": "gestor@externo.org.br", "password": "NovaSenhaForte456!"},
         )
         assert new_login.status_code == 200, new_login.text
+
+        # Perfis separados na criação e alteração em /admin/users
+        org = api_client.post(
+            "/admin/orgs",
+            json={"nome": "Secretaria Perfis", "sigla": "SPER"},
+            headers=master_headers,
+        ).json()
+        assert api_client.post(
+            "/admin/users",
+            json={"email": "semorg@externo.org.br", "perfil": "gestor", "password": "123456"},
+            headers=master_headers,
+        ).status_code == 400
+
+        gestor_user = api_client.post(
+            "/admin/users",
+            json={"email": "gestor.sep@externo.org.br", "perfil": "gestor", "org_id": org["id"], "password": "123456"},
+            headers=master_headers,
+        )
+        assert gestor_user.status_code == 201, gestor_user.text
+        gdata = gestor_user.json()
+        assert gdata["perfil"] == "gestor"
+        assert [item["id"] for item in gdata["orgs"]] == [org["id"]]
+        assert gdata["orgaos_administrados"] == []
+
+        # Converte gestor -> admin_orgao reaproveitando o órgão e removendo papel de gestor
+        as_org_admin = api_client.patch(
+            f"/admin/users/{gdata['id']}",
+            json={"perfil": "admin_orgao"},
+            headers=master_headers,
+        )
+        assert as_org_admin.status_code == 200, as_org_admin.text
+        assert as_org_admin.json()["perfil"] == "admin_orgao"
+        assert [item["id"] for item in as_org_admin.json()["orgaos_administrados"]] == [org["id"]]
+        assert as_org_admin.json()["orgs"] == []
+
+        # Converte admin_orgao -> master (limpa vínculos) e depois -> preenchedor
+        as_master = api_client.patch(
+            f"/admin/users/{gdata['id']}",
+            json={"perfil": "master"},
+            headers=master_headers,
+        )
+        assert as_master.status_code == 200, as_master.text
+        assert as_master.json()["perfil"] == "master"
+        assert as_master.json()["role"] == "admin"
+        assert as_master.json()["orgaos_administrados"] == []
+
+        as_preenchedor = api_client.patch(
+            f"/admin/users/{gdata['id']}",
+            json={"perfil": "preenchedor"},
+            headers=master_headers,
+        )
+        assert as_preenchedor.status_code == 200, as_preenchedor.text
+        assert as_preenchedor.json()["perfil"] == "preenchedor"
+        assert as_preenchedor.json()["role"] == "preenchedor"
+        assert as_preenchedor.json()["orgs"] == []
+        assert as_preenchedor.json()["orgaos_administrados"] == []

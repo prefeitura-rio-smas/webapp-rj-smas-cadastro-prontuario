@@ -17,6 +17,7 @@ from ..schemas import (
     OrgCreate,
     OrgDetail,
     OrgUpdate,
+    Profile,
     ProfessionalType,
     ProfessionalTypeCreate,
     ProfessionalTypeUpdate,
@@ -473,6 +474,81 @@ def update_professional_type(
 _USER_ADMIN_COLUMNS = "id, email, nome, role, ativo, (password_hash IS NOT NULL) AS tem_senha"
 
 
+def _active_org_or_400(db, org_id: int) -> None:
+    row = db.execute("SELECT id, ativo FROM orgs WHERE id = ?", (org_id,)).fetchone()
+    if row is None or not row["ativo"]:
+        raise HTTPException(status_code=400, detail="orgao invalido ou inativo")
+
+
+def _apply_user_profile(db, user_id: int, perfil: Profile, org_id: int | None) -> None:
+    if perfil == "master":
+        db.execute("UPDATE users SET role = 'admin' WHERE id = ?", (user_id,))
+        db.execute("DELETE FROM org_admins WHERE user_id = ?", (user_id,))
+        db.execute("DELETE FROM user_orgs WHERE user_id = ?", (user_id,))
+        return
+
+    if perfil == "preenchedor":
+        db.execute("UPDATE users SET role = 'preenchedor' WHERE id = ?", (user_id,))
+        db.execute("DELETE FROM org_admins WHERE user_id = ?", (user_id,))
+        db.execute("DELETE FROM user_orgs WHERE user_id = ?", (user_id,))
+        return
+
+    target_org_ids: list[int] = []
+    if org_id is not None:
+        _active_org_or_400(db, org_id)
+        target_org_ids = [org_id]
+    else:
+        existing_admin = [
+            row["org_id"]
+            for row in db.execute(
+                """
+                SELECT a.org_id FROM org_admins a
+                JOIN orgs o ON o.id = a.org_id
+                WHERE a.user_id = ? AND o.ativo = 1
+                ORDER BY a.org_id
+                """,
+                (user_id,),
+            ).fetchall()
+        ]
+        existing_gestor = [
+            row["org_id"]
+            for row in db.execute(
+                """
+                SELECT uo.org_id FROM user_orgs uo
+                JOIN orgs o ON o.id = uo.org_id
+                WHERE uo.user_id = ? AND uo.ativo = 1 AND o.ativo = 1
+                ORDER BY uo.org_id
+                """,
+                (user_id,),
+            ).fetchall()
+        ]
+        target_org_ids = list(dict.fromkeys([*existing_admin, *existing_gestor]))
+
+    if not target_org_ids:
+        raise HTTPException(status_code=400, detail="selecione um orgao para o perfil")
+
+    db.execute("UPDATE users SET role = 'preenchedor' WHERE id = ?", (user_id,))
+    db.execute("DELETE FROM org_admins WHERE user_id = ?", (user_id,))
+    db.execute("DELETE FROM user_orgs WHERE user_id = ?", (user_id,))
+
+    if perfil == "admin_orgao":
+        for oid in target_org_ids:
+            db.execute(
+                "INSERT INTO org_admins (org_id, user_id) VALUES (?, ?) ON CONFLICT(org_id, user_id) DO NOTHING",
+                (oid, user_id),
+            )
+    else:
+        for oid in target_org_ids:
+            db.execute(
+                """
+                INSERT INTO user_orgs (user_id, org_id, papel, ativo)
+                VALUES (?, ?, 'gestor', 1)
+                ON CONFLICT(user_id, org_id) DO UPDATE SET papel = 'gestor', ativo = 1
+                """,
+                (user_id, oid),
+            )
+
+
 @router.get("/admin/users", response_model=list[AdminUser])
 def list_users(
     limit: int = Query(default=500, ge=1, le=500),
@@ -495,19 +571,29 @@ def create_user(
 ) -> AdminUser:
     email = str(payload.email).strip().lower()
     nome = payload.nome.strip() if payload.nome else None
+    perfil: Profile = payload.perfil or ("master" if payload.role == "admin" else "preenchedor")
+    if perfil in {"admin_orgao", "gestor"} and payload.org_id is None:
+        raise HTTPException(status_code=400, detail="selecione um orgao para o perfil")
     password_hash = hash_password(payload.password)
     try:
         with db:
             db.execute("BEGIN IMMEDIATE")
+            if payload.org_id is not None and perfil in {"admin_orgao", "gestor"}:
+                _active_org_or_400(db, payload.org_id)
+            db_role = "admin" if perfil == "master" else "preenchedor"
             cursor = db.execute(
                 "INSERT INTO users (email, nome, role, ativo, password_hash) VALUES (?, ?, ?, 1, ?)",
-                (email, nome, payload.role, password_hash),
+                (email, nome, db_role, password_hash),
             )
+            user_id = cursor.lastrowid
+            assert user_id is not None
+            if perfil in {"admin_orgao", "gestor"}:
+                _apply_user_profile(db, user_id, perfil, payload.org_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="usuario ja cadastrado") from exc
 
     row = db.execute(
-        f"SELECT {_USER_ADMIN_COLUMNS} FROM users WHERE id = ?", (cursor.lastrowid,)
+        f"SELECT {_USER_ADMIN_COLUMNS} FROM users WHERE id = ?", (user_id,)
     ).fetchone()
     return _admin_users(db, [row])[0]
 
@@ -542,7 +628,9 @@ def update_user_role(
     user: dict = Depends(require_admin),
     db=Depends(get_db),
 ) -> AdminUser:
-    if user_id == user["id"] and payload.role != "admin":
+    target_role = ("admin" if payload.perfil == "master" else "preenchedor") if payload.perfil is not None else payload.role
+    assert target_role is not None
+    if user_id == user["id"] and target_role != "admin":
         raise HTTPException(status_code=400, detail="nao pode rebaixar a si mesmo")
 
     with db:
@@ -553,14 +641,17 @@ def update_user_role(
         if row is None:
             raise HTTPException(status_code=404, detail="usuario nao encontrado")
 
-        if row["role"] == "admin" and payload.role != "admin":
+        if row["role"] == "admin" and target_role != "admin":
             active_admins = db.execute(
                 "SELECT COUNT(*) AS total FROM users WHERE role = 'admin' AND ativo = 1"
             ).fetchone()["total"]
             if active_admins <= 1:
                 raise HTTPException(status_code=400, detail="nao pode remover o ultimo administrador ativo")
 
-        db.execute("UPDATE users SET role = ? WHERE id = ?", (payload.role, user_id))
+        if payload.perfil is not None:
+            _apply_user_profile(db, user_id, payload.perfil, payload.org_id)
+        else:
+            db.execute("UPDATE users SET role = ? WHERE id = ?", (target_role, user_id))
 
     row = db.execute(
         f"SELECT {_USER_ADMIN_COLUMNS} FROM users WHERE id = ?", (user_id,)

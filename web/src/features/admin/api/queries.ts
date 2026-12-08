@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api-client';
-import type { AdminUser, DbRole, Gestor, Org, OrgDetail } from '@/types/api';
+import type { AdminUser, Gestor, Org, OrgDetail, Profile } from '@/types/api';
 
 // Default page size of GET /admin/users.
 export const ADMIN_USERS_PAGE_LIMIT = 500;
@@ -88,11 +88,11 @@ export function useAdminUsers(token: string | null) {
 export function useUpdateUserRole(token: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ userId, role }: { userId: number; role: DbRole }) =>
+    mutationFn: ({ userId, perfil, org_id }: { userId: number; perfil: Profile; org_id?: number }) =>
       apiFetch<AdminUser>(`/admin/users/${userId}`, {
         token,
         method: 'PATCH',
-        body: { role },
+        body: org_id ? { perfil, org_id } : { perfil },
       }),
     onSuccess: async (updated) => {
       const queryKey = ['admin-users', token];
@@ -108,8 +108,18 @@ export function useUpdateUserRole(token: string | null) {
 export function useCreateUser(token: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { email: string; nome?: string; role: DbRole; password: string }) =>
-      apiFetch<AdminUser>('/admin/users', { token, method: 'POST', body }),
+    mutationFn: ({ email, nome, perfil, org_id, password }: {
+      email: string;
+      nome?: string;
+      perfil: Profile;
+      org_id?: number;
+      password: string;
+    }) =>
+      apiFetch<AdminUser>('/admin/users', {
+        token,
+        method: 'POST',
+        body: { email, nome, perfil, ...(org_id ? { org_id } : {}), password },
+      }),
     onSuccess: async (created) => {
       const queryKey = ['admin-users', token];
       await queryClient.cancelQueries({ queryKey });
