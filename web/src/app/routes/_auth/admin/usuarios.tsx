@@ -21,6 +21,7 @@ import {
 import { orgCardLink } from '@/features/admin/org-card';
 import { RequireRole } from '@/features/auth/require-role';
 import { useAuth } from '@/features/auth/auth-provider';
+import { cpfDigits, isValidCpf } from '@/features/requests/cpf';
 import { normalizeSearch } from '@/lib/utils';
 import type { AdminUser, Profile } from '@/types/api';
 
@@ -61,7 +62,7 @@ function AdminUsersPage() {
   const [newName, setNewName] = useState('');
   const [newProfile, setNewProfile] = useState<Profile>('preenchedor');
   const [newOrgId, setNewOrgId] = useState('');
-  const [newPassword, setNewPassword] = useState('');
+  const [newCpf, setNewCpf] = useState('');
   const [createFeedback, setCreateFeedback] = useState<string | null>(null);
 
   const [pendingProfile, setPendingProfile] = useState<{ userId: number; perfil: Profile; orgId: string } | null>(null);
@@ -78,12 +79,13 @@ function AdminUsersPage() {
   ));
 
   const newNeedsOrg = profileNeedsOrg(newProfile);
+  const newCpfValid = isValidCpf(newCpf);
 
   async function handleCreateUser(event: FormEvent) {
     event.preventDefault();
     setCreateFeedback(null);
     const email = newEmail.trim();
-    if (!email || newPassword.length < 6) return;
+    if (!email || !newCpfValid) return;
     if (newNeedsOrg && !newOrgId) return;
     try {
       await createUser.mutateAsync({
@@ -91,14 +93,14 @@ function AdminUsersPage() {
         nome: newName.trim() || undefined,
         perfil: newProfile,
         org_id: newNeedsOrg ? Number(newOrgId) : undefined,
-        password: newPassword,
+        cpf: cpfDigits(newCpf),
       });
       setNewEmail('');
       setNewName('');
       setNewProfile('preenchedor');
       setNewOrgId('');
-      setNewPassword('');
-      setCreateFeedback('Usuário criado com sucesso.');
+      setNewCpf('');
+      setCreateFeedback('Usuário criado! A senha temporária são os 6 primeiros dígitos do CPF.');
     } catch {
       // erro exibido via createUser.error
     }
@@ -182,16 +184,20 @@ function AdminUsersPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="new-user-password">Senha inicial</Label>
+              <Label htmlFor="new-user-cpf">CPF (gera senha temporária)</Label>
               <Input
-                id="new-user-password"
-                type="password"
-                minLength={6}
-                placeholder="Mínimo 6 caracteres"
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
+                id="new-user-cpf"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Somente números (11 dígitos)"
+                value={newCpf}
+                onChange={(event) => setNewCpf(cpfDigits(event.target.value))}
                 required
               />
+              {newCpf.length > 0 && !newCpfValid && (
+                <p className="text-xs text-error">Informe um CPF válido.</p>
+              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="new-user-profile">Perfil inicial</Label>
@@ -232,12 +238,15 @@ function AdminUsersPage() {
             <div className="flex flex-wrap items-center gap-3 md:col-span-2 lg:col-span-4">
               <Button
                 type="submit"
-                disabled={createUser.isPending || newPassword.length < 6 || !newEmail.trim() || (newNeedsOrg && !newOrgId)}
+                disabled={createUser.isPending || !newCpfValid || !newEmail.trim() || (newNeedsOrg && !newOrgId)}
               >
                 {createUser.isPending ? 'Criando…' : 'Criar usuário'}
               </Button>
-              {createFeedback && <p role="status" className="text-sm text-success">{createFeedback}</p>}
-              {createUser.isError && <p role="alert" className="text-sm text-error">{createUser.error.message}</p>}
+              <p className="text-xs text-muted">
+                Senha temporária automática: 6 primeiros dígitos do CPF (troca obrigatória no 1º login).
+              </p>
+              {createFeedback && <p role="status" className="w-full text-sm text-success">{createFeedback}</p>}
+              {createUser.isError && <p role="alert" className="w-full text-sm text-error">{createUser.error.message}</p>}
             </div>
           </form>
         </CardContent>
@@ -290,7 +299,13 @@ function AdminUsersPage() {
                       {user.tem_senha !== undefined && (
                         <>
                           {' · '}
-                          <span>{user.tem_senha ? 'Senha definida' : 'Sem senha'}</span>
+                          <span>
+                            {user.must_change_password
+                              ? 'Senha temporária (1º acesso pendente)'
+                              : user.tem_senha
+                                ? 'Senha definida'
+                                : 'Sem senha'}
+                          </span>
                         </>
                       )}
                     </p>

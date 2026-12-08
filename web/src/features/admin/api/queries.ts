@@ -108,17 +108,17 @@ export function useUpdateUserRole(token: string | null) {
 export function useCreateUser(token: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ email, nome, perfil, org_id, password }: {
+    mutationFn: ({ email, nome, perfil, org_id, cpf }: {
       email: string;
       nome?: string;
       perfil: Profile;
       org_id?: number;
-      password: string;
+      cpf: string;
     }) =>
       apiFetch<AdminUser>('/admin/users', {
         token,
         method: 'POST',
-        body: { email, nome, perfil, ...(org_id ? { org_id } : {}), password },
+        body: { email, nome, perfil, ...(org_id ? { org_id } : {}), cpf },
       }),
     onSuccess: async (created) => {
       const queryKey = ['admin-users', token];

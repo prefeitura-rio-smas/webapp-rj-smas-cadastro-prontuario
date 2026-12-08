@@ -1,5 +1,5 @@
 import { Link, useMatchRoute, useRouter } from '@tanstack/react-router';
-import { Home, KeyRound, LogOut, Menu, Plus, X } from 'lucide-react';
+import { Compass, Home, KeyRound, LogOut, Menu, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { InstitutionalLogo } from '@/components/institutional-logo';
@@ -10,6 +10,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/features/auth/auth-provider';
+import {
+  ForcePasswordChangeScreen,
+  PasswordStrengthChecklist,
+} from '@/features/auth/force-password-change';
+import { evaluatePasswordStrength } from '@/features/auth/password-strength';
+import { GuidedTourDialog } from '@/features/onboarding/guided-tour';
 import { InstallAppButton } from '@/features/pwa/install-app-button';
 import { apiFetch } from '@/lib/api-client';
 import type { Me, Role } from '@/types/api';
@@ -52,6 +58,8 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const matchRoute = useMatchRoute();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourDismissed, setTourDismissed] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -80,8 +88,8 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
     event.preventDefault();
     setPasswordError(null);
     setPasswordSuccess(false);
-    if (!currentPassword || newPassword.length < 6) {
-      setPasswordError('Informe a senha atual e uma nova senha com pelo menos 6 caracteres.');
+    if (!currentPassword || !evaluatePasswordStrength(newPassword).isStrong) {
+      setPasswordError('Informe a senha atual e uma nova senha forte.');
       return;
     }
     setPasswordSaving(true);
@@ -107,6 +115,12 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
       <p className="text-muted">{me.perfil === 'admin_orgao' ? 'Administrador de órgão' : roleLabels[me.role]}</p>
     </div>
   );
+
+  if (me.must_change_password) {
+    return <ForcePasswordChangeScreen />;
+  }
+
+  const showTour = tourOpen || (me.onboarding_completed === false && !tourDismissed);
 
   return (
     <div className="flex min-h-dvh flex-col" onKeyDown={(event) => {
@@ -186,21 +200,32 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               {user && (
                 <>
                   {token && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="justify-start px-2 lg:justify-center"
-                      onClick={() => {
-                        setPasswordError(null);
-                        setPasswordSuccess(false);
-                        setCurrentPassword('');
-                        setNewPassword('');
-                        setPasswordModalOpen(true);
-                      }}
-                    >
-                      <KeyRound className="size-4" aria-hidden="true" />
-                      Alterar senha
-                    </Button>
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start px-2 lg:justify-center"
+                        onClick={() => setTourOpen(true)}
+                      >
+                        <Compass className="size-4" aria-hidden="true" />
+                        Tour
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start px-2 lg:justify-center"
+                        onClick={() => {
+                          setPasswordError(null);
+                          setPasswordSuccess(false);
+                          setCurrentPassword('');
+                          setNewPassword('');
+                          setPasswordModalOpen(true);
+                        }}
+                      >
+                        <KeyRound className="size-4" aria-hidden="true" />
+                        Alterar senha
+                      </Button>
+                    </>
                   )}
                   <Button variant="ghost" size="sm" className="justify-start px-2 lg:justify-center" onClick={() => void signOut()}>
                     <LogOut className="size-4" aria-hidden="true" />
@@ -248,20 +273,25 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
                   id="own-new-password"
                   type="password"
                   autoComplete="new-password"
-                  minLength={6}
-                  placeholder="Mínimo 6 caracteres"
+                  minLength={8}
+                  placeholder="Digite uma senha forte"
                   value={newPassword}
                   onChange={(event) => setNewPassword(event.target.value)}
                   required
                 />
               </div>
+              <PasswordStrengthChecklist password={newPassword} />
               {passwordError && <p role="alert" className="rounded-lg bg-error-soft p-2.5 text-sm text-error">{passwordError}</p>}
               {passwordSuccess && <p role="status" className="rounded-lg bg-success-soft p-2.5 text-sm text-success">Senha alterada com sucesso.</p>}
               <div className="flex justify-end gap-2 pt-1">
                 <Button type="button" variant="outline" size="sm" onClick={() => setPasswordModalOpen(false)}>
                   Fechar
                 </Button>
-                <Button type="submit" size="sm" disabled={passwordSaving || newPassword.length < 6 || !currentPassword}>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={passwordSaving || !evaluatePasswordStrength(newPassword).isStrong || !currentPassword}
+                >
                   {passwordSaving ? 'Salvando…' : 'Salvar nova senha'}
                 </Button>
               </div>
@@ -269,6 +299,15 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </div>
         </div>
       )}
+      <GuidedTourDialog
+        me={me}
+        token={token}
+        open={showTour}
+        onClose={() => {
+          setTourOpen(false);
+          setTourDismissed(true);
+        }}
+      />
     </div>
   );
 }

@@ -529,7 +529,7 @@ def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch
         assert as_preenchedor.json()["orgs"] == []
         assert as_preenchedor.json()["orgaos_administrados"] == []
 
-        # Usuário altera a própria senha via /auth/change-password
+        # Usuário altera a própria senha via /auth/change-password (exige senha forte)
         g_login = api_client.post(
             "/auth/password",
             json={"email": "gestor.sep@externo.org.br", "password": "123456"},
@@ -538,18 +538,56 @@ def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch
         g_headers = {"Authorization": f"Bearer {g_login.json()['token']}"}
         assert api_client.post(
             "/auth/change-password",
-            json={"current_password": "errada", "new_password": "nova654321"},
+            json={"current_password": "errada", "new_password": "Nova@654321"},
             headers=g_headers,
         ).status_code == 400
         assert api_client.post(
             "/auth/change-password",
-            json={"current_password": "123456", "new_password": "nova654321"},
+            json={"current_password": "123456", "new_password": "fraca123"},
+            headers=g_headers,
+        ).status_code == 400
+        assert api_client.post(
+            "/auth/change-password",
+            json={"current_password": "123456", "new_password": "Nova@654321"},
             headers=g_headers,
         ).status_code == 204
         assert api_client.post(
             "/auth/password",
-            json={"email": "gestor.sep@externo.org.br", "password": "nova654321"},
+            json={"email": "gestor.sep@externo.org.br", "password": "Nova@654321"},
         ).status_code == 200
+
+        # Criação com CPF: senha temporária = 6 primeiros dígitos, força troca e oferece tour
+        cpf_user = api_client.post(
+            "/admin/users",
+            json={
+                "email": "primeiro.acesso@externo.org.br",
+                "nome": "Primeiro Acesso",
+                "perfil": "gestor",
+                "org_id": org["id"],
+                "cpf": "529.982.247-25",
+            },
+            headers=master_headers,
+        )
+        assert cpf_user.status_code == 201, cpf_user.text
+        assert cpf_user.json()["must_change_password"] is True
+        first_login = api_client.post(
+            "/auth/password",
+            json={"email": "primeiro.acesso@externo.org.br", "password": "529982"},
+        )
+        assert first_login.status_code == 200, first_login.text
+        first_headers = {"Authorization": f"Bearer {first_login.json()['token']}"}
+        first_me = api_client.get("/me", headers=first_headers).json()
+        assert first_me["must_change_password"] is True
+        assert first_me["onboarding_completed"] is False
+        assert api_client.post(
+            "/auth/change-password",
+            json={"current_password": "529982", "new_password": "Forte@2026"},
+            headers=first_headers,
+        ).status_code == 204
+        assert api_client.post("/me/onboarding", headers=first_headers).status_code == 204
+        updated_me = api_client.get("/me", headers=first_headers).json()
+        assert updated_me["must_change_password"] is False
+        assert updated_me["onboarding_completed"] is True
 
         # Master desativa (revoga sessão) e depois exclui o usuário
         deactivated = api_client.patch(

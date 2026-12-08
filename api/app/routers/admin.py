@@ -473,7 +473,7 @@ def update_professional_type(
     return dict(row)
 
 
-_USER_ADMIN_COLUMNS = "id, email, nome, role, ativo, (password_hash IS NOT NULL) AS tem_senha"
+_USER_ADMIN_COLUMNS = "id, email, nome, role, ativo, (password_hash IS NOT NULL) AS tem_senha, must_change_password"
 
 
 def _active_org_or_400(db, org_id: int) -> None:
@@ -576,7 +576,18 @@ def create_user(
     perfil: Profile = payload.perfil or ("master" if payload.role == "admin" else "preenchedor")
     if perfil in {"admin_orgao", "gestor"} and payload.org_id is None:
         raise HTTPException(status_code=400, detail="selecione um orgao para o perfil")
-    password_hash = hash_password(payload.password)
+
+    if payload.cpf:
+        raw_password = payload.cpf[:6]
+        must_change = 1
+        onboarding_done = 0
+    else:
+        assert payload.password is not None
+        raw_password = payload.password
+        must_change = 0
+        onboarding_done = 1
+
+    password_hash = hash_password(raw_password)
     try:
         with db:
             db.execute("BEGIN IMMEDIATE")
@@ -584,8 +595,11 @@ def create_user(
                 _active_org_or_400(db, payload.org_id)
             db_role = "admin" if perfil == "master" else "preenchedor"
             cursor = db.execute(
-                "INSERT INTO users (email, nome, role, ativo, password_hash) VALUES (?, ?, ?, 1, ?)",
-                (email, nome, db_role, password_hash),
+                """
+                INSERT INTO users (email, nome, role, ativo, password_hash, cpf, must_change_password, onboarding_completed)
+                VALUES (?, ?, ?, 1, ?, ?, ?, ?)
+                """,
+                (email, nome, db_role, password_hash, payload.cpf, must_change, onboarding_done),
             )
             user_id = cursor.lastrowid
             assert user_id is not None
@@ -613,7 +627,11 @@ def set_user_password(
         row = db.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="usuario nao encontrado")
-        db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+        must_change = 1 if user_id != user["id"] else 0
+        db.execute(
+            "UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?",
+            (password_hash, must_change, user_id),
+        )
         if user_id != user["id"]:
             db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 

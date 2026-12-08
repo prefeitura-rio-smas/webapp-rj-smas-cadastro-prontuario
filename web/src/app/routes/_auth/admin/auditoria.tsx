@@ -25,7 +25,7 @@ export const Route = createFileRoute('/_auth/admin/auditoria')({
 type AuditTab = 'eventos' | 'exportacoes';
 
 const eventTypeLabels: Record<string, string> = {
-  create: 'Criação',
+  criada: 'Criação',
   status: 'Alteração de status',
   lgpd_anonymize: 'Anonimização LGPD',
 };
@@ -48,7 +48,7 @@ function parseJson(raw: string | null): { status?: string; obs?: string | null }
 
 function describeEvent(event: AuditEventRecord): string {
   if (event.tipo === 'lgpd_anonymize') return 'Dados pessoais anonimizados (LGPD Art. 18)';
-  if (event.tipo === 'create') return 'Solicitação criada';
+  if (event.tipo === 'criada' || event.tipo === 'create') return 'Solicitação criada';
   const before = parseJson(event.antes);
   const after = parseJson(event.depois);
   if (before?.status && after?.status) {

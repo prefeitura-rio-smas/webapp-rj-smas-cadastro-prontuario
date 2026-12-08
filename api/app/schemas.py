@@ -43,6 +43,8 @@ class Me(BaseModel):
     perfil: Profile
     orgaos_administrados: list[OrgMembership]
     pode_solicitar_para_qualquer_orgao: bool
+    must_change_password: bool = False
+    onboarding_completed: bool = True
 
 
 class Org(BaseModel):
@@ -90,9 +92,24 @@ class AdminUser(BaseModel):
     role: DbRole
     ativo: bool
     tem_senha: bool = False
+    must_change_password: bool = False
     orgs: list[OrgMembership]
     perfil: Profile
     orgaos_administrados: list[OrgMembership]
+
+
+def _validate_cpf_digits(value: str) -> str:
+    cpf = value.strip()
+    if not re.fullmatch(r"(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})", cpf):
+        raise ValueError("CPF inválido.")
+    digits = [int(digit) for digit in cpf if digit not in ".-"]
+    if len(set(digits)) == 1:
+        raise ValueError("CPF inválido.")
+    for length in (9, 10):
+        total = sum(digit * (length + 1 - index) for index, digit in enumerate(digits[:length]))
+        if (total * 10 % 11) % 10 != digits[length]:
+            raise ValueError("CPF inválido.")
+    return "".join(str(d) for d in digits)
 
 
 class AdminUserCreate(BaseModel):
@@ -103,7 +120,21 @@ class AdminUserCreate(BaseModel):
     role: DbRole = "preenchedor"
     perfil: Profile | None = None
     org_id: int | None = Field(default=None, gt=0)
-    password: str = Field(min_length=6, max_length=256)
+    cpf: str | None = Field(default=None, max_length=20)
+    password: str | None = Field(default=None, min_length=6, max_length=256)
+
+    @field_validator("cpf")
+    @classmethod
+    def validate_user_cpf(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _validate_cpf_digits(value)
+
+    @model_validator(mode="after")
+    def require_cpf_or_password(self) -> AdminUserCreate:
+        if not self.cpf and not self.password:
+            raise ValueError("Informe o CPF ou a senha inicial.")
+        return self
 
 
 class UserPasswordUpdate(BaseModel):

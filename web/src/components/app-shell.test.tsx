@@ -838,3 +838,29 @@ it('redireciona /painel para o Painel Master quando autenticado e mantém Iníci
   const nav = within(await screen.findByRole('navigation', { name: 'Navegação principal' }));
   expect(nav.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/cadastro');
 });
+
+it('força criação de senha forte no primeiro login e oferece tour guiado após concluir', async () => {
+  const user = userEvent.setup();
+  const queryClient = createTestQueryClient();
+  queryClient.setQueryData(['requests', 'token-gestor'], []);
+
+  renderSession(
+    { role: 'gestor', perfil: 'gestor', orgs: [managedOrg], must_change_password: true, onboarding_completed: false } as Parameters<typeof renderSession>[0],
+    '/',
+    queryClient,
+    'token-gestor',
+  );
+  expect(await screen.findByRole('heading', { name: 'Crie sua senha forte' })).toBeVisible();
+  expect(screen.queryByRole('navigation', { name: 'Navegação principal' })).not.toBeInTheDocument();
+
+  cleanup();
+  renderSession(
+    { role: 'gestor', perfil: 'gestor', orgs: [managedOrg], must_change_password: false, onboarding_completed: false } as Parameters<typeof renderSession>[0],
+    '/',
+    queryClient,
+    'token-gestor',
+  );
+  expect(await screen.findByRole('heading', { name: 'Bem-vindo ao painel!' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Iniciar tour' }));
+  expect(await screen.findByRole('heading', { name: 'Bem-vindo ao Painel do Gestor' })).toBeVisible();
+});

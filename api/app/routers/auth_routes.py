@@ -13,6 +13,7 @@ from ..auth import (
     get_current_user,
     hash_password,
     revoke_session,
+    validate_strong_password,
     verify_google_credential,
     verify_password,
     verify_workspace_ticket,
@@ -106,7 +107,7 @@ def login_workspace_ticket(
 
 class ChangePasswordIn(BaseModel):
     current_password: str = Field(min_length=1, max_length=256)
-    new_password: str = Field(min_length=6, max_length=256)
+    new_password: str = Field(min_length=8, max_length=256)
 
 
 @router.post("/change-password", status_code=204)
@@ -116,17 +117,23 @@ def change_password(
     user: dict = Depends(get_current_user),
     connection: sqlite3.Connection = Depends(get_db),
 ) -> None:
-    """Permite que o usuário autenticado altere a própria senha e revoga outras sessões."""
+    """Permite que o usuário autenticado altere a própria senha para uma senha forte."""
     row = connection.execute(
         "SELECT id, password_hash FROM users WHERE id = ?",
         (user["id"],),
     ).fetchone()
     if row is None or not verify_password(body.current_password, row["password_hash"]):
         raise HTTPException(status_code=400, detail="senha atual incorreta")
+    if body.new_password == body.current_password:
+        raise HTTPException(status_code=400, detail="a nova senha deve ser diferente da senha atual")
+    validate_strong_password(body.new_password)
     new_hash = hash_password(body.new_password)
     current_token = authorization[7:].strip() if authorization.startswith("Bearer ") else ""
     with connection:
-        connection.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_hash, user["id"]))
+        connection.execute(
+            "UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?",
+            (new_hash, user["id"]),
+        )
         if current_token:
             connection.execute(
                 "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",

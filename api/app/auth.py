@@ -36,6 +36,20 @@ _SCRYPT_P = 1
 _SCRYPT_DKLEN = 32
 
 
+def validate_strong_password(password: str) -> None:
+    if (
+        len(password) < 8
+        or not re.search(r"[A-Z]", password)
+        or not re.search(r"[a-z]", password)
+        or not re.search(r"[0-9]", password)
+        or not re.search(r"[^A-Za-z0-9]", password)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="a senha deve ter pelo menos 8 caracteres, incluindo maiuscula, minuscula, numero e caractere especial",
+        )
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     derived = hashlib.scrypt(
@@ -356,6 +370,8 @@ def get_current_user(
         "orgaos_administrados": administered,
         "pode_solicitar_para_qualquer_orgao": db_role == "admin" or not has_direct_gestor_role,
         "perfil": effective_profile(db_role, administrates=bool(administered), manages=has_direct_gestor_role),
+        "must_change_password": bool(user["must_change_password"]) if "must_change_password" in user.keys() else False,
+        "onboarding_completed": bool(user["onboarding_completed"]) if "onboarding_completed" in user.keys() else True,
     }
 
 
