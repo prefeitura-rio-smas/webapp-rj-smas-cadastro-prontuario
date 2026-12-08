@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { apiFetch } from '@/lib/api-client';
 import type { Gestor } from '@/types/api';
 
-export function OrgAdmins({ orgId, token }: { orgId: number; token: string }) {
+export function OrgAdmins({ orgId, token }: { orgId: number; token: string | null }) {
   const [email, setEmail] = useState('');
   const client = useQueryClient();
   const key = ['org-admins', orgId, token];

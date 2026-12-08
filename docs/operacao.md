@@ -50,9 +50,9 @@ systemd: cadastro-backup@staging.timer / cadastro-backup@prod.timer (a cada 6 ho
 ```
 
 A origem pública (`https://smas.enzostana.space` em staging) deve constar em *Origens JavaScript
-autorizadas* do cliente OAuth no Google Cloud Console e em `CADASTRO_CORS_ORIGINS`. Tanto o cadastro
-quanto o painel exigem login com conta `@prefeitura.rio` (no painel, com tela de login para seleção
-de conta).
+autorizadas* do cliente OAuth no Google Cloud Console e em `CADASTRO_CORS_ORIGINS`. O acesso aberto
+ao painel (sem login) só funciona fora de produção: com `CADASTRO_ENV=production` a API exige login
+Google em `/api/admin/*`, `/api/requests` e exportações.
 
 ### Deploy automatizado via GitHub Actions
 

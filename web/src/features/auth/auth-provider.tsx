@@ -21,7 +21,7 @@ type AuthContextValue = {
   isGoogleConfigured: boolean;
   oneTapFallback: boolean;
   rejectedEmail: string | null;
-  promptGoogle: (button?: HTMLElement | null, options?: { autoSelect?: boolean }) => Promise<void>;
+  promptGoogle: (button?: HTMLElement | null) => Promise<void>;
   exchangeWorkspaceTicket: (ticket: string) => Promise<void>;
   loginWithEmail: (email: string) => Promise<void>;
   clearRejection: () => void;
@@ -177,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
   }, []);
 
-  const promptGoogle = useCallback(async (button?: HTMLElement | null, options?: { autoSelect?: boolean }) => {
+  const promptGoogle = useCallback(async (button?: HTMLElement | null) => {
     if (!isOneTapConfigured) {
       setError('O login institucional ainda não está configurado neste ambiente.');
       return;
@@ -187,7 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const google = await startOneTap(
         (credential) => void exchangeCredential(credential),
         {
-          autoSelect: options?.autoSelect ?? (rejectedEmail === null),
+          autoSelect: rejectedEmail === null,
           onFallback: () => setOneTapFallback(true),
         },
       );
@@ -211,8 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // a sessão local já foi removida
       }
     }
-    const target = window.location.pathname.startsWith('/cadastro') ? '/cadastro' : '/painel';
-    window.location.assign(target);
+    window.location.assign('/cadastro');
   }, [token, clearSession]);
 
   const value = useMemo<AuthContextValue>(

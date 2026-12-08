@@ -9,6 +9,7 @@ import { useAuth } from '@/features/auth/auth-provider';
 import { DomainWarningDialog } from '@/features/auth/domain-warning-dialog';
 import { EmailEntry } from '@/features/auth/email-entry';
 import { cancelOneTap } from '@/features/auth/one-tap';
+import { resolvePanelMe } from '@/features/auth/panel-access';
 import { InstallAppButton } from '@/features/pwa/install-app-button';
 import type { Role } from '@/types/api';
 
@@ -36,7 +37,7 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
   useEffect(() => {
     if (!waiting || !isGoogleConfigured) return;
     const target = rejectedEmail !== null ? dialogButton.current : button.current;
-    void promptGoogle(target, { autoSelect: false });
+    void promptGoogle(target);
     return () => cancelOneTap();
   }, [waiting, isGoogleConfigured, rejectedEmail, promptGoogle]);
 
@@ -71,9 +72,7 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
             </div>
           </div>
           <p className="text-sm leading-relaxed text-muted">
-            {isGoogleConfigured
-              ? 'Selecione sua conta oficial @prefeitura.rio para acessar o painel.'
-              : 'Informe seu e-mail @prefeitura.rio.'}
+            {isGoogleConfigured ? 'Entre com sua conta oficial @prefeitura.rio.' : 'Informe seu e-mail @prefeitura.rio.'}
           </p>
           {!canSignIn && (
             <p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">
@@ -111,7 +110,8 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
 
 export function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const { me } = useAuth();
+  const panelMe = resolvePanelMe(me);
 
-  if (!me || !roles.includes(me.role)) return <AccessDenied />;
+  if (!roles.includes(panelMe.role)) return <AccessDenied />;
   return <>{children}</>;
 }

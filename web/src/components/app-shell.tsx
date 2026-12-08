@@ -69,7 +69,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
 
   const account = (
     <div className="min-w-0 text-xs lg:max-w-56 lg:text-right">
-      <p className="font-medium wrap-anywhere text-ink">{user?.email}</p>
+      <p className="font-medium wrap-anywhere text-ink">{user?.email ?? 'Acesso livre'}</p>
       <p className="text-muted">{me.perfil === 'admin_orgao' ? 'Administrador de órgão' : roleLabels[me.role]}</p>
     </div>
   );

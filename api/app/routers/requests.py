@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 
-from ..auth import can_access_request, get_current_user, request_org_ids, user_can_administer_org
+from ..auth import can_access_request, get_current_user, get_panel_user, request_org_ids, user_can_administer_org
 from ..completion_mail import enqueue_completion_mail
 from ..db import get_db
 from ..schemas import RequestCreate, RequestOut, StatusUpdate
@@ -273,7 +273,7 @@ def list_requests(
     status: str | None = Query(default=None),
     since: str | None = Query(default=None),
     until: str | None = Query(default=None),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_panel_user),
     db=Depends(get_db),
 ) -> list[RequestOut]:
     scope = _build_requests_scope(user, org_id=org_id, status=status, since=since, until=until)
@@ -295,7 +295,7 @@ def export_requests(
     status: str | None = Query(default=None),
     since: str | None = Query(default=None),
     until: str | None = Query(default=None),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_panel_user),
     db=Depends(get_db),
 ) -> Response:
     scope = _build_requests_scope(user, org_id=org_id, status=status, since=since, until=until)
@@ -352,7 +352,7 @@ def export_requests(
 @router.get("/requests/{request_id}", response_model=RequestOut)
 def get_request(
     request_id: int,
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_panel_user),
     db=Depends(get_db),
 ) -> RequestOut:
     row = db.execute(f"{_SELECT} WHERE r.id = ?", (request_id,)).fetchone()
@@ -369,7 +369,7 @@ def get_request(
 def update_request_status(
     request_id: int,
     payload: StatusUpdate,
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_panel_user),
     db=Depends(get_db),
 ) -> RequestOut:
     with db:

@@ -11,6 +11,7 @@ import { ADMIN_USERS_PAGE_LIMIT, useAdminUsers, useUpdateUserRole } from '@/feat
 import { orgCardLink } from '@/features/admin/org-card';
 import { RequireRole } from '@/features/auth/require-role';
 import { useAuth } from '@/features/auth/auth-provider';
+import { resolvePanelToken } from '@/features/auth/panel-access';
 import { normalizeSearch } from '@/lib/utils';
 import type { Profile } from '@/types/api';
 
@@ -26,9 +27,10 @@ const profileLabels: Record<Profile, string> = {
 };
 
 function AdminUsersPage() {
-  const { token } = useAuth();
-  const users = useAdminUsers(token);
-  const updateRole = useUpdateUserRole(token);
+  const { me, token } = useAuth();
+  const panelToken = resolvePanelToken(me, token);
+  const users = useAdminUsers(panelToken);
+  const updateRole = useUpdateUserRole(panelToken);
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState('');
   const [situation, setSituation] = useState('');

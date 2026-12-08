@@ -34,7 +34,7 @@ VPS — Cloudflare Tunnel / Caddy TLS (`smas.enzostana.space`)
 | Tema | Decisão |
 |---|---|
 | Frontend | React 19 + Vite + TypeScript + TanStack Router file-based + TanStack Query + Zod/RHF + Tailwind + PWA instalável leve (`sw.js` ignora `/api/*` e nunca faz cache de PII), servido pelo próprio FastAPI na VPS via `CADASTRO_WEB_DIST`. |
-| Links cadastro × painel | Mesmo domínio na VPS com dois links diretos: `/cadastro` (formulário de solicitação) e `/painel` (ou `/`, painel administrativo e gestão com tela de login para seleção de conta `@prefeitura.rio`). |
+| Links cadastro × painel | Mesmo domínio na VPS com dois links diretos: `/cadastro` (formulário de solicitação) e `/painel` (ou `/`, painel administrativo e gestão). O acesso aberto ao painel só existe fora de produção. |
 | Backend | FastAPI + SQLite (WAL, 1 worker) na VPS atrás de Cloudflare Tunnel / Caddy TLS, servindo a SPA na raiz e a API em `/api/*` na mesma origem (zero CORS entre front e API). |
 | Auth | Google Identity Services (One Tap) com verificação de ID token (`google-auth`) e restrição `@prefeitura.rio` no backend + sessões opacas (hash SHA-256 no SQLite). Nenhum segredo ou API key estática no bundle do front. |
 | Banco | SQLite WAL é a fonte oficial (sem espelhamento em Google Sheets); migrações versionadas com checksum SHA-256, views read-only, exportação CSV/JSON com RBAC e backup automático criptografado (`age` + `rclone`). |

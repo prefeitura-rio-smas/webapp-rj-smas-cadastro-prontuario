@@ -9,7 +9,7 @@ import { apiFetch } from '@/lib/api-client';
 import { hasOptions, optionalFields, optionalFieldLabels, questionTypes, smasFields, type Answer, type PublishedForm, type Question } from './model';
 import { QuestionInput } from './question-input';
 
-export function FormEditor({ orgId, token, master, active = true }: { orgId: number; token: string; master: boolean; active?: boolean }) {
+export function FormEditor({ orgId, token, master, active = true }: { orgId: number; token: string | null; master: boolean; active?: boolean }) {
   const path = `/orgs/${orgId}/form`;
   const client = useQueryClient();
   const draft = useQuery({
