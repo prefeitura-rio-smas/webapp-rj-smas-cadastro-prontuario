@@ -93,14 +93,9 @@ export interface DbStatusSummary {
   schema_version: string | null;
   db_size_bytes: number;
   wal_size_bytes: number;
-  counts: {
-    orgs: number;
-    users: number;
-    requests: number;
-    request_events: number;
-    completion_mail_pending: number;
-    completion_mail_review: number;
-  };
+  orgs_ativas: number;
+  requests_total: number;
+  mail_queue: Record<string, number>;
 }
 
 export interface RequestRecord {

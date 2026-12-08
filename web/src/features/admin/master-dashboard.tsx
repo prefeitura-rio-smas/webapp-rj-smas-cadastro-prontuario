@@ -104,11 +104,11 @@ export function MasterDashboard({ token }: { token: string | null }) {
             </div>
             <div className="rounded-lg bg-surface-muted p-3">
               <dt className="text-sm text-muted">E-mails pendentes</dt>
-              <dd className={metricClass}>{dbStatus.data.counts.completion_mail_pending}</dd>
+              <dd className={metricClass}>{dbStatus.data.mail_queue.pending ?? 0}</dd>
             </div>
             <div className="rounded-lg bg-surface-muted p-3">
               <dt className="text-sm text-muted">E-mails p/ verificar</dt>
-              <dd className={metricClass}>{dbStatus.data.counts.completion_mail_review}</dd>
+              <dd className={metricClass}>{dbStatus.data.mail_queue.review ?? 0}</dd>
             </div>
           </dl>
         </Card>
