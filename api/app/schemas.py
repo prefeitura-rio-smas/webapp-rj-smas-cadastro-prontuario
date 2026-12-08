@@ -266,6 +266,19 @@ class ExportAuditOut(BaseModel):
     created_at: str
 
 
+class AuditEventOut(BaseModel):
+    id: int
+    request_id: int
+    protocolo: str
+    org_nome: str
+    tipo: str
+    actor_email: str | None = None
+    origem: str
+    antes: str | None = None
+    depois: str | None = None
+    created_at: str
+
+
 class RequestOut(BaseModel):
     pode_concluir: bool = False
     pode_cancelar: bool = False

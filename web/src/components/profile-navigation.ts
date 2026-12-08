@@ -1,9 +1,9 @@
-import { Building2, ClipboardList, UsersRound, type LucideIcon } from 'lucide-react';
+import { Building2, ClipboardList, ShieldCheck, UsersRound, type LucideIcon } from 'lucide-react';
 
 import type { Me } from '@/types/api';
 
 interface ProfileDestination {
-  to: '/admin' | '/admin/usuarios' | '/admin/solicitacoes' | '/gestor' | '/gestor/solicitacoes' | '/minhas-solicitacoes';
+  to: '/admin' | '/admin/usuarios' | '/admin/solicitacoes' | '/admin/auditoria' | '/gestor' | '/gestor/solicitacoes' | '/minhas-solicitacoes';
   sections?: ('/admin/orgaos/$orgId' | '/gestor/orgaos/$orgId' | '/gestor/solicitacoes')[];
   label: string;
   icon: LucideIcon;
@@ -49,6 +49,13 @@ export function profileNavigation({ role, perfil, orgaos_administrados }: Me) {
       label: 'Solicitações',
       icon: ClipboardList,
     });
+    if (master) {
+      destinations.push({
+        to: '/admin/auditoria',
+        label: 'Auditoria',
+        icon: ShieldCheck,
+      });
+    }
   } else if (role === 'gestor') {
     destinations.push({
       to: '/gestor/solicitacoes',

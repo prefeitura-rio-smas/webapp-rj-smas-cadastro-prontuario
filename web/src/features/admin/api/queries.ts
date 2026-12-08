@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api-client';
-import type { AdminUser, DbStatusSummary, ExportAuditRecord, Gestor, Org, OrgDetail, Profile } from '@/types/api';
+import type { AdminUser, AuditEventRecord, DbStatusSummary, ExportAuditRecord, Gestor, Org, OrgDetail, Profile } from '@/types/api';
 
 // Default page size of GET /admin/users.
 export const ADMIN_USERS_PAGE_LIMIT = 500;
@@ -198,10 +198,18 @@ export function useDbStatus(token: string | null) {
   });
 }
 
-export function useExportAudit(token: string | null) {
+export function useExportAudit(token: string | null, limit = 10) {
   return useQuery({
-    queryKey: ['admin-export-audit', token],
-    queryFn: () => apiFetch<ExportAuditRecord[]>('/admin/audit/exports?limit=10', { token }),
+    queryKey: ['admin-export-audit', token, limit],
+    queryFn: () => apiFetch<ExportAuditRecord[]>(`/admin/audit/exports?limit=${limit}`, { token }),
+    enabled: Boolean(token),
+  });
+}
+
+export function useAuditEvents(token: string | null, limit = 200) {
+  return useQuery({
+    queryKey: ['admin-audit-events', token, limit],
+    queryFn: () => apiFetch<AuditEventRecord[]>(`/admin/audit/events?limit=${limit}`, { token }),
     enabled: Boolean(token),
   });
 }

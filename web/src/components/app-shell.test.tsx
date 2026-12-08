@@ -67,7 +67,7 @@ const request: RequestRecord = {
 it.each<{ profile: Parameters<typeof renderSession>[0]; path: string; heading: string; links: string[] }>([
   {
     profile: { role: 'admin', perfil: 'master' }, path: '/', heading: 'Painel Master',
-    links: ['Órgãos', 'Usuários', 'Solicitações'],
+    links: ['Órgãos', 'Usuários', 'Solicitações', 'Auditoria'],
   },
   {
     profile: { role: 'preenchedor', perfil: 'admin_orgao' }, path: '/admin/painel',

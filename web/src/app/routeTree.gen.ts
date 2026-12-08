@@ -18,6 +18,7 @@ import { Route as AuthGestorRouteImport } from './routes/_auth/gestor'
 import { Route as AuthMinhasSolicitacoesRouteImport } from './routes/_auth/minhas-solicitacoes'
 import { Route as AuthSolicitarRouteImport } from './routes/_auth/solicitar'
 import { Route as AuthAdminIndexRouteImport } from './routes/_auth/admin/index'
+import { Route as AuthAdminAuditoriaRouteImport } from './routes/_auth/admin/auditoria'
 import { Route as AuthAdminPainelRouteImport } from './routes/_auth/admin/painel'
 import { Route as AuthAdminSolicitacoesRouteImport } from './routes/_auth/admin/solicitacoes'
 import { Route as AuthAdminUsuariosRouteImport } from './routes/_auth/admin/usuarios'
@@ -70,6 +71,11 @@ const AuthAdminIndexRoute = AuthAdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthAdminRoute,
 } as any)
+const AuthAdminAuditoriaRoute = AuthAdminAuditoriaRouteImport.update({
+  id: '/auditoria',
+  path: '/auditoria',
+  getParentRoute: () => AuthAdminRoute,
+} as any)
 const AuthAdminPainelRoute = AuthAdminPainelRouteImport.update({
   id: '/painel',
   path: '/painel',
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/gestor': typeof AuthGestorRouteWithChildren
   '/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
   '/solicitar': typeof AuthSolicitarRoute
+  '/admin/auditoria': typeof AuthAdminAuditoriaRoute
   '/admin/painel': typeof AuthAdminPainelRoute
   '/admin/solicitacoes': typeof AuthAdminSolicitacoesRoute
   '/admin/usuarios': typeof AuthAdminUsuariosRoute
@@ -129,6 +136,7 @@ export interface FileRoutesByTo {
   '/painel': typeof PainelRoute
   '/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
   '/solicitar': typeof AuthSolicitarRoute
+  '/admin/auditoria': typeof AuthAdminAuditoriaRoute
   '/admin/painel': typeof AuthAdminPainelRoute
   '/admin/solicitacoes': typeof AuthAdminSolicitacoesRoute
   '/admin/usuarios': typeof AuthAdminUsuariosRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/_auth/gestor': typeof AuthGestorRouteWithChildren
   '/_auth/minhas-solicitacoes': typeof AuthMinhasSolicitacoesRoute
   '/_auth/solicitar': typeof AuthSolicitarRoute
+  '/_auth/admin/auditoria': typeof AuthAdminAuditoriaRoute
   '/_auth/admin/painel': typeof AuthAdminPainelRoute
   '/_auth/admin/solicitacoes': typeof AuthAdminSolicitacoesRoute
   '/_auth/admin/usuarios': typeof AuthAdminUsuariosRoute
@@ -167,6 +176,7 @@ export interface FileRouteTypes {
     | '/gestor'
     | '/minhas-solicitacoes'
     | '/solicitar'
+    | '/admin/auditoria'
     | '/admin/painel'
     | '/admin/solicitacoes'
     | '/admin/usuarios'
@@ -182,6 +192,7 @@ export interface FileRouteTypes {
     | '/painel'
     | '/minhas-solicitacoes'
     | '/solicitar'
+    | '/admin/auditoria'
     | '/admin/painel'
     | '/admin/solicitacoes'
     | '/admin/usuarios'
@@ -200,6 +211,7 @@ export interface FileRouteTypes {
     | '/_auth/gestor'
     | '/_auth/minhas-solicitacoes'
     | '/_auth/solicitar'
+    | '/_auth/admin/auditoria'
     | '/_auth/admin/painel'
     | '/_auth/admin/solicitacoes'
     | '/_auth/admin/usuarios'
@@ -282,6 +294,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthAdminIndexRouteImport
       parentRoute: typeof AuthAdminRoute
     }
+    '/_auth/admin/auditoria': {
+      id: '/_auth/admin/auditoria'
+      path: '/auditoria'
+      fullPath: '/admin/auditoria'
+      preLoaderRoute: typeof AuthAdminAuditoriaRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
     '/_auth/admin/painel': {
       id: '/_auth/admin/painel'
       path: '/painel'
@@ -335,6 +354,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthAdminRouteChildren {
+  AuthAdminAuditoriaRoute: typeof AuthAdminAuditoriaRoute
   AuthAdminPainelRoute: typeof AuthAdminPainelRoute
   AuthAdminSolicitacoesRoute: typeof AuthAdminSolicitacoesRoute
   AuthAdminUsuariosRoute: typeof AuthAdminUsuariosRoute
@@ -343,6 +363,7 @@ interface AuthAdminRouteChildren {
 }
 
 const AuthAdminRouteChildren: AuthAdminRouteChildren = {
+  AuthAdminAuditoriaRoute: AuthAdminAuditoriaRoute,
   AuthAdminPainelRoute: AuthAdminPainelRoute,
   AuthAdminSolicitacoesRoute: AuthAdminSolicitacoesRoute,
   AuthAdminUsuariosRoute: AuthAdminUsuariosRoute,

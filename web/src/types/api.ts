@@ -88,6 +88,19 @@ export interface RequestEvent {
   created_at: string;
 }
 
+export interface AuditEventRecord {
+  id: number;
+  request_id: number;
+  protocolo: string;
+  org_nome: string;
+  tipo: string;
+  actor_email: string | null;
+  origem: string;
+  antes: string | null;
+  depois: string | null;
+  created_at: string;
+}
+
 export interface ExportAuditRecord {
   id: number;
   actor_email: string;

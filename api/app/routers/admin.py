@@ -11,6 +11,7 @@ from ..db import db_status_summary, get_db
 from ..schemas import (
     AdminUser,
     AdminUserCreate,
+    AuditEventOut,
     ExportAuditOut,
     Gestor,
     GestorCreate,
@@ -750,5 +751,35 @@ def list_export_audit(
         LIMIT ?
         """,
         (limit,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@router.get("/admin/audit/events", response_model=list[AuditEventOut])
+def list_audit_events(
+    limit: int = Query(default=100, ge=1, le=500),
+    tipo: str | None = Query(default=None),
+    user: dict = Depends(require_admin),
+    db=Depends(get_db),
+) -> list[dict]:
+    clauses: list[str] = []
+    params: list[object] = []
+    if tipo is not None and tipo.strip():
+        clauses.append("e.tipo = ?")
+        params.append(tipo.strip())
+    where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.append(limit)
+    rows = db.execute(
+        f"""
+        SELECT e.id, e.request_id, r.protocolo, o.nome AS org_nome,
+               e.tipo, e.actor_email, e.origem, e.antes, e.depois, e.created_at
+        FROM request_events e
+        JOIN requests r ON r.id = e.request_id
+        JOIN orgs o ON o.id = r.org_id
+        {where_sql}
+        ORDER BY e.id DESC
+        LIMIT ?
+        """,
+        params,
     ).fetchall()
     return [dict(row) for row in rows]

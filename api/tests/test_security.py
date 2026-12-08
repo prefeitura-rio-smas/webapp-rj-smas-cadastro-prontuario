@@ -613,3 +613,8 @@ def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch
         assert anon.json()["obs"] is None
         anon_events = api_client.get(f"/requests/{rid}/events", headers=master_headers).json()
         assert any(ev["tipo"] == "lgpd_anonymize" for ev in anon_events)
+
+        # Auditoria global de eventos (Master)
+        global_events = api_client.get("/admin/audit/events?tipo=lgpd_anonymize", headers=master_headers)
+        assert global_events.status_code == 200
+        assert any(ev["request_id"] == rid and ev["tipo"] == "lgpd_anonymize" for ev in global_events.json())
