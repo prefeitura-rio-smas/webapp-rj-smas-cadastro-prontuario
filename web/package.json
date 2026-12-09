@@ -6,8 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:cadastro": "vite build --mode cadastro --outDir dist-cadastro",
-    "build:admin": "vite build --mode admin --outDir dist-admin",
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc -b",

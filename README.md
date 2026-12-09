@@ -69,7 +69,7 @@ apenas em desenvolvimento).
 ## Checks
 
 ```bash
-cd web && npm run lint && npm run typecheck && npm run build && npm run build:cadastro && npm run build:admin && npm test
+cd web && npm run lint && npm run typecheck && npm run build && npm test
 cd api && uv run ruff check app tests && uv run pytest
 ```
 

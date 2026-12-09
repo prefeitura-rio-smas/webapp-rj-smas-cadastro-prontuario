@@ -864,3 +864,22 @@ it('força criação de senha forte no primeiro login e oferece tour guiado apó
   await user.click(screen.getByRole('button', { name: /Iniciar demo interativa/i }));
   expect(await screen.findByRole('heading', { name: 'Visão geral das solicitações do órgão' })).toBeVisible();
 });
+
+it('exibe a nova logo institucional sem ícone auxiliar na tela inicial e na navbar', async () => {
+  renderAnonymous('/painel');
+  expect(await screen.findByRole('heading', { name: 'Acesso ao painel' })).toBeVisible();
+  const heroLogo = screen.getByRole('img', { name: 'Prefeitura do Rio — Assistência Social' });
+  expect(heroLogo.querySelector('img[src="/assets/smas-assinatura-branca.png"]')).toBeInTheDocument();
+  expect(document.querySelector('img[src="/icons/icon.svg"]')).not.toBeInTheDocument();
+
+  cleanup();
+  const queryClient = createTestQueryClient();
+  queryClient.setQueryData(['admin-orgs', 'token-master'], [activeOrg]);
+  queryClient.setQueryData(['requests', 'token-master'], [request]);
+  renderSession({ role: 'admin', perfil: 'master' }, '/', queryClient, 'token-master');
+  expect(await screen.findByRole('heading', { name: 'Painel Master', level: 1 })).toBeVisible();
+  const navLogo = screen.getByRole('img', { name: 'Prefeitura do Rio — Assistência Social' });
+  expect(navLogo.querySelector('img[src="/assets/smas-assinatura-azul.png"]')).toBeInTheDocument();
+  expect(navLogo.querySelector('img[src="/assets/smas-assinatura-branca.png"]')).toBeInTheDocument();
+  expect(document.querySelector('header img[src="/icons/icon.svg"]')).not.toBeInTheDocument();
+});

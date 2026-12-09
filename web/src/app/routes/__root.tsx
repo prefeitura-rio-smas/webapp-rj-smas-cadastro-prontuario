@@ -1,16 +1,10 @@
-import { createRootRoute, Link, Outlet, redirect, useLocation } from '@tanstack/react-router';
+import { createRootRoute, Link, Outlet, useLocation } from '@tanstack/react-router';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 
 import { AppShell } from '@/components/app-shell';
-import { modeRedirect } from '@/config/app-mode';
-import { env } from '@/config/env';
 import { useAuth } from '@/features/auth/auth-provider';
 
 export const Route = createRootRoute({
-  beforeLoad: ({ location }) => {
-    const target = modeRedirect(env.appMode, location.pathname);
-    if (target) throw redirect({ to: target, replace: true });
-  },
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
 });

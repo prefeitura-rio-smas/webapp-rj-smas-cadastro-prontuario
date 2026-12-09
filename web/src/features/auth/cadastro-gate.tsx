@@ -51,15 +51,8 @@ export function CadastroGate({ children }: { children: ReactNode }) {
     <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <InstitutionalLogo className="w-40" />
-          <span className="hidden items-center gap-2 border-l border-line pl-3 text-sm font-semibold text-brand sm:inline-flex">
-            <img
-              src="/icons/icon.svg"
-              alt=""
-              width={24}
-              height={24}
-              className="size-6 shrink-0 rounded-md"
-            />
+          <InstitutionalLogo className="w-44 max-w-full sm:w-52" />
+          <span className="hidden items-center border-l border-line pl-3 text-sm font-semibold text-brand sm:inline-flex">
             Cadastro PCSS
           </span>
         </div>

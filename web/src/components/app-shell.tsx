@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { InstitutionalLogo } from '@/components/institutional-logo';
 import { profileNavigation } from '@/components/profile-navigation';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { env } from '@/config/env';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -68,11 +67,10 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const [passwordSuccess, setPasswordSuccess] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
-  // No site de cadastro ou para solicitante comum não há atalhos para o painel: só acompanhamento e formulário.
-  const cadastroSite = env.appMode === 'cadastro';
+  // Para solicitante comum não há atalhos para o painel: só acompanhamento e formulário.
   const isRequesterOnly = me.role === 'preenchedor' && me.perfil !== 'admin_orgao';
-  const homeTo = cadastroSite || isRequesterOnly ? '/cadastro' : me.perfil === 'admin_orgao' ? '/admin/painel' : '/';
-  const navigation = profileNavigation(me).filter(({ to }) => !cadastroSite || to === '/minhas-solicitacoes');
+  const homeTo = isRequesterOnly ? '/cadastro' : me.perfil === 'admin_orgao' ? '/admin/painel' : '/';
+  const navigation = profileNavigation(me);
 
   useEffect(() => router.subscribe('onResolved', ({ pathChanged }) => {
     if (pathChanged) setMenuOpen(false);
@@ -138,14 +136,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           <Link to={homeTo} onClick={closeOnNavigation}
             className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
             <InstitutionalLogo className="w-44 max-w-full sm:w-60" />
-            <span className="flex items-center gap-2 text-xs font-semibold wrap-anywhere text-brand sm:border-l sm:border-line sm:pl-4 sm:text-base">
-              <img
-                src="/icons/icon.svg"
-                alt=""
-                width={28}
-                height={28}
-                className="size-6 shrink-0 rounded-md sm:size-7"
-              />
+            <span className="text-xs font-semibold wrap-anywhere text-brand sm:border-l sm:border-line sm:pl-4 sm:text-base">
               Cadastro Prontuário Social
             </span>
           </Link>
@@ -182,20 +173,11 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             </div>
 
             <div className="grid gap-2 border-t border-line pt-3 lg:flex lg:shrink-0 lg:items-center lg:border-0 lg:pt-0">
-              {env.appMode === 'admin' ? (
-                env.cadastroUrl ? (
-                  <a href={env.cadastroUrl} target="_blank" rel="noreferrer" className={newRequestClass}>
-                    <Plus className="size-4" aria-hidden="true" />
-                    Nova solicitação
-                  </a>
-                ) : null
-              ) : (
-                <Link to="/cadastro" onClick={closeOnNavigation} className={newRequestClass}
-                  activeOptions={{ exact: true }} activeProps={{ className: 'ring-2 ring-focus ring-offset-2 ring-offset-surface' }}>
-                  <Plus className="size-4" aria-hidden="true" />
-                  Nova solicitação
-                </Link>
-              )}
+              <Link to="/cadastro" onClick={closeOnNavigation} className={newRequestClass}
+                activeOptions={{ exact: true }} activeProps={{ className: 'ring-2 ring-focus ring-offset-2 ring-offset-surface' }}>
+                <Plus className="size-4" aria-hidden="true" />
+                Nova solicitação
+              </Link>
               <div className="px-2 pt-2 lg:hidden">{account}</div>
               {user && (
                 <>

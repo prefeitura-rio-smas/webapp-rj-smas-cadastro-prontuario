@@ -156,11 +156,11 @@ def test_export_csv_sanitizes_formulas_and_enforces_rbac(tmp_path, monkeypatch):
         assert forbidden.status_code == 403
 
 
-def test_cors_preflight_allows_firebase_origin_and_blocks_unknown_origin(tmp_path, monkeypatch):
-    firebase_origin = "https://cadastro-prontuariosocial-staging.web.app"
+def test_cors_preflight_allows_configured_origin_and_blocks_unknown_origin(tmp_path, monkeypatch):
+    allowed_origin = "https://smas.enzostana.space"
     monkeypatch.setenv("CADASTRO_DB", str(tmp_path / "cors.sqlite"))
     monkeypatch.setenv("CADASTRO_NOAUTH", "1")
-    monkeypatch.setenv("CADASTRO_CORS_ORIGINS", firebase_origin)
+    monkeypatch.setenv("CADASTRO_CORS_ORIGINS", allowed_origin)
     monkeypatch.setenv("CADASTRO_RATE_LIMIT_PER_MINUTE", "0")
     monkeypatch.setenv("CADASTRO_WRITE_RATE_LIMIT_PER_MINUTE", "0")
     get_settings.cache_clear()
@@ -171,13 +171,13 @@ def test_cors_preflight_allows_firebase_origin_and_blocks_unknown_origin(tmp_pat
         allowed = client.options(
             "/orgs",
             headers={
-                "Origin": firebase_origin,
+                "Origin": allowed_origin,
                 "Access-Control-Request-Method": "GET",
                 "Access-Control-Request-Headers": "Authorization, Content-Type",
             },
         )
         assert allowed.status_code == 200
-        assert allowed.headers.get("access-control-allow-origin") == firebase_origin
+        assert allowed.headers.get("access-control-allow-origin") == allowed_origin
 
         blocked = client.options(
             "/orgs",

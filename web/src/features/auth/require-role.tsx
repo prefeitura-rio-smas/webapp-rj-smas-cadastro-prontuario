@@ -56,16 +56,7 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
       <div className="service-entry-layout">
         <header className="service-hero service-entry-hero">
           <div className="service-hero-pattern" aria-hidden="true" />
-          <div className="flex items-center gap-3">
-            <InstitutionalLogo onBlue className="w-56 max-w-full sm:w-72" />
-            <img
-              src="/icons/icon.svg"
-              alt=""
-              width={44}
-              height={44}
-              className="size-10 shrink-0 rounded-xl ring-1 ring-white/25 sm:size-11"
-            />
-          </div>
+          <InstitutionalLogo onBlue className="w-56 max-w-full sm:w-72" />
           <h1>Cadastro Prontuário Social</h1>
           <p className="service-hero-copy text-sm sm:text-base">
             Solicite e acompanhe o acesso das equipes da Assistência Social ao Prontuário Carioca.
