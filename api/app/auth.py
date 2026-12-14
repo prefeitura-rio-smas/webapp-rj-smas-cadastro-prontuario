@@ -30,80 +30,6 @@ _CERT_FETCH_TIMEOUT_SECONDS = 5
 _MIN_CERT_TTL_SECONDS = 60
 _MAX_CERT_TTL_SECONDS = 3600
 _DEFAULT_CERT_TTL_SECONDS = 300
-_SCRYPT_N = 16_384
-_SCRYPT_R = 8
-_SCRYPT_P = 1
-_SCRYPT_DKLEN = 32
-
-
-def validate_strong_password(password: str) -> None:
-    if (
-        len(password) < 8
-        or not re.search(r"[A-Z]", password)
-        or not re.search(r"[a-z]", password)
-        or not re.search(r"[0-9]", password)
-        or not re.search(r"[^A-Za-z0-9]", password)
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="a senha deve ter pelo menos 8 caracteres, incluindo maiuscula, minuscula, numero e caractere especial",
-        )
-
-
-def hash_password(password: str) -> str:
-    salt = secrets.token_bytes(16)
-    derived = hashlib.scrypt(
-        password.encode("utf-8"),
-        salt=salt,
-        n=_SCRYPT_N,
-        r=_SCRYPT_R,
-        p=_SCRYPT_P,
-        dklen=_SCRYPT_DKLEN,
-    )
-    salt_b64 = base64.urlsafe_b64encode(salt).decode("ascii")
-    hash_b64 = base64.urlsafe_b64encode(derived).decode("ascii")
-    return f"scrypt${_SCRYPT_N}${_SCRYPT_R}${_SCRYPT_P}${salt_b64}${hash_b64}"
-
-
-def verify_password(password: str, stored_hash: str | None) -> bool:
-    if not stored_hash:
-        hashlib.scrypt(password.encode("utf-8"), salt=b"0" * 16, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P, dklen=_SCRYPT_DKLEN)
-        return False
-    parts = stored_hash.split("$")
-    if len(parts) != 6 or parts[0] != "scrypt":
-        return False
-    try:
-        n, r, p = int(parts[1]), int(parts[2]), int(parts[3])
-        salt = base64.urlsafe_b64decode(parts[4].encode("ascii"))
-        expected = base64.urlsafe_b64decode(parts[5].encode("ascii"))
-    except (ValueError, TypeError):
-        return False
-    derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, dklen=len(expected))
-    return hmac.compare_digest(derived, expected)
-
-
-def ensure_bootstrap_admin_password(connection: sqlite3.Connection) -> None:
-    settings = get_settings()
-    if not settings.bootstrap_admin or not settings.bootstrap_admin_password:
-        return
-    email = settings.bootstrap_admin.strip().lower()
-    with connection:
-        connection.execute(
-            "INSERT INTO users (email, nome, role, ativo) VALUES (?, 'Master', 'admin', 1) ON CONFLICT(email) DO NOTHING",
-            (email,),
-        )
-        row = connection.execute(
-            "SELECT id, role, password_hash FROM users WHERE email = ?", (email,)
-        ).fetchone()
-        if row is None:
-            return
-        if row["role"] != "admin":
-            connection.execute("UPDATE users SET role = 'admin', ativo = 1 WHERE id = ?", (row["id"],))
-        if not row["password_hash"]:
-            connection.execute(
-                "UPDATE users SET password_hash = ? WHERE id = ?",
-                (hash_password(settings.bootstrap_admin_password), row["id"]),
-            )
 
 
 class _CachedGoogleRequest(grequests.Request):
@@ -335,7 +261,7 @@ def google_panel_user(connection: sqlite3.Connection, email: str, name: str | No
     if email == get_settings().bootstrap_admin:
         return _ensure_user(connection, email, name)
     if user is None or not (
-        user["role"] == "admin" or user["password_hash"] or _active_memberships(connection, user["id"])
+        user["role"] == "admin" or user["painel_autorizado"] or _active_memberships(connection, user["id"])
     ):
         raise HTTPException(status_code=403, detail="conta nao autorizada para o painel")
     return user
@@ -387,7 +313,6 @@ def get_current_user(
         "orgaos_administrados": administered,
         "pode_solicitar_para_qualquer_orgao": db_role == "admin" or not has_direct_gestor_role,
         "perfil": effective_profile(db_role, administrates=bool(administered), manages=has_direct_gestor_role),
-        "must_change_password": bool(user["must_change_password"]) if "must_change_password" in user.keys() else False,
         "onboarding_completed": bool(user["onboarding_completed"]) if "onboarding_completed" in user.keys() else True,
     }
 

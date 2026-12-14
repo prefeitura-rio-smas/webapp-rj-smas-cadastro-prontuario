@@ -14,14 +14,12 @@ import {
   useAdminUsers,
   useCreateUser,
   useDeleteUser,
-  useSetUserPassword,
   useToggleUserActive,
-  useUpdateUserRole,
+  useUpdateUserAccess,
 } from '@/features/admin/api/queries';
 import { orgCardLink } from '@/features/admin/org-card';
 import { RequireRole } from '@/features/auth/require-role';
 import { useAuth } from '@/features/auth/auth-provider';
-import { cpfDigits, isValidCpf } from '@/features/requests/cpf';
 import { normalizeSearch } from '@/lib/utils';
 import type { AdminUser, Profile } from '@/types/api';
 
@@ -47,10 +45,9 @@ function AdminUsersPage() {
   const users = useAdminUsers(token);
   const orgs = useAdminOrgs(token);
   const createUser = useCreateUser(token);
-  const updateRole = useUpdateUserRole(token);
+  const updateAccess = useUpdateUserAccess(token);
   const toggleActive = useToggleUserActive(token);
   const deleteUser = useDeleteUser(token);
-  const setUserPassword = useSetUserPassword(token);
 
   const activeOrgs = (orgs.data ?? []).filter((org) => org.ativo);
 
@@ -62,14 +59,10 @@ function AdminUsersPage() {
   const [newName, setNewName] = useState('');
   const [newProfile, setNewProfile] = useState<Profile>('preenchedor');
   const [newOrgId, setNewOrgId] = useState('');
-  const [newCpf, setNewCpf] = useState('');
   const [createFeedback, setCreateFeedback] = useState<string | null>(null);
 
   const [pendingProfile, setPendingProfile] = useState<{ userId: number; perfil: Profile; orgId: string } | null>(null);
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<number | null>(null);
-  const [editingPasswordUserId, setEditingPasswordUserId] = useState<number | null>(null);
-  const [resetPassword, setResetPassword] = useState('');
-  const [passwordSavedUserId, setPasswordSavedUserId] = useState<number | null>(null);
 
   const search = normalizeSearch(query);
   const visibleUsers = users.data?.filter((user) => (
@@ -79,13 +72,12 @@ function AdminUsersPage() {
   ));
 
   const newNeedsOrg = profileNeedsOrg(newProfile);
-  const newCpfValid = isValidCpf(newCpf);
 
   async function handleCreateUser(event: FormEvent) {
     event.preventDefault();
     setCreateFeedback(null);
     const email = newEmail.trim();
-    if (!email || !newCpfValid) return;
+    if (!email) return;
     if (newNeedsOrg && !newOrgId) return;
     try {
       await createUser.mutateAsync({
@@ -93,14 +85,12 @@ function AdminUsersPage() {
         nome: newName.trim() || undefined,
         perfil: newProfile,
         org_id: newNeedsOrg ? Number(newOrgId) : undefined,
-        cpf: cpfDigits(newCpf),
       });
       setNewEmail('');
       setNewName('');
       setNewProfile('preenchedor');
       setNewOrgId('');
-      setNewCpf('');
-      setCreateFeedback('Usuário criado! Senha temporária = 6 primeiros dígitos do CPF; e-mail de boas-vindas enfileirado.');
+      setCreateFeedback('Usuário autorizado. E-mail de boas-vindas enfileirado.');
     } catch {
       // erro exibido via createUser.error
     }
@@ -121,34 +111,21 @@ function AdminUsersPage() {
       return;
     }
     if (pendingProfile?.userId === user.id) setPendingProfile(null);
-    updateRole.mutate({ userId: user.id, perfil: nextProfile });
+    updateAccess.mutate({ userId: user.id, perfil: nextProfile });
   }
 
   async function handleConfirmPendingProfile(event: FormEvent) {
     event.preventDefault();
     if (!pendingProfile || !pendingProfile.orgId) return;
     try {
-      await updateRole.mutateAsync({
+      await updateAccess.mutateAsync({
         userId: pendingProfile.userId,
         perfil: pendingProfile.perfil,
         org_id: Number(pendingProfile.orgId),
       });
       setPendingProfile(null);
     } catch {
-      // erro exibido via updateRole.error
-    }
-  }
-
-  async function handleResetPassword(event: FormEvent, userId: number) {
-    event.preventDefault();
-    if (resetPassword.length < 6) return;
-    try {
-      await setUserPassword.mutateAsync({ userId, password: resetPassword });
-      setEditingPasswordUserId(null);
-      setResetPassword('');
-      setPasswordSavedUserId(userId);
-    } catch {
-      // erro exibido via setUserPassword.error
+      // erro exibido via updateAccess.error
     }
   }
 
@@ -167,7 +144,7 @@ function AdminUsersPage() {
               <Input
                 id="new-user-email"
                 type="email"
-                placeholder="usuario@exemplo.gov.br"
+                placeholder="usuario@prefeitura.rio"
                 value={newEmail}
                 onChange={(event) => setNewEmail(event.target.value)}
                 required
@@ -182,22 +159,6 @@ function AdminUsersPage() {
                 value={newName}
                 onChange={(event) => setNewName(event.target.value)}
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="new-user-cpf">CPF (gera senha temporária)</Label>
-              <Input
-                id="new-user-cpf"
-                type="text"
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="Somente números (11 dígitos)"
-                value={newCpf}
-                onChange={(event) => setNewCpf(cpfDigits(event.target.value))}
-                required
-              />
-              {newCpf.length > 0 && !newCpfValid && (
-                <p className="text-xs text-error">Informe um CPF válido.</p>
-              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="new-user-profile">Perfil inicial</Label>
@@ -238,12 +199,12 @@ function AdminUsersPage() {
             <div className="flex flex-wrap items-center gap-3 md:col-span-2 lg:col-span-4">
               <Button
                 type="submit"
-                disabled={createUser.isPending || !newCpfValid || !newEmail.trim() || (newNeedsOrg && !newOrgId)}
+                disabled={createUser.isPending || !newEmail.trim() || (newNeedsOrg && !newOrgId)}
               >
                 {createUser.isPending ? 'Criando…' : 'Criar usuário'}
               </Button>
               <p className="text-xs text-muted">
-                Senha temporária automática: 6 primeiros dígitos do CPF (troca obrigatória no 1º login).
+                O usuário entra com a conta Google institucional que você cadastrar.
               </p>
               {createFeedback && <p role="status" className="w-full text-sm text-success">{createFeedback}</p>}
               {createUser.isError && <p role="alert" className="w-full text-sm text-error">{createUser.error.message}</p>}
@@ -285,7 +246,7 @@ function AdminUsersPage() {
             {visibleUsers?.map((user) => {
               const administeredIds = new Set(user.orgaos_administrados.map((org) => org.id));
               const links = [...user.orgaos_administrados, ...user.orgs.filter((org) => !administeredIds.has(org.id))];
-              const editingPassword = editingPasswordUserId === user.id;
+              const isInstitutional = user.email.toLowerCase().endsWith('@prefeitura.rio');
               const isPendingOrg = pendingProfile?.userId === user.id;
               const selectedProfile = isPendingOrg ? pendingProfile.perfil : user.perfil;
               return (
@@ -296,17 +257,9 @@ function AdminUsersPage() {
                     <p className="text-sm text-muted">
                       <span className="font-medium text-brand">{profileLabels[user.perfil]}</span>
                       {' · '}{user.ativo ? 'Ativo' : 'Inativo'}
-                      {user.tem_senha !== undefined && (
-                        <>
-                          {' · '}
-                          <span>
-                            {user.must_change_password
-                              ? 'Senha temporária (1º acesso pendente)'
-                              : user.tem_senha
-                                ? 'Senha definida'
-                                : 'Sem senha'}
-                          </span>
-                        </>
+                      {!isInstitutional && <> · E-mail fora do domínio institucional</>}
+                      {isInstitutional && user.perfil === 'preenchedor' && (
+                        <> · {user.painel_autorizado ? 'Acesso ao painel autorizado' : 'Apenas formulário'}</>
                       )}
                     </p>
                     {links.length > 0 ? (
@@ -321,9 +274,6 @@ function AdminUsersPage() {
                         ))}
                       </ul>
                     ) : <p className="text-sm text-muted">Sem vínculos por órgão</p>}
-                    {passwordSavedUserId === user.id && (
-                      <p role="status" className="text-xs font-medium text-success">Senha atualizada.</p>
-                    )}
                     {isPendingOrg && (
                       <form onSubmit={(event) => void handleConfirmPendingProfile(event)} className="mt-2 flex flex-wrap items-end gap-2">
                         <div className="min-w-48 flex-1 space-y-1">
@@ -340,8 +290,8 @@ function AdminUsersPage() {
                             ))}
                           </Select>
                         </div>
-                        <Button type="submit" size="sm" disabled={updateRole.isPending || !pendingProfile.orgId}>
-                          {updateRole.isPending ? 'Salvando…' : 'Confirmar'}
+                        <Button type="submit" size="sm" disabled={updateAccess.isPending || !pendingProfile.orgId}>
+                          {updateAccess.isPending ? 'Salvando…' : 'Confirmar'}
                         </Button>
                         <Button
                           type="button"
@@ -353,39 +303,6 @@ function AdminUsersPage() {
                         </Button>
                       </form>
                     )}
-                    {editingPassword && (
-                      <form onSubmit={(event) => void handleResetPassword(event, user.id)} className="mt-2 flex flex-wrap items-end gap-2">
-                        <div className="min-w-48 flex-1 space-y-1">
-                          <Label htmlFor={`password-${user.id}`}>Nova senha de {user.email}</Label>
-                          <Input
-                            id={`password-${user.id}`}
-                            type="password"
-                            minLength={6}
-                            placeholder="Mínimo 6 caracteres"
-                            value={resetPassword}
-                            onChange={(event) => setResetPassword(event.target.value)}
-                            required
-                          />
-                        </div>
-                        <Button type="submit" size="sm" disabled={setUserPassword.isPending || resetPassword.length < 6}>
-                          {setUserPassword.isPending ? 'Salvando…' : 'Salvar senha'}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setEditingPasswordUserId(null);
-                            setResetPassword('');
-                          }}
-                        >
-                          Cancelar
-                        </Button>
-                        {setUserPassword.isError && setUserPassword.variables.userId === user.id && (
-                          <p role="alert" className="w-full text-xs text-error">{setUserPassword.error.message}</p>
-                        )}
-                      </form>
-                    )}
                   </div>
                   <div className="space-y-2">
                     <div className="space-y-1">
@@ -394,30 +311,26 @@ function AdminUsersPage() {
                         id={`profile-${user.id}`}
                         aria-label={`Tipo de perfil de ${user.email}`}
                         value={selectedProfile}
-                        disabled={updateRole.isPending}
+                        disabled={updateAccess.isPending}
                         onChange={(event) => handleProfileSelect(user, event.target.value as Profile)}
                       >
                         {profileOptions.map((option) => (
                           <option key={option} value={option}>{profileLabels[option]}</option>
                         ))}
                       </Select>
-                      {updateRole.isError && updateRole.variables.userId === user.id && (
-                        <p role="alert" className="text-sm text-error">{updateRole.error.message}</p>
+                      {updateAccess.isError && updateAccess.variables.userId === user.id && (
+                        <p role="alert" className="text-sm text-error">{updateAccess.error.message}</p>
                       )}
                     </div>
-                    {!editingPassword && (
+                    {isInstitutional && user.perfil === 'preenchedor' && (
                       <Button
-                        type="button"
                         variant="outline"
                         size="sm"
                         className="w-full"
-                        onClick={() => {
-                          setPasswordSavedUserId(null);
-                          setEditingPasswordUserId(user.id);
-                          setResetPassword('');
-                        }}
+                        disabled={updateAccess.isPending}
+                        onClick={() => updateAccess.mutate({ userId: user.id, painel_autorizado: !user.painel_autorizado })}
                       >
-                        {user.tem_senha ? 'Redefinir senha' : 'Definir senha'}
+                        {user.painel_autorizado ? 'Retirar autorização' : 'Autorizar no painel'}
                       </Button>
                     )}
                     <div className="flex gap-2">

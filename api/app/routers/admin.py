@@ -6,7 +6,7 @@ import unicodedata
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ..auth import effective_profile, hash_password, require_admin, require_administration, require_org_admin
+from ..auth import _validate_email, effective_profile, require_admin, require_administration, require_org_admin
 from ..completion_mail import enqueue_welcome_mail
 from ..db import db_status_summary, get_db
 from ..schemas import (
@@ -27,7 +27,6 @@ from ..schemas import (
     Unit,
     UnitCreate,
     UnitUpdate,
-    UserPasswordUpdate,
     UserRoleUpdate,
 )
 
@@ -474,7 +473,7 @@ def update_professional_type(
     return dict(row)
 
 
-_USER_ADMIN_COLUMNS = "id, email, nome, role, ativo, (password_hash IS NOT NULL) AS tem_senha, must_change_password"
+_USER_ADMIN_COLUMNS = "id, email, nome, role, ativo, painel_autorizado"
 
 
 def _active_org_or_400(db, org_id: int) -> None:
@@ -572,23 +571,12 @@ def create_user(
     user: dict = Depends(require_admin),
     db=Depends(get_db),
 ) -> AdminUser:
-    email = str(payload.email).strip().lower()
+    email = _validate_email(str(payload.email))
     nome = payload.nome.strip() if payload.nome else None
     perfil: Profile = payload.perfil or ("master" if payload.role == "admin" else "preenchedor")
     if perfil in {"admin_orgao", "gestor"} and payload.org_id is None:
         raise HTTPException(status_code=400, detail="selecione um orgao para o perfil")
 
-    if payload.cpf:
-        raw_password = payload.cpf[:6]
-        must_change = 1
-        onboarding_done = 0
-    else:
-        assert payload.password is not None
-        raw_password = payload.password
-        must_change = 0
-        onboarding_done = 1
-
-    password_hash = hash_password(raw_password)
     try:
         with db:
             db.execute("BEGIN IMMEDIATE")
@@ -600,10 +588,10 @@ def create_user(
             db_role = "admin" if perfil == "master" else "preenchedor"
             cursor = db.execute(
                 """
-                INSERT INTO users (email, nome, role, ativo, password_hash, cpf, must_change_password, onboarding_completed)
-                VALUES (?, ?, ?, 1, ?, ?, ?, ?)
+                INSERT INTO users (email, nome, role, ativo, cpf, painel_autorizado, onboarding_completed)
+                VALUES (?, ?, ?, 1, ?, 1, 0)
                 """,
-                (email, nome, db_role, password_hash, payload.cpf, must_change, onboarding_done),
+                (email, nome, db_role, payload.cpf),
             )
             user_id = cursor.lastrowid
             assert user_id is not None
@@ -616,7 +604,6 @@ def create_user(
                 nome=nome,
                 perfil=perfil,
                 org_nome=org_nome,
-                uses_cpf_temp_password=bool(payload.cpf),
             )
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="usuario ja cadastrado") from exc
@@ -625,33 +612,6 @@ def create_user(
         f"SELECT {_USER_ADMIN_COLUMNS} FROM users WHERE id = ?", (user_id,)
     ).fetchone()
     return _admin_users(db, [row])[0]
-
-
-@router.post("/admin/users/{user_id}/password", response_model=AdminUser)
-def set_user_password(
-    user_id: int,
-    payload: UserPasswordUpdate,
-    user: dict = Depends(require_admin),
-    db=Depends(get_db),
-) -> AdminUser:
-    password_hash = hash_password(payload.password)
-    with db:
-        db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
-        if row is None:
-            raise HTTPException(status_code=404, detail="usuario nao encontrado")
-        must_change = 1 if user_id != user["id"] else 0
-        db.execute(
-            "UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?",
-            (password_hash, must_change, user_id),
-        )
-        if user_id != user["id"]:
-            db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-
-    updated = db.execute(
-        f"SELECT {_USER_ADMIN_COLUMNS} FROM users WHERE id = ?", (user_id,)
-    ).fetchone()
-    return _admin_users(db, [updated])[0]
 
 
 @router.patch("/admin/users/{user_id}", response_model=AdminUser)
@@ -695,6 +655,14 @@ def update_user_role(
             _apply_user_profile(db, user_id, payload.perfil, payload.org_id)
         elif target_role is not None:
             db.execute("UPDATE users SET role = ? WHERE id = ?", (target_role, user_id))
+
+        if payload.painel_autorizado is not None:
+            if payload.painel_autorizado:
+                _validate_email(row["email"])
+            db.execute(
+                "UPDATE users SET painel_autorizado = ? WHERE id = ?",
+                (int(payload.painel_autorizado), user_id),
+            )
 
         if payload.ativo is not None:
             db.execute("UPDATE users SET ativo = ? WHERE id = ?", (int(payload.ativo), user_id))

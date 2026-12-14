@@ -21,7 +21,6 @@ def read_me(user: dict = Depends(get_current_user)) -> Me:
         perfil=user["perfil"],
         orgaos_administrados=user["orgaos_administrados"],
         pode_solicitar_para_qualquer_orgao=user["pode_solicitar_para_qualquer_orgao"],
-        must_change_password=user.get("must_change_password", False),
         onboarding_completed=user.get("onboarding_completed", True),
     )
 

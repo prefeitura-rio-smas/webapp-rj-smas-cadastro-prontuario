@@ -114,7 +114,7 @@ describe('GuidedTourDialog', () => {
 
     await user.selectOptions(selector, screen.getByRole('option', { name: /Criar uma conta de acesso/ }));
     await user.click(screen.getByRole('button', { name: /Simular criação de Gestor local/i }));
-    expect(screen.getByRole('status')).toHaveTextContent('6 primeiros dígitos do CPF');
+    expect(screen.getByRole('status')).toHaveTextContent('O Master autoriza a conta Google institucional');
 
     await user.selectOptions(selector, screen.getByRole('option', { name: /Consultar a auditoria/ }));
     expect(screen.getByText('Carlos Eduardo Silva')).toBeVisible();

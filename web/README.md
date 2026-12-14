@@ -20,7 +20,6 @@ mesmo domínio (ex.: `https://smas.enzostana.space`):
 - **Painel:** `/painel` (ou `/`, com `/admin/*` e `/gestor/*`)
 
 O login de `/cadastro` usa Google Identity Services (One Tap) para contas `@prefeitura.rio`. No
-painel, a pessoa pode entrar com e-mail e senha ou usar o botão do Google com uma conta institucional
-ativa e autorizada pelo Master. A conta de `CADASTRO_BOOTSTRAP_ADMIN` recebe o perfil Master no
+painel, a entrada é pelo botão do Google com uma conta institucional ativa e autorizada pelo Master. A conta de `CADASTRO_BOOTSTRAP_ADMIN` recebe o perfil Master no
 primeiro login verificado. A API emite uma sessão opaca cujo hash SHA-256 fica no SQLite e recebe o
 token das chamadas autenticadas em `Authorization: Bearer`.

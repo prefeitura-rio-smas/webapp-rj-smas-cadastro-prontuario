@@ -206,7 +206,7 @@ def test_google_panel_requires_master_authorization(tmp_path, monkeypatch):
         assert auth_client.get("/me", headers=org_admin_session).json()["perfil"] == "admin_orgao"
 
         created = auth_client.post(
-            "/admin/users", json={"email": emails["3"], "password": "Inicial123!"}, headers=master,
+            "/admin/users", json={"email": emails["3"]}, headers=master,
         )
         assert created.status_code == 201, created.text
         approved = session_headers(login("3"))
@@ -217,6 +217,19 @@ def test_google_panel_requires_master_authorization(tmp_path, monkeypatch):
         assert unlink.status_code == 200
         assert login("2").status_code == 403
         assert auth_client.get("/me", headers=gestor_session).json()["perfil"] == "preenchedor"
+
+        assert auth_client.patch(
+            f"/admin/users/{user_id}", json={"painel_autorizado": True}, headers=requester,
+        ).status_code == 403
+        authorized = auth_client.patch(
+            f"/admin/users/{user_id}", json={"painel_autorizado": True}, headers=master,
+        )
+        assert authorized.status_code == 200 and authorized.json()["painel_autorizado"] is True
+        assert login("2").status_code == 200
+        assert auth_client.patch(
+            f"/admin/users/{user_id}", json={"painel_autorizado": False}, headers=master,
+        ).status_code == 200
+        assert login("2").status_code == 403
 
         deactivated = auth_client.patch(
             f"/admin/users/{created.json()['id']}", json={"ativo": False}, headers=master,
@@ -478,77 +491,42 @@ def test_csv_cell_sanitization_neutralizes_formula_prefixes():
     assert sanitize_csv_cell(None) is None
 
 
-def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch):
+def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch):
+    emails = {
+        "1": "master@prefeitura.rio",
+        "2": "gestor.sep@prefeitura.rio",
+        "3": "primeiro.acesso@prefeitura.rio",
+    }
+
+    def fake_verify(token, *_args, **_kwargs):
+        return {"email": emails[token[-1]], "email_verified": True, "hd": "prefeitura.rio"}
+
+    monkeypatch.setattr("app.auth.id_token.verify_oauth2_token", fake_verify)
     with _make_app_client(
         tmp_path,
         monkeypatch,
         CADASTRO_ENV="staging",
         CADASTRO_NOAUTH="0",
         CADASTRO_BOOTSTRAP_ADMIN="master@prefeitura.rio",
-        CADASTRO_BOOTSTRAP_ADMIN_PASSWORD="SenhaMasterInicial123!",
     ) as api_client:
         # Rotas do painel exigem autenticação
         for path in ("/me", "/admin/orgs", "/admin/users", "/requests", "/requests/export?format=csv"):
             assert api_client.get(path).status_code == 401, path
 
-        # Senha errada falha com 401 genérico
-        bad = api_client.post(
-            "/auth/password",
-            json={"email": "master@prefeitura.rio", "password": "errada"},
-        )
-        assert bad.status_code == 401
+        def login(suffix):
+            response = api_client.post(
+                "/auth/google/painel", json={"credential": f"{_VALID_JWT_SHAPE}{suffix}"},
+            )
+            assert response.status_code == 200, response.text
+            return {"Authorization": f"Bearer {response.json()['token']}"}
 
-        # Master entra com a senha bootstrap
-        login = api_client.post(
-            "/auth/password",
-            json={"email": "master@prefeitura.rio", "password": "SenhaMasterInicial123!"},
-        )
-        assert login.status_code == 200, login.text
-        master_headers = {"Authorization": f"Bearer {login.json()['token']}"}
-
-        # Master cria usuário com qualquer e-mail válido e senha inicial
-        created = api_client.post(
-            "/admin/users",
-            json={
-                "email": "gestor@externo.org.br",
-                "nome": "Gestor Externo",
-                "role": "preenchedor",
-                "password": "SenhaInicial123!",
-            },
-            headers=master_headers,
-        )
-        assert created.status_code == 201, created.text
-        user_id = created.json()["id"]
-        assert created.json()["tem_senha"] is True
-        assert "password_hash" not in created.json()
-
-        # Novo usuário entra com e-mail e senha
-        user_login = api_client.post(
-            "/auth/password",
-            json={"email": "gestor@externo.org.br", "password": "SenhaInicial123!"},
-        )
-        assert user_login.status_code == 200, user_login.text
-        old_token = user_login.json()["token"]
-        assert api_client.get("/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 200
-        assert api_client.get("/admin/users", headers={"Authorization": f"Bearer {old_token}"}).status_code == 403
-
-        # Master redefine a senha -> revoga sessão antiga e aceita a nova
-        reset = api_client.post(
-            f"/admin/users/{user_id}/password",
-            json={"password": "NovaSenhaForte456!"},
-            headers=master_headers,
-        )
-        assert reset.status_code == 200, reset.text
-        assert api_client.get("/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 401
+        master_headers = login("1")
+        assert api_client.post("/auth/password", json={"email": emails["1"], "password": "legado"}).status_code == 404
+        assert api_client.post("/auth/change-password", headers=master_headers, json={}).status_code == 404
+        assert api_client.post("/admin/users/1/password", headers=master_headers, json={}).status_code == 404
         assert api_client.post(
-            "/auth/password",
-            json={"email": "gestor@externo.org.br", "password": "SenhaInicial123!"},
-        ).status_code == 401
-        new_login = api_client.post(
-            "/auth/password",
-            json={"email": "gestor@externo.org.br", "password": "NovaSenhaForte456!"},
-        )
-        assert new_login.status_code == 200, new_login.text
+            "/admin/users", json={"email": "pessoa@externo.org.br"}, headers=master_headers,
+        ).status_code == 403
 
         # Perfis separados na criação e alteração em /admin/users
         org = api_client.post(
@@ -558,13 +536,13 @@ def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch
         ).json()
         assert api_client.post(
             "/admin/users",
-            json={"email": "semorg@externo.org.br", "perfil": "gestor", "password": "123456"},
+            json={"email": "semorg@prefeitura.rio", "perfil": "gestor"},
             headers=master_headers,
         ).status_code == 400
 
         gestor_user = api_client.post(
             "/admin/users",
-            json={"email": "gestor.sep@externo.org.br", "perfil": "gestor", "org_id": org["id"], "password": "123456"},
+            json={"email": emails["2"], "perfil": "gestor", "org_id": org["id"]},
             headers=master_headers,
         )
         assert gestor_user.status_code == 201, gestor_user.text
@@ -606,49 +584,25 @@ def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch
         assert as_preenchedor.json()["orgs"] == []
         assert as_preenchedor.json()["orgaos_administrados"] == []
 
-        # Usuário altera a própria senha via /auth/change-password (exige senha forte)
-        g_login = api_client.post(
-            "/auth/password",
-            json={"email": "gestor.sep@externo.org.br", "password": "123456"},
-        )
-        assert g_login.status_code == 200
-        g_headers = {"Authorization": f"Bearer {g_login.json()['token']}"}
-        assert api_client.post(
-            "/auth/change-password",
-            json={"current_password": "errada", "new_password": "Nova@654321"},
-            headers=g_headers,
-        ).status_code == 400
-        assert api_client.post(
-            "/auth/change-password",
-            json={"current_password": "123456", "new_password": "fraca123"},
-            headers=g_headers,
-        ).status_code == 400
-        assert api_client.post(
-            "/auth/change-password",
-            json={"current_password": "123456", "new_password": "Nova@654321"},
-            headers=g_headers,
-        ).status_code == 204
-        assert api_client.post(
-            "/auth/password",
-            json={"email": "gestor.sep@externo.org.br", "password": "Nova@654321"},
-        ).status_code == 200
-
-        # Criação com CPF: senha temporária = 6 primeiros dígitos, força troca e oferece tour
-        cpf_user = api_client.post(
+        g_headers = login("2")
+        first_user = api_client.post(
             "/admin/users",
             json={
-                "email": "primeiro.acesso@externo.org.br",
+                "email": emails["3"],
                 "nome": "Primeiro Acesso",
                 "perfil": "gestor",
                 "org_id": org["id"],
-                "cpf": "529.982.247-25",
             },
             headers=master_headers,
         )
-        assert cpf_user.status_code == 201, cpf_user.text
-        assert cpf_user.json()["must_change_password"] is True
+        assert first_user.status_code == 201, first_user.text
+        assert first_user.json()["painel_autorizado"] is True
+        assert first_user.json()["must_change_password"] is False
+        with connect() as db:
+            row = db.execute("SELECT password_hash, cpf FROM users WHERE email = ?", (emails["3"],)).fetchone()
+            assert tuple(row) == (None, None)
 
-        # E-mail de boas-vindas enfileirado e enviado sem vazar CPF ou senha
+        # E-mail de boas-vindas apresenta o novo fluxo de entrada
         from app.completion_mail import send_next
         from app.config import get_settings as _get_settings
 
@@ -661,30 +615,17 @@ def test_password_login_and_admin_user_password_management(tmp_path, monkeypatch
         monkeypatch.setattr("app.completion_mail._deliver", fake_deliver)
         while send_next(_get_settings()):
             pass
-        welcome = [m for m in sent_mails if m[0] == "primeiro.acesso@externo.org.br"]
+        welcome = [m for m in sent_mails if m[0] == emails["3"]]
         assert len(welcome) == 1
         assert "Bem-vindo" in welcome[0][1]
-        assert "6 primeiros dígitos do seu CPF" in welcome[0][2]
-        assert "529982" not in welcome[0][2]
-        assert "529982" not in welcome[0][3]
-        first_login = api_client.post(
-            "/auth/password",
-            json={"email": "primeiro.acesso@externo.org.br", "password": "529982"},
-        )
-        assert first_login.status_code == 200, first_login.text
-        first_headers = {"Authorization": f"Bearer {first_login.json()['token']}"}
+        assert "Continuar com Google" in welcome[0][2]
+        assert "Continuar com Google" in welcome[0][3]
+        first_headers = login("3")
         first_me = api_client.get("/me", headers=first_headers).json()
-        assert first_me["must_change_password"] is True
+        assert first_me["must_change_password"] is False
         assert first_me["onboarding_completed"] is False
-        assert api_client.post(
-            "/auth/change-password",
-            json={"current_password": "529982", "new_password": "Forte@2026"},
-            headers=first_headers,
-        ).status_code == 204
         assert api_client.post("/me/onboarding", headers=first_headers).status_code == 204
-        updated_me = api_client.get("/me", headers=first_headers).json()
-        assert updated_me["must_change_password"] is False
-        assert updated_me["onboarding_completed"] is True
+        assert api_client.get("/me", headers=first_headers).json()["onboarding_completed"] is True
 
         # Master desativa (revoga sessão) e depois exclui o usuário
         deactivated = api_client.patch(

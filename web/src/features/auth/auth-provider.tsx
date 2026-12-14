@@ -25,7 +25,6 @@ type AuthContextValue = {
   promptGoogle: (button?: HTMLElement | null, options?: GoogleSignInOptions) => Promise<void>;
   exchangeWorkspaceTicket: (ticket: string) => Promise<void>;
   loginWithEmail: (email: string) => Promise<void>;
-  loginWithPassword: (email: string, password: string) => Promise<void>;
   clearRejection: () => void;
   signOut: () => Promise<void>;
 };
@@ -182,30 +181,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const loginWithPassword = useCallback(async (rawEmail: string, password: string) => {
-    const email = rawEmail.trim().toLowerCase();
-    setError(null);
-    setRejectedEmail(null);
-    setExchanging(true);
-    try {
-      const response = await apiFetch<SessionResponse>('/auth/password', {
-        method: 'POST',
-        body: { email, password },
-      });
-      const next: Session = {
-        token: response.token,
-        email: response.email,
-        expiresAt: Date.now() + response.expires_in * 1000,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      setSession(next);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'E-mail ou senha inválidos.');
-    } finally {
-      setExchanging(false);
-    }
-  }, []);
-
   const clearRejection = useCallback(() => {
     setRejectedEmail(null);
     setError(null);
@@ -268,11 +243,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       promptGoogle,
       exchangeWorkspaceTicket,
       loginWithEmail,
-      loginWithPassword,
       clearRejection,
       signOut,
     }),
-    [session, token, me, exchanging, meLoading, error, meError, oneTapFallback, rejectedEmail, promptGoogle, exchangeWorkspaceTicket, loginWithEmail, loginWithPassword, clearRejection, signOut],
+    [session, token, me, exchanging, meLoading, error, meError, oneTapFallback, rejectedEmail, promptGoogle, exchangeWorkspaceTicket, loginWithEmail, clearRejection, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
