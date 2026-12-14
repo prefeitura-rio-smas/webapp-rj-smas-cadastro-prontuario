@@ -16,18 +16,18 @@ afterEach(() => {
   navigateMock.mockReset();
 });
 
-function renderTour(me: Me, { startDirectly = false } = {}) {
+function renderTour(me: Me, { showInvite = false } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onClose = vi.fn();
   render(
     <QueryClientProvider client={queryClient}>
-      <GuidedTourDialog me={me} token={null} open startDirectly={startDirectly} onClose={onClose} />
+      <GuidedTourDialog me={me} token={null} showInvite={showInvite} onClose={onClose} />
     </QueryClientProvider>,
   );
   return { onClose };
 }
 
-describe('GuidedTourDialog (modo demo interativo)', () => {
+describe('GuidedTourDialog', () => {
   it('permite ao Gestor testar filtro, exportação, observação e conclusão na demo', async () => {
     const user = userEvent.setup();
     const gestor: Me = {
@@ -39,30 +39,37 @@ describe('GuidedTourDialog (modo demo interativo)', () => {
       onboarding_completed: false,
     };
 
-    renderTour(gestor);
+    const { onClose } = renderTour(gestor, { showInvite: true });
 
-    expect(screen.getByRole('heading', { name: 'Tour interativo do painel' })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: /Iniciar demo interativa/i }));
+    expect(screen.getByRole('dialog', { name: 'Tour do painel' })).toBeVisible();
+    expect(screen.queryByRole('combobox', { name: 'Ir para etapa' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Iniciar tour' }));
+    expect(screen.getByRole('heading', { name: 'Encontrar pedidos do seu órgão' })).toHaveFocus();
 
-    // Cena 2: Filtrar e exportar
-    await user.click(screen.getByRole('tab', { name: /2\. Filtrar e exportar/i }));
+    await user.click(screen.getByRole('button', { name: 'Próxima etapa' }));
+    expect(screen.getByText('Etapa 2 de 3')).toBeVisible();
     await user.type(screen.getByRole('textbox', { name: 'Buscar na demo da fila' }), 'Maria');
     expect(screen.getByText('Maria Souza')).toBeVisible();
     expect(screen.queryByText('João Lima')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Simular CSV/i }));
     expect(screen.getByRole('status')).toHaveTextContent('CSV simulado com 1 registro(s)');
 
-    // Cena 3: Atender pedido (observação + concluir)
-    await user.click(screen.getByRole('tab', { name: /3\. Atender pedido/i }));
+    await user.click(screen.getByRole('button', { name: 'Próxima etapa' }));
     await user.type(screen.getByRole('textbox', { name: 'Observação interna de demonstração' }), 'Conferido com CRAS');
-    await user.click(screen.getByRole('button', { name: 'Salvar obs' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar observação' }));
     expect(screen.getByText(/Conferido com CRAS/)).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: /Marcar como Feita/i }));
-    expect(screen.getByRole('status')).toHaveTextContent('E-mail automático de conclusão disparado');
+    expect(screen.getByRole('status')).toHaveTextContent('Conclusão simulada');
+
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(screen.getByRole('heading', { name: 'Filtrar e exportar solicitações' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Sair do tour e abrir Solicitações' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/gestor/solicitacoes' });
   });
 
-  it('permite ao Administrador de órgão testar catálogo de unidades e editor de formulário', async () => {
+  it('permite ao Administrador de órgão testar o catálogo e oferece apenas as etapas do perfil', async () => {
     const user = userEvent.setup();
     const adminOrgao: Me = {
       email: 'admin.orgao@teste.rio',
@@ -74,21 +81,20 @@ describe('GuidedTourDialog (modo demo interativo)', () => {
       onboarding_completed: true,
     };
 
-    renderTour(adminOrgao, { startDirectly: true });
+    renderTour(adminOrgao);
 
-    // Cena 2: Unidades
-    await user.click(screen.getByRole('tab', { name: /2\. Unidades/i }));
+    const selector = screen.getByRole('combobox', { name: 'Ir para etapa' });
+    expect(screen.queryByRole('option', { name: /Publicar um formulário/ })).not.toBeInTheDocument();
+    await user.selectOptions(selector, screen.getByRole('option', { name: /Gerenciar unidades e profissões/ }));
+    expect(selector).toHaveFocus();
     await user.type(screen.getByRole('textbox', { name: 'Nome da unidade de demonstração' }), 'CRAS Pavuna');
     await user.click(screen.getByRole('button', { name: /Adicionar/i }));
     expect(screen.getByText('CRAS Pavuna')).toBeVisible();
 
-    // Cena 3: Formulário
-    await user.click(screen.getByRole('tab', { name: /3\. Formulário/i }));
-    await user.click(screen.getByRole('checkbox', { name: /Turno de trabalho/i }));
-    expect(screen.getByText(/Turno de trabalho .* pergunta extra ativa/i)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sair do tour e abrir Órgão administrado' })).toBeVisible();
   });
 
-  it('permite ao Master simular criação de usuário e anonimização LGPD', async () => {
+  it('permite ao Master simular a configuração do formulário, a criação de usuário e a anonimização', async () => {
     const user = userEvent.setup();
     const master: Me = {
       email: 'master@teste.rio',
@@ -99,15 +105,41 @@ describe('GuidedTourDialog (modo demo interativo)', () => {
       onboarding_completed: true,
     };
 
-    renderTour(master, { startDirectly: true });
+    const { onClose } = renderTour(master);
 
-    await user.click(screen.getByRole('tab', { name: /3\. Usuários/i }));
+    const selector = screen.getByRole('combobox', { name: 'Ir para etapa' });
+    await user.selectOptions(selector, screen.getByRole('option', { name: /Publicar um formulário/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Turno de trabalho/i }));
+    expect(screen.getByText('Turno de trabalho (Manhã / Tarde / Plantão)')).toBeVisible();
+
+    await user.selectOptions(selector, screen.getByRole('option', { name: /Criar uma conta de acesso/ }));
     await user.click(screen.getByRole('button', { name: /Simular criação de Gestor local/i }));
     expect(screen.getByRole('status')).toHaveTextContent('6 primeiros dígitos do CPF');
 
-    await user.click(screen.getByRole('tab', { name: /5\. Auditoria/i }));
+    await user.selectOptions(selector, screen.getByRole('option', { name: /Consultar a auditoria/ }));
     expect(screen.getByText('Carlos Eduardo Silva')).toBeVisible();
     await user.click(screen.getByRole('button', { name: /Simular anonimização/i }));
     expect(screen.getByText('[Anonimizado LGPD]')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Concluir tour' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('mostra ao solicitante como enviar um pedido e abre o acompanhamento', async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderTour({
+      email: 'solicitante@teste.rio',
+      nome: 'Solicitante',
+      role: 'preenchedor',
+      perfil: 'preenchedor',
+      orgs: [],
+    });
+
+    expect(screen.getByRole('heading', { name: 'Enviar e acompanhar solicitações' })).toBeVisible();
+    expect(screen.queryByRole('combobox', { name: 'Ir para etapa' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Pratique com dados fictícios' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sair do tour e abrir Minhas solicitações' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/minhas-solicitacoes' });
   });
 });

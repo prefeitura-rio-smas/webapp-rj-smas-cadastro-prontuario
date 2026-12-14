@@ -11,6 +11,7 @@ from ..auth import (
     _validate_email,
     create_session,
     get_current_user,
+    google_panel_user,
     hash_password,
     revoke_session,
     validate_strong_password,
@@ -34,14 +35,26 @@ class SessionOut(BaseModel):
     email: str
 
 
-@router.post("/google", response_model=SessionOut)
-def login_google(body: GoogleLogin, connection: sqlite3.Connection = Depends(get_db)) -> SessionOut:
-    info = verify_google_credential(body.credential)
-    user = _ensure_user(connection, info["email"], info.get("name"))
+def _google_session(credential: str, connection: sqlite3.Connection, *, panel: bool) -> SessionOut:
+    info = verify_google_credential(credential)
+    if panel:
+        user = google_panel_user(connection, info["email"], info.get("name"))
+    else:
+        user = _ensure_user(connection, info["email"], info.get("name"))
     if not user["ativo"]:
         raise HTTPException(status_code=403, detail="usuario inativo")
     token, ttl = create_session(connection, user["id"])
     return SessionOut(token=token, expires_in=ttl, email=user["email"])
+
+
+@router.post("/google", response_model=SessionOut)
+def login_google(body: GoogleLogin, connection: sqlite3.Connection = Depends(get_db)) -> SessionOut:
+    return _google_session(body.credential, connection, panel=False)
+
+
+@router.post("/google/painel", response_model=SessionOut)
+def login_google_panel(body: GoogleLogin, connection: sqlite3.Connection = Depends(get_db)) -> SessionOut:
+    return _google_session(body.credential, connection, panel=True)
 
 
 class EmailLogin(BaseModel):

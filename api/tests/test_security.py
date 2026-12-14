@@ -149,6 +149,83 @@ def test_google_login_creates_sqlite_session_and_logout_revokes_it(tmp_path, mon
         assert blocked.json()["detail"] == "usuario inativo"
 
 
+def test_google_panel_requires_master_authorization(tmp_path, monkeypatch):
+    emails = {
+        "1": "gdados.smas@prefeitura.rio",
+        "2": "solicitante@prefeitura.rio",
+        "3": "preenchedor-autorizado@prefeitura.rio",
+        "4": "admin-orgao@prefeitura.rio",
+    }
+
+    def fake_verify(token, *_args, **_kwargs):
+        return {"email": emails[token[-1]], "email_verified": True, "hd": "prefeitura.rio"}
+
+    monkeypatch.setattr("app.auth.id_token.verify_oauth2_token", fake_verify)
+
+    with _make_app_client(
+        tmp_path, monkeypatch, CADASTRO_BOOTSTRAP_ADMIN=emails["1"],
+    ) as auth_client:
+        def login(suffix, *, panel=True):
+            route = "/auth/google/painel" if panel else "/auth/google"
+            return auth_client.post(route, json={"credential": f"{_VALID_JWT_SHAPE}{suffix}"})
+
+        def session_headers(response):
+            assert response.status_code == 200, response.text
+            return {"Authorization": f"Bearer {response.json()['token']}"}
+
+        blocked = login("2")
+        assert blocked.status_code == 403
+        assert blocked.json()["detail"] == "conta nao autorizada para o painel"
+        with connect() as db:
+            assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+            assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+
+        requester = session_headers(login("2", panel=False))
+        assert auth_client.get("/me", headers=requester).json()["perfil"] == "preenchedor"
+        assert auth_client.get("/admin/users", headers=requester).status_code == 403
+        assert login("2").status_code == 403
+
+        master = session_headers(login("1"))
+        me = auth_client.get("/me", headers=master).json()
+        assert (me["email"], me["perfil"]) == (emails["1"], "master")
+        org = auth_client.post("/admin/orgs", json={"nome": "Secretaria Teste", "slug": "teste"}, headers=master)
+        assert org.status_code == 201, org.text
+        org_id = org.json()["id"]
+
+        gestor_route = f"/admin/orgs/{org_id}/gestores"
+        gestor = auth_client.post(gestor_route, json={"email": emails["2"]}, headers=master)
+        assert gestor.status_code == 200
+        gestor_session = session_headers(login("2"))
+        assert auth_client.get("/me", headers=gestor_session).json()["perfil"] == "gestor"
+
+        org_admin = auth_client.post(
+            f"/admin/orgs/{org_id}/administradores", json={"email": emails["4"]}, headers=master,
+        )
+        assert org_admin.status_code == 200
+        org_admin_session = session_headers(login("4"))
+        assert auth_client.get("/me", headers=org_admin_session).json()["perfil"] == "admin_orgao"
+
+        created = auth_client.post(
+            "/admin/users", json={"email": emails["3"], "password": "Inicial123!"}, headers=master,
+        )
+        assert created.status_code == 201, created.text
+        approved = session_headers(login("3"))
+        assert auth_client.get("/me", headers=approved).json()["perfil"] == "preenchedor"
+
+        user_id = gestor.json()["user_id"]
+        unlink = auth_client.delete(f"{gestor_route}/{user_id}", headers=master)
+        assert unlink.status_code == 200
+        assert login("2").status_code == 403
+        assert auth_client.get("/me", headers=gestor_session).json()["perfil"] == "preenchedor"
+
+        deactivated = auth_client.patch(
+            f"/admin/users/{created.json()['id']}", json={"ativo": False}, headers=master,
+        )
+        assert deactivated.status_code == 200
+        assert login("3").status_code == 403
+        assert auth_client.get("/me", headers=approved).status_code == 401
+
+
 def test_email_login_validates_domain_and_never_grants_management(tmp_path, monkeypatch):
     with _make_app_client(
         tmp_path, monkeypatch, CADASTRO_EMAIL_LOGIN="1", CADASTRO_BOOTSTRAP_ADMIN="chefe@prefeitura.rio",

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { InstitutionalLogo } from '@/components/institutional-logo';
 import { PageHeading } from '@/components/page-heading';
@@ -28,11 +28,20 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
   loading?: boolean;
   canSignIn?: boolean;
 }) {
-  const { loginWithPassword } = useAuth();
+  const { isGoogleConfigured, loginWithPassword, promptGoogle } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const googleButtonRef = useRef<HTMLDivElement>(null);
   const waiting = canSignIn && !loading;
+  const showGoogle = waiting && isGoogleConfigured;
+
+  useEffect(() => {
+    if (!showGoogle) return;
+    const controller = new AbortController();
+    void promptGoogle(googleButtonRef.current, { panel: true, signal: controller.signal });
+    return () => controller.abort();
+  }, [showGoogle, promptGoogle]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -49,7 +58,7 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
     await loginWithPassword(trimmedEmail, password);
   }
 
-  const displayError = validationError ?? error;
+  const displayError = error ?? validationError;
 
   return (
     <main className="service-entry">
@@ -73,7 +82,9 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
             </div>
           </div>
           <p className="text-sm leading-relaxed text-muted">
-            Entre com o e-mail e a senha cadastrados pelo administrador.
+            {isGoogleConfigured
+              ? 'Entre com a conta Google institucional autorizada pelo Master ou com seu e-mail e senha.'
+              : 'Entre com o e-mail e a senha cadastrados pelo administrador.'}
           </p>
           {!canSignIn && (
             <p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">
@@ -81,6 +92,7 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
             </p>
           )}
           {loading && <Spinner label="Verificando acesso…" />}
+          {showGoogle && <div ref={googleButtonRef} />}
           {waiting && (
             <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
               {displayError && (

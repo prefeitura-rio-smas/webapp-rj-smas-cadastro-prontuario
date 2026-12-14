@@ -122,7 +122,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-col" onKeyDown={(event) => {
-      if (event.key === 'Escape' && menuOpen) {
+      if (event.key === 'Escape' && menuOpen && !showTour) {
         event.preventDefault();
         setMenuOpen(false);
         menuButton.current?.focus();
@@ -281,16 +281,17 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </div>
         </div>
       )}
-      <GuidedTourDialog
-        me={me}
-        token={token}
-        open={showTour}
-        startDirectly={tourOpen}
-        onClose={() => {
-          setTourOpen(false);
-          setTourDismissed(true);
-        }}
-      />
+      {showTour && (
+        <GuidedTourDialog
+          me={me}
+          token={token}
+          showInvite={!tourOpen}
+          onClose={() => {
+            setTourOpen(false);
+            setTourDismissed(true);
+          }}
+        />
+      )}
     </div>
   );
 }
