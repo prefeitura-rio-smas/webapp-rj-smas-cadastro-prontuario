@@ -4,7 +4,6 @@ import {
   ClipboardCopy,
   Download,
   FileSpreadsheet,
-  KeyRound,
   MailCheck,
   Plus,
   Search,
@@ -507,15 +506,15 @@ export function UserCreationDemo() {
         <ol role="status" className="space-y-1.5 rounded-lg border border-line bg-surface p-3 text-xs text-ink">
           <li className="flex items-center gap-2">
             <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-hidden="true" />
-            <span>A senha temporária usa os 6 primeiros dígitos do CPF.</span>
+            <span>O Master autoriza a conta Google institucional.</span>
           </li>
           <li className="flex items-center gap-2">
             <MailCheck className="size-3.5 shrink-0 text-success" aria-hidden="true" />
             <span>O e-mail de boas-vindas inclui o link do painel.</span>
           </li>
           <li className="flex items-center gap-2">
-            <KeyRound className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
-            <span>No primeiro acesso, a pessoa precisa criar uma senha forte.</span>
+            <Check className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
+            <span>A pessoa entra com o e-mail institucional cadastrado.</span>
           </li>
         </ol>
       )}

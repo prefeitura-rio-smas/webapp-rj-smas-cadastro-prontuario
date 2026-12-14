@@ -1,12 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { InstitutionalLogo } from '@/components/institutional-logo';
 import { PageHeading } from '@/components/page-heading';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
 import { InstallAppButton } from '@/features/pwa/install-app-button';
@@ -28,13 +25,9 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
   loading?: boolean;
   canSignIn?: boolean;
 }) {
-  const { isGoogleConfigured, loginWithPassword, promptGoogle } = useAuth();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const { isGoogleConfigured, promptGoogle } = useAuth();
   const googleButtonRef = useRef<HTMLDivElement>(null);
-  const waiting = canSignIn && !loading;
-  const showGoogle = waiting && isGoogleConfigured;
+  const showGoogle = canSignIn && !loading && isGoogleConfigured;
 
   useEffect(() => {
     if (!showGoogle) return;
@@ -42,23 +35,6 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
     void promptGoogle(googleButtonRef.current, { panel: true, signal: controller.signal });
     return () => controller.abort();
   }, [showGoogle, promptGoogle]);
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setValidationError('Informe um e-mail válido.');
-      return;
-    }
-    if (!password) {
-      setValidationError('Informe sua senha.');
-      return;
-    }
-    setValidationError(null);
-    await loginWithPassword(trimmedEmail, password);
-  }
-
-  const displayError = error ?? validationError;
 
   return (
     <main className="service-entry">
@@ -82,53 +58,16 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
             </div>
           </div>
           <p className="text-sm leading-relaxed text-muted">
-            {isGoogleConfigured
-              ? 'Entre com a conta Google institucional autorizada pelo Master ou com seu e-mail e senha.'
-              : 'Entre com o e-mail e a senha cadastrados pelo administrador.'}
+            Entre com a conta Google institucional autorizada pelo Master.
           </p>
-          {!canSignIn && (
+          {(!canSignIn || !isGoogleConfigured) && (
             <p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">
-              O login ainda não está configurado neste ambiente.
+              O login com Google ainda não está configurado neste ambiente.
             </p>
           )}
           {loading && <Spinner label="Verificando acesso…" />}
           {showGoogle && <div ref={googleButtonRef} />}
-          {waiting && (
-            <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" noValidate>
-              {displayError && (
-                <p role="alert" className="rounded-lg bg-error-soft p-3 text-sm text-error">
-                  {displayError}
-                </p>
-              )}
-              <div className="space-y-1.5">
-                <Label htmlFor="login-email">E-mail</Label>
-                <Input
-                  id="login-email"
-                  type="email"
-                  autoComplete="username"
-                  placeholder="seu.email@prefeitura.rio"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="login-password">Senha</Label>
-                <Input
-                  id="login-password"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Digite sua senha"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                />
-              </div>
-              <Button type="submit" className="w-full" disabled={loading}>
-                Entrar
-              </Button>
-            </form>
-          )}
+          {error && <p role="alert" className="rounded-lg bg-error-soft p-3 text-sm text-error">{error}</p>}
         </section>
       </div>
     </main>

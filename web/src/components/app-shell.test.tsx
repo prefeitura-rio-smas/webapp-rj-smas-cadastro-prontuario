@@ -37,7 +37,7 @@ function renderSession(
     oneTapFallback: false,
     isLoading: false,
     error: null,
-    rejectedEmail: null, loginWithEmail: vi.fn(), loginWithPassword: vi.fn(), clearRejection: vi.fn(),
+    rejectedEmail: null, loginWithEmail: vi.fn(), clearRejection: vi.fn(),
     exchangeWorkspaceTicket: vi.fn(),
     promptGoogle: vi.fn(),
     signOut,
@@ -247,6 +247,31 @@ it('filtra usuários, deduplica vínculos e atualiza o perfil Master pela respos
   expect(screen.getByRole('combobox', { name: `Tipo de perfil de ${local.email}` })).toHaveValue('master');
   expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/admin\/users\/10$/),
     expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ perfil: 'master' }) }));
+});
+
+it('permite ao Master autorizar no painel uma conta já usada no formulário', async () => {
+  const user = userEvent.setup();
+  const queryClient = createTestQueryClient();
+  const requester: AdminUser = {
+    id: 21, email: 'solicitante@prefeitura.rio', nome: null, role: 'preenchedor', perfil: 'preenchedor',
+    ativo: true, orgs: [], orgaos_administrados: [], painel_autorizado: false,
+  };
+  const token = 'token-master';
+  queryClient.setQueryData(['admin-users', token], [requester]);
+  queryClient.setQueryData(['admin-orgs', token], []);
+  const authorized = { ...requester, painel_autorizado: true };
+  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+    Response.json(init?.method === 'PATCH' ? authorized : [authorized]));
+  vi.stubGlobal('fetch', fetchMock);
+  renderSession({ role: 'admin' }, '/admin/usuarios', queryClient, token);
+
+  await user.click(await screen.findByRole('button', { name: 'Autorizar no painel' }));
+  expect(await screen.findByRole('button', { name: 'Retirar autorização' })).toBeVisible();
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringMatching(/\/admin\/users\/21$/),
+    expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ painel_autorizado: true }) }),
+  );
+  expect(screen.queryByLabelText(/CPF|Senha/)).not.toBeInTheDocument();
 });
 
 it('avisa sobre o alcance da lista de usuários mesmo quando a busca não encontra registros', async () => {
@@ -782,7 +807,6 @@ it('normaliza os dados do formulário SMAS e envia apenas datas e identificadore
 });
 
 function renderAnonymous(path = '/', queryClient = createTestQueryClient()) {
-  const loginWithPassword = vi.fn().mockResolvedValue(undefined);
   const promptGoogle = vi.fn().mockResolvedValue(undefined);
   vi.mocked(useAuth).mockReturnValue({
     user: null,
@@ -795,7 +819,6 @@ function renderAnonymous(path = '/', queryClient = createTestQueryClient()) {
     error: null,
     rejectedEmail: null,
     loginWithEmail: vi.fn(),
-    loginWithPassword,
     clearRejection: vi.fn(),
     exchangeWorkspaceTicket: vi.fn(),
     promptGoogle,
@@ -807,24 +830,19 @@ function renderAnonymous(path = '/', queryClient = createTestQueryClient()) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { router, loginWithPassword, promptGoogle };
+  return { router, promptGoogle };
 }
 
-it('oferece o botão Google do painel e preserva a entrada com e-mail e senha', async () => {
-  const user = userEvent.setup();
-  const { loginWithPassword, promptGoogle } = renderAnonymous('/painel');
+it('oferece apenas o Google para entrar no painel sem sessão', async () => {
+  const { promptGoogle } = renderAnonymous('/painel');
 
   expect(await screen.findByRole('heading', { name: 'Acesso ao painel' })).toBeVisible();
   expect(promptGoogle).toHaveBeenCalledWith(
     expect.any(HTMLElement),
     expect.objectContaining({ panel: true }),
   );
-
-  await user.type(screen.getByLabelText('E-mail'), 'gestor@externo.org.br');
-  await user.type(screen.getByLabelText('Senha'), 'SenhaForte123!');
-  await user.click(screen.getByRole('button', { name: 'Entrar' }));
-
-  expect(loginWithPassword).toHaveBeenCalledWith('gestor@externo.org.br', 'SenhaForte123!');
+  expect(screen.queryByLabelText('Senha')).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'E-mail' })).not.toBeInTheDocument();
 });
 
 it('redireciona /painel para o Painel Master quando autenticado e mantém Início do preenchedor em /cadastro', async () => {
@@ -842,7 +860,7 @@ it('redireciona /painel para o Painel Master quando autenticado e mantém Iníci
   expect(nav.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/cadastro');
 });
 
-it('força criação de senha forte no primeiro login e oferece tour guiado após concluir', async () => {
+it('oferece o tour no primeiro login pelo Google', async () => {
   const user = userEvent.setup();
   const queryClient = createTestQueryClient();
   const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
@@ -850,17 +868,7 @@ it('força criação de senha forte no primeiro login e oferece tour guiado apó
   queryClient.setQueryData(['requests', 'token-gestor'], []);
 
   renderSession(
-    { role: 'gestor', perfil: 'gestor', orgs: [managedOrg], must_change_password: true, onboarding_completed: false } as Parameters<typeof renderSession>[0],
-    '/',
-    queryClient,
-    'token-gestor',
-  );
-  expect(await screen.findByRole('heading', { name: 'Crie sua senha forte' })).toBeVisible();
-  expect(screen.queryByRole('navigation', { name: 'Navegação principal' })).not.toBeInTheDocument();
-
-  cleanup();
-  renderSession(
-    { role: 'gestor', perfil: 'gestor', orgs: [managedOrg], must_change_password: false, onboarding_completed: false } as Parameters<typeof renderSession>[0],
+    { role: 'gestor', perfil: 'gestor', orgs: [managedOrg], onboarding_completed: false } as Parameters<typeof renderSession>[0],
     '/',
     queryClient,
     'token-gestor',

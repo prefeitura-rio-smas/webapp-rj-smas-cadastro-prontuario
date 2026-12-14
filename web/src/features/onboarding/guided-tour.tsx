@@ -68,7 +68,7 @@ function stepsForProfile(me: Me): TourStep[] {
       },
       {
         title: 'Criar uma conta de acesso',
-        instruction: 'Em Usuários, informe nome, e-mail, CPF e perfil. Vincule um órgão ao criar uma conta de gestor local ou administrador de órgão.',
+        instruction: 'Em Usuários, informe o e-mail institucional e escolha o perfil. Vincule um órgão ao criar uma conta de gestor local ou administrador de órgão.',
         practice: <UserCreationDemo />,
         destination: { to: '/admin/usuarios', label: 'Usuários' },
       },

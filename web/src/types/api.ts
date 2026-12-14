@@ -33,7 +33,6 @@ export interface Me {
   perfil?: Profile;
   orgaos_administrados?: OrgMembership[];
   pode_solicitar_para_qualquer_orgao?: boolean;
-  must_change_password?: boolean;
   onboarding_completed?: boolean;
   orgs: OrgMembership[];
 }
@@ -74,8 +73,7 @@ export interface AdminUser {
   nome: string | null;
   role: DbRole;
   ativo: boolean;
-  tem_senha?: boolean;
-  must_change_password?: boolean;
+  painel_autorizado?: boolean;
   orgs: OrgMembership[];
   perfil: Profile;
   orgaos_administrados: OrgMembership[];

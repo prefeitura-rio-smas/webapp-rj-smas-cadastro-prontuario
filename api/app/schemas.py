@@ -93,6 +93,7 @@ class AdminUser(BaseModel):
     ativo: bool
     tem_senha: bool = False
     must_change_password: bool = False
+    painel_autorizado: bool = False
     orgs: list[OrgMembership]
     perfil: Profile
     orgaos_administrados: list[OrgMembership]
@@ -121,7 +122,6 @@ class AdminUserCreate(BaseModel):
     perfil: Profile | None = None
     org_id: int | None = Field(default=None, gt=0)
     cpf: str | None = Field(default=None, max_length=20)
-    password: str | None = Field(default=None, min_length=6, max_length=256)
 
     @field_validator("cpf")
     @classmethod
@@ -129,18 +129,6 @@ class AdminUserCreate(BaseModel):
         if value is None or not value.strip():
             return None
         return _validate_cpf_digits(value)
-
-    @model_validator(mode="after")
-    def require_cpf_or_password(self) -> AdminUserCreate:
-        if not self.cpf and not self.password:
-            raise ValueError("Informe o CPF ou a senha inicial.")
-        return self
-
-
-class UserPasswordUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    password: str = Field(min_length=6, max_length=256)
 
 
 class RequestCreate(BaseModel):
@@ -393,11 +381,12 @@ class UserRoleUpdate(BaseModel):
     perfil: Profile | None = None
     org_id: int | None = Field(default=None, gt=0)
     ativo: bool | None = None
+    painel_autorizado: bool | None = None
 
     @model_validator(mode="after")
     def require_any_field(self) -> UserRoleUpdate:
-        if self.role is None and self.perfil is None and self.ativo is None:
-            raise ValueError("Informe role, perfil ou ativo.")
+        if self.role is None and self.perfil is None and self.ativo is None and self.painel_autorizado is None:
+            raise ValueError("Informe role, perfil, ativo ou painel_autorizado.")
         return self
 
 

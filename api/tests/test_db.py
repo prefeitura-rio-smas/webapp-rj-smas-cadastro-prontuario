@@ -6,7 +6,7 @@ from contextlib import closing
 
 import pytest
 
-from app.db import SCHEMA_PATH, connect, connect_readonly, get_db, init_db
+from app.db import MIGRATIONS_DIR, SCHEMA_PATH, apply_migrations, connect, connect_readonly, get_db, init_db
 
 
 @pytest.mark.usefixtures("client")
@@ -27,7 +27,7 @@ def test_request_connection_can_be_used_and_closed_on_another_thread():
 def test_migrations_apply_and_are_idempotent(client):
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json()["schema_version"] == "0008_user_welcome_mail"
+    assert health.json()["schema_version"] == "0009_panel_authorization"
 
     # Re-executar init_db() deve ser idempotente e preservar schema_migrations.
     init_db()
@@ -46,6 +46,7 @@ def test_migrations_apply_and_are_idempotent(client):
             "0006_lgpd_audit",
             "0007_first_access_and_tour",
             "0008_user_welcome_mail",
+            "0009_panel_authorization",
         ]
         has_sheet_sync = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sheet_sync'"
@@ -59,6 +60,34 @@ def test_migrations_apply_and_are_idempotent(client):
 
         with pytest.raises(sqlite3.OperationalError):
             connection.execute("INSERT INTO orgs (slug, nome) VALUES ('ro-fail', 'RO Fail')")
+
+
+def test_panel_authorization_preserves_registered_users_and_retires_legacy_sessions(tmp_path, monkeypatch):
+    previous_migrations = tmp_path / "previous"
+    previous_migrations.mkdir()
+    for migration in MIGRATIONS_DIR.glob("*.sql"):
+        if not migration.name.startswith("0009_"):
+            (previous_migrations / migration.name).write_bytes(migration.read_bytes())
+
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.row_factory = sqlite3.Row
+        db.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+        with monkeypatch.context() as previous:
+            previous.setattr("app.db.MIGRATIONS_DIR", previous_migrations)
+            apply_migrations(db)
+
+        with db:
+            db.execute("INSERT INTO users (id, email, password_hash) VALUES (1, 'gestor@prefeitura.rio', 'legado')")
+            db.execute("INSERT INTO users (id, email) VALUES (2, 'solicitante@prefeitura.rio')")
+            db.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('gestor', 1, 2000000000)")
+            db.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('solicitante', 2, 2000000000)")
+
+        assert apply_migrations(db) == ["0009_panel_authorization"]
+        permissions = db.execute("SELECT id, painel_autorizado FROM users ORDER BY id").fetchall()
+        assert [tuple(row) for row in permissions] == [(1, 1), (2, 0)]
+        sessions = db.execute("SELECT user_id FROM sessions").fetchall()
+        assert [row["user_id"] for row in sessions] == [2]
+        assert apply_migrations(db) == []
 
 
 def test_legacy_db_upgrades_cleanly_and_drops_sheet_sync(tmp_path, monkeypatch):
@@ -95,7 +124,7 @@ def test_admin_db_status_endpoint(client):
     assert response.status_code == 200
     data = response.json()
     assert data["engine"] == "sqlite-wal"
-    assert data["schema_version"] == "0008_user_welcome_mail"
+    assert data["schema_version"] == "0009_panel_authorization"
     assert "0004_drop_sheet_sync" in data["migrations_applied"]
     assert data["db_size_bytes"] > 0
     assert data["requests_total"] == 0

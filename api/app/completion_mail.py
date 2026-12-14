@@ -54,7 +54,6 @@ def enqueue_welcome_mail(
     nome: str | None,
     perfil: str,
     org_nome: str | None,
-    uses_cpf_temp_password: bool,
 ) -> None:
     address = recipient.strip().lower()
     if not address:
@@ -62,9 +61,9 @@ def enqueue_welcome_mail(
     db.execute(
         """
         INSERT INTO user_welcome_mail (user_id, recipient, nome, perfil, org_nome, uses_cpf_temp_password)
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, 0)
         """,
-        (user_id, address, nome, perfil, org_nome, int(uses_cpf_temp_password)),
+        (user_id, address, nome, perfil, org_nome),
     )
 
 
@@ -273,20 +272,13 @@ def _compose_welcome_content(settings: Settings, item: sqlite3.Row) -> tuple[str
     nome = (item["nome"] or recipient).strip()
     perfil_label = _WELCOME_PROFILE_LABELS.get(str(item["perfil"]), str(item["perfil"]))
     org_nome = (item["org_nome"] or "").strip()
-    uses_cpf = bool(item["uses_cpf_temp_password"])
     panel_url = _panel_url(settings)
 
     subject = "Bem-vindo(a) ao Painel — Cadastro Prontuário Social"
-    if uses_cpf:
-        password_hint = (
-            "Sua senha temporária de primeiro acesso são os 6 primeiros dígitos do seu CPF (somente números). "
-            "Ao entrar pela primeira vez, você deverá criar uma senha forte pessoal e poderá fazer um tour guiado pelo painel."
-        )
-    else:
-        password_hint = (
-            "Use a senha inicial informada pelo administrador para acessar o painel. "
-            "Recomendamos alterá-la após o primeiro acesso."
-        )
+    sign_in_hint = (
+        "No painel, clique em Continuar com Google e escolha a conta institucional indicada neste e-mail. "
+        "No primeiro acesso, você pode fazer um tour pelo painel."
+    )
 
     org_line_text = f"- Órgão vinculado: {org_nome}\n" if org_nome else ""
     text_body = (
@@ -297,7 +289,7 @@ def _compose_welcome_content(settings: Settings, item: sqlite3.Row) -> tuple[str
         f"- E-mail de login: {recipient}\n"
         f"- Perfil: {perfil_label}\n"
         f"{org_line_text}\n"
-        f"Primeiro acesso:\n{password_hint}\n\n"
+        f"Primeiro acesso:\n{sign_in_hint}\n\n"
         "Cadastro Prontuário Social · SMAS / Prefeitura do Rio\n"
     )
 
@@ -306,7 +298,7 @@ def _compose_welcome_content(settings: Settings, item: sqlite3.Row) -> tuple[str
     e_perfil = html.escape(perfil_label, quote=True)
     e_org = html.escape(org_nome, quote=True)
     e_url = html.escape(panel_url, quote=True)
-    e_hint = html.escape(password_hint, quote=True)
+    e_hint = html.escape(sign_in_hint, quote=True)
     org_row_html = (
         f'<tr><td style="padding:4px 0;color:#53647b;">Órgão vinculado</td>'
         f'<td style="padding:4px 0;color:#142239;">{e_org}</td></tr>'
