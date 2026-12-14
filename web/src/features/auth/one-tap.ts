@@ -44,30 +44,33 @@ function loadGsi(): Promise<GoogleId> {
   return scriptPromise;
 }
 
-export async function startOneTap(
+export async function initializeGoogleSignIn(
   onCredential: (idToken: string) => void,
-  options: { autoSelect?: boolean; onFallback?: () => void } = {},
+  options: { autoSelect?: boolean; oneTap: boolean; signal?: AbortSignal; onFallback?: () => void },
 ): Promise<GoogleId> {
   const id = await loadGsi();
+  if (options.signal?.aborted) return id;
   id.initialize({
     client_id: env.googleClientId,
-    auto_select: options.autoSelect ?? true,
+    auto_select: options.oneTap && (options.autoSelect ?? true),
     cancel_on_tap_outside: false,
     use_fedcm_for_prompt: true,
     itp_support: true,
     callback: (response: CredentialResponse) => {
-      if (response.credential) onCredential(response.credential);
+      if (response.credential && !options.signal?.aborted) onCredential(response.credential);
     },
   });
-  id.prompt((notification) => {
-    if (
-      notification?.isNotDisplayed?.() ||
-      notification?.isSkippedMoment?.() ||
-      notification?.isDismissedMoment?.()
-    ) {
-      options.onFallback?.();
-    }
-  });
+  if (options.oneTap) {
+    id.prompt((notification) => {
+      if (!options.signal?.aborted && (
+        notification?.isNotDisplayed?.() ||
+        notification?.isSkippedMoment?.() ||
+        notification?.isDismissedMoment?.()
+      )) {
+        options.onFallback?.();
+      }
+    });
+  }
   return id;
 }
 

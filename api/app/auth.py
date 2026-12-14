@@ -311,6 +311,36 @@ def effective_profile(db_role: str, *, administrates: bool, manages: bool) -> Pr
     return "gestor" if manages else "preenchedor"
 
 
+def _active_memberships(connection: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
+    return connection.execute(
+        """
+        SELECT o.id, o.slug, o.nome, uo.papel
+        FROM user_orgs uo
+        JOIN orgs o ON o.id = uo.org_id
+        WHERE uo.user_id = ? AND uo.ativo = 1 AND o.ativo = 1
+        UNION ALL
+        SELECT o.id, o.slug, o.nome, 'admin_orgao' AS papel
+        FROM org_admins a JOIN orgs o ON o.id = a.org_id
+        WHERE a.user_id = ? AND o.ativo = 1
+        ORDER BY nome, id
+        """,
+        (user_id, user_id),
+    ).fetchall()
+
+
+def google_panel_user(connection: sqlite3.Connection, email: str, name: str | None) -> sqlite3.Row:
+    user = connection.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    if user is not None and not user["ativo"]:
+        raise HTTPException(status_code=403, detail="usuario inativo")
+    if email == get_settings().bootstrap_admin:
+        return _ensure_user(connection, email, name)
+    if user is None or not (
+        user["role"] == "admin" or user["password_hash"] or _active_memberships(connection, user["id"])
+    ):
+        raise HTTPException(status_code=403, detail="conta nao autorizada para o painel")
+    return user
+
+
 def get_current_user(
     authorization: str = Header(default=""),
     connection: sqlite3.Connection = Depends(get_db),
@@ -324,20 +354,7 @@ def get_current_user(
         raise HTTPException(status_code=403, detail="usuario inativo")
 
     # Sessão sem prova do e-mail (login só por texto) nunca ganha privilégios de gestão.
-    memberships = [] if not verified else connection.execute(
-        """
-        SELECT o.id, o.slug, o.nome, uo.papel
-        FROM user_orgs uo
-        JOIN orgs o ON o.id = uo.org_id
-        WHERE uo.user_id = ? AND uo.ativo = 1 AND o.ativo = 1
-        UNION ALL
-        SELECT o.id, o.slug, o.nome, 'admin_orgao' AS papel
-        FROM org_admins a JOIN orgs o ON o.id = a.org_id
-        WHERE a.user_id = ? AND o.ativo = 1
-        ORDER BY nome, id
-        """,
-        (user["id"], user["id"]),
-    ).fetchall()
+    memberships = _active_memberships(connection, user["id"]) if verified else []
 
     orgs = {}
     administered = []

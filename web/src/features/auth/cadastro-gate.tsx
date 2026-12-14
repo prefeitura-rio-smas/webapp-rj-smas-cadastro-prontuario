@@ -43,8 +43,12 @@ export function CadastroGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!needsGoogle) return;
     const target = rejectedEmail !== null ? dialogButtonRef.current : barButtonRef.current;
-    void promptGoogle(target);
-    return () => cancelOneTap();
+    const controller = new AbortController();
+    void promptGoogle(target, { signal: controller.signal });
+    return () => {
+      controller.abort();
+      cancelOneTap();
+    };
   }, [needsGoogle, rejectedEmail, promptGoogle]);
 
   return (

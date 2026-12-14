@@ -810,12 +810,15 @@ function renderAnonymous(path = '/', queryClient = createTestQueryClient()) {
   return { router, loginWithPassword, promptGoogle };
 }
 
-it('exibe tela de login com e-mail e senha sem botão Google ao acessar o painel sem sessão', async () => {
+it('oferece o botão Google do painel e preserva a entrada com e-mail e senha', async () => {
   const user = userEvent.setup();
   const { loginWithPassword, promptGoogle } = renderAnonymous('/painel');
 
   expect(await screen.findByRole('heading', { name: 'Acesso ao painel' })).toBeVisible();
-  expect(promptGoogle).not.toHaveBeenCalled();
+  expect(promptGoogle).toHaveBeenCalledWith(
+    expect.any(HTMLElement),
+    expect.objectContaining({ panel: true }),
+  );
 
   await user.type(screen.getByLabelText('E-mail'), 'gestor@externo.org.br');
   await user.type(screen.getByLabelText('Senha'), 'SenhaForte123!');
@@ -842,6 +845,8 @@ it('redireciona /painel para o Painel Master quando autenticado e mantém Iníci
 it('força criação de senha forte no primeiro login e oferece tour guiado após concluir', async () => {
   const user = userEvent.setup();
   const queryClient = createTestQueryClient();
+  const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetchMock);
   queryClient.setQueryData(['requests', 'token-gestor'], []);
 
   renderSession(
@@ -860,9 +865,15 @@ it('força criação de senha forte no primeiro login e oferece tour guiado apó
     queryClient,
     'token-gestor',
   );
-  expect(await screen.findByRole('heading', { name: 'Tour interativo do painel' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: /Iniciar demo interativa/i }));
-  expect(await screen.findByRole('heading', { name: 'Visão geral das solicitações do órgão' })).toBeVisible();
+  const dialog = within(await screen.findByRole('dialog', { name: 'Tour do painel' }));
+  await user.click(dialog.getByRole('button', { name: 'Agora não' }));
+  expect(screen.queryByRole('dialog', { name: 'Tour do painel' })).not.toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringMatching(/\/me\/onboarding$/),
+    expect.objectContaining({ method: 'POST' }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Tour' }));
+  expect(await screen.findByRole('heading', { name: 'Encontrar pedidos do seu órgão' })).toBeVisible();
 });
 
 it('exibe a nova logo institucional sem ícone auxiliar na tela inicial e na navbar', async () => {

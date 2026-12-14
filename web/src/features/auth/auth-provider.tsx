@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { cancelOneTap, isOneTapConfigured, renderGoogleButton, signOutGoogle, startOneTap } from '@/features/auth/one-tap';
+import { cancelOneTap, initializeGoogleSignIn, isOneTapConfigured, renderGoogleButton, signOutGoogle } from '@/features/auth/one-tap';
 import { ApiError, apiFetch } from '@/lib/api-client';
 import type { Me } from '@/types/api';
 
@@ -10,6 +10,7 @@ const ALLOWED_EMAIL_DOMAIN = 'prefeitura.rio';
 
 type Session = { token: string; email: string; expiresAt: number };
 type AuthUser = { email: string };
+type GoogleSignInOptions = { autoSelect?: boolean; panel?: boolean; signal?: AbortSignal };
 
 type AuthContextValue = {
   user: AuthUser | null;
@@ -21,7 +22,7 @@ type AuthContextValue = {
   isGoogleConfigured: boolean;
   oneTapFallback: boolean;
   rejectedEmail: string | null;
-  promptGoogle: (button?: HTMLElement | null, options?: { autoSelect?: boolean }) => Promise<void>;
+  promptGoogle: (button?: HTMLElement | null, options?: GoogleSignInOptions) => Promise<void>;
   exchangeWorkspaceTicket: (ticket: string) => Promise<void>;
   loginWithEmail: (email: string) => Promise<void>;
   loginWithPassword: (email: string, password: string) => Promise<void>;
@@ -75,11 +76,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.removeQueries({ queryKey: ['me'] });
   }, [queryClient]);
 
-  const exchangeCredential = useCallback(async (credential: string) => {
+  const exchangeCredential = useCallback(async (credential: string, panel: boolean) => {
     setExchanging(true);
     setError(null);
     try {
-      const response = await apiFetch<SessionResponse>('/auth/google', {
+      const response = await apiFetch<SessionResponse>(panel ? '/auth/google/painel' : '/auth/google', {
         method: 'POST',
         body: { credential },
       });
@@ -93,10 +94,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setOneTapFallback(false);
       setSession(next);
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 403 && cause.detail === 'dominio nao autorizado') {
-        signOutGoogle();
-        setRejectedEmail(emailFromCredential(credential));
-        return;
+      if (cause instanceof ApiError && cause.status === 403) {
+        if (panel) {
+          setError(cause.detail === 'dominio nao autorizado'
+            ? 'Use sua conta Google institucional @prefeitura.rio.'
+            : 'Esta conta não tem acesso ao painel. Peça autorização ao Master.');
+          return;
+        }
+        if (cause.detail === 'dominio nao autorizado') {
+          signOutGoogle();
+          setRejectedEmail(emailFromCredential(credential));
+          return;
+        }
       }
       setError(cause instanceof Error ? cause.message : 'Falha ao entrar.');
     } finally {
@@ -202,23 +211,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
   }, []);
 
-  const promptGoogle = useCallback(async (button?: HTMLElement | null, options?: { autoSelect?: boolean }) => {
+  const promptGoogle = useCallback(async (button?: HTMLElement | null, options?: GoogleSignInOptions) => {
     if (!isOneTapConfigured) {
       setError('O login institucional ainda não está configurado neste ambiente.');
       return;
     }
-    setOneTapFallback(false);
+    const panel = options?.panel ?? false;
+    if (!panel) setOneTapFallback(false);
     try {
-      const google = await startOneTap(
-        (credential) => void exchangeCredential(credential),
+      const google = await initializeGoogleSignIn(
+        (credential) => void exchangeCredential(credential, panel),
         {
+          oneTap: !panel,
           autoSelect: options?.autoSelect ?? (rejectedEmail === null),
+          signal: options?.signal,
           onFallback: () => setOneTapFallback(true),
         },
       );
-      if (button) renderGoogleButton(google, button);
+      if (button && !options?.signal?.aborted) renderGoogleButton(google, button);
     } catch (cause) {
-      setOneTapFallback(true);
+      if (options?.signal?.aborted) return;
+      if (!panel) setOneTapFallback(true);
       setError(cause instanceof Error ? cause.message : 'Falha ao carregar o login do Google.');
     }
   }, [exchangeCredential, rejectedEmail]);
