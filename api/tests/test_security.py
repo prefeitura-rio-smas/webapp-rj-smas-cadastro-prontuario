@@ -22,6 +22,7 @@ def _make_app_client(tmp_path, monkeypatch, **env_overrides):
         "CADASTRO_GOOGLE_CLIENT_ID": "test-client.apps.googleusercontent.com",
         "CADASTRO_CORS_ORIGINS": "http://localhost:5173",
         "CADASTRO_BOOTSTRAP_ADMIN": "",
+        "CADASTRO_ALLOWED_EMAILS": "",
         "CADASTRO_DOCS_ENABLED": "0",
         "CADASTRO_MAX_BODY_BYTES": "262144",
         "CADASTRO_RATE_LIMIT_PER_MINUTE": "0",
@@ -237,6 +238,73 @@ def test_google_panel_requires_master_authorization(tmp_path, monkeypatch):
         assert deactivated.status_code == 200
         assert login("3").status_code == 403
         assert auth_client.get("/me", headers=approved).status_code == 401
+
+
+def test_google_allowed_emails_allowlist(tmp_path, monkeypatch):
+    def fake_verify(token, *_args, **_kwargs):
+        mapping = {
+            f"{_VALID_JWT_SHAPE}1": {
+                "email": "gdados.smas@prefeitura.rio",
+                "email_verified": True,
+                "hd": "prefeitura.rio",
+            },
+            f"{_VALID_JWT_SHAPE}2": {
+                "email": "Convidado@Gmail.com",
+                "email_verified": True,
+                "name": "Convidado",
+            },
+            f"{_VALID_JWT_SHAPE}3": {
+                "email": "convidado@gmail.com",
+                "email_verified": False,
+            },
+            f"{_VALID_JWT_SHAPE}4": {
+                "email": "externo@gmail.com",
+                "email_verified": True,
+            },
+        }
+        return dict(mapping[token])
+
+    monkeypatch.setattr("app.auth.id_token.verify_oauth2_token", fake_verify)
+
+    with _make_app_client(
+        tmp_path,
+        monkeypatch,
+        CADASTRO_BOOTSTRAP_ADMIN="gdados.smas@prefeitura.rio",
+        CADASTRO_ALLOWED_EMAILS="  Convidado@gmail.com ",
+    ) as auth_client:
+        def login(suffix, *, panel=True):
+            route = "/auth/google/painel" if panel else "/auth/google"
+            return auth_client.post(route, json={"credential": f"{_VALID_JWT_SHAPE}{suffix}"})
+
+        # Unverified allowlisted email and non-allowlisted external email remain blocked.
+        assert login("3", panel=False).status_code == 403
+        assert login("4", panel=False).status_code == 403
+        assert login("4", panel=True).status_code == 403
+
+        # Allowlisted email without hd can use /auth/google, but still needs panel authorization.
+        assert login("2", panel=True).status_code == 403
+        assert login("2", panel=True).json()["detail"] == "conta nao autorizada para o painel"
+        cadastro_login = login("2", panel=False)
+        assert cadastro_login.status_code == 200
+        assert cadastro_login.json()["email"] == "convidado@gmail.com"
+
+        # Master authorizes the allowlisted account for the panel.
+        master_token = login("1", panel=True).json()["token"]
+        master = {"Authorization": f"Bearer {master_token}"}
+        users = auth_client.get("/admin/users", headers=master).json()
+        guest = next(u for u in users if u["email"] == "convidado@gmail.com")
+        auth_patch = auth_client.patch(
+            f"/admin/users/{guest['id']}",
+            json={"painel_autorizado": True},
+            headers=master,
+        )
+        assert auth_patch.status_code == 200
+
+        panel_login = login("2", panel=True)
+        assert panel_login.status_code == 200
+        me = auth_client.get("/me", headers={"Authorization": f"Bearer {panel_login.json()['token']}"})
+        assert me.status_code == 200
+        assert me.json()["email"] == "convidado@gmail.com"
 
 
 def test_email_login_validates_domain_and_never_grants_management(tmp_path, monkeypatch):

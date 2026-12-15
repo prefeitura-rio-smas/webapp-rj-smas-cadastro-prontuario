@@ -13,6 +13,11 @@ def _cors_origins() -> tuple[str, ...]:
     return tuple(item.strip() for item in raw.split(",") if item.strip())
 
 
+def _email_list_env(name: str) -> tuple[str, ...]:
+    raw = os.getenv(name, "")
+    return tuple(item.strip().lower() for item in raw.split(",") if item.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     db_path: str
@@ -24,6 +29,7 @@ class Settings:
     dev_email: str
     bootstrap_admin: str
     allowed_email_domain: str = "prefeitura.rio"
+    allowed_emails: tuple[str, ...] = ()
     env: str = "development"
     docs_enabled: bool = False
     max_body_bytes: int = 262_144
@@ -76,6 +82,7 @@ def get_settings() -> Settings:
         noauth=os.getenv("CADASTRO_NOAUTH", "0") == "1",
         dev_email=os.getenv("CADASTRO_DEV_EMAIL", "dev@prefeitura.rio").strip().lower(),
         bootstrap_admin=os.getenv("CADASTRO_BOOTSTRAP_ADMIN", "").strip().lower(),
+        allowed_emails=_email_list_env("CADASTRO_ALLOWED_EMAILS"),
         env=os.getenv("CADASTRO_ENV", "development").strip().lower(),
         docs_enabled=os.getenv("CADASTRO_DOCS_ENABLED", "0") == "1",
         max_body_bytes=_int_env("CADASTRO_MAX_BODY_BYTES", 262_144, minimum=1024),

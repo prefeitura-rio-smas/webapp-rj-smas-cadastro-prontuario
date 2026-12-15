@@ -89,12 +89,23 @@ class _CachedGoogleRequest(grequests.Request):
 _GOOGLE_REQUEST = _CachedGoogleRequest()
 
 
-def _validate_email(email_raw: Any) -> str:
+def _normalize_email(email_raw: Any) -> str:
     email = (email_raw or "").strip().lower() if isinstance(email_raw, str) else ""
     if not email or email.count("@") != 1:
         raise HTTPException(status_code=401, detail="token sem email")
     local_part, domain = email.split("@", 1)
-    if not local_part or domain != get_settings().allowed_email_domain:
+    if not local_part or not domain:
+        raise HTTPException(status_code=401, detail="token sem email")
+    return email
+
+
+def _validate_email(email_raw: Any) -> str:
+    email = _normalize_email(email_raw)
+    settings = get_settings()
+    if email in settings.allowed_emails:
+        return email
+    _, domain = email.split("@", 1)
+    if domain != settings.allowed_email_domain:
         raise HTTPException(status_code=403, detail="dominio nao autorizado")
     return email
 
@@ -114,10 +125,13 @@ def verify_google_credential(credential: str) -> dict[str, Any]:
         raise HTTPException(status_code=401, detail="token invalido") from exc
     if not info.get("email_verified"):
         raise HTTPException(status_code=403, detail="email nao verificado")
-    hosted_domain = (info.get("hd") or "").strip().lower() if isinstance(info.get("hd"), str) else ""
-    if hosted_domain != settings.allowed_email_domain:
-        raise HTTPException(status_code=403, detail="dominio nao autorizado")
-    info["email"] = _validate_email(info.get("email"))
+    email = _normalize_email(info.get("email"))
+    if email not in settings.allowed_emails:
+        hosted_domain = (info.get("hd") or "").strip().lower() if isinstance(info.get("hd"), str) else ""
+        if hosted_domain != settings.allowed_email_domain:
+            raise HTTPException(status_code=403, detail="dominio nao autorizado")
+        _validate_email(email)
+    info["email"] = email
     return info
 
 
