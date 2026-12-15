@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -49,7 +49,35 @@ it('abre por teclado, mostra os dados do registro e mantém a ação de status',
   expect(screen.queryByText('Matrícula')).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: 'Fechar detalhes de PRT-2' }));
-  expect(screen.queryByText('Dados para criar a conta')).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Detalhes da solicitação' })).not.toBeInTheDocument();
+});
+
+it('permite observações em várias linhas e confirma o salvamento após a resposta', async () => {
+  const user = userEvent.setup();
+  const onStatusChange = vi.fn();
+  const completed = { ...request, status: 'FEITO' as const, obs: 'Conta criada' };
+  const props = { requests: [completed], canChangeStatus: () => true, onStatusChange };
+  const { rerender } = render(<RequestsTable {...props} />);
+
+  await user.click(screen.getByRole('button', { name: 'Ver detalhes de PRT-1' }));
+  const observation = screen.getByRole('textbox', { name: 'Nota de atendimento ou conclusão' });
+  expect(observation).toHaveValue('Conta criada');
+  await user.type(observation, '{End}{Enter}Conta validada');
+  const save = screen.getByRole('button', { name: 'Salvar observação' });
+  await user.click(save);
+  expect(onStatusChange).toHaveBeenCalledWith(1, 'FEITO', 'Conta criada\nConta validada', expect.any(Function));
+  expect(screen.queryByText('Observação salva.')).not.toBeInTheDocument();
+
+  rerender(<RequestsTable {...props} updatingId={1} />);
+  expect(save).toBeDisabled();
+  rerender(<RequestsTable {...props} failedObservationId={1} statusError={new Error('Falha na requisição')} />);
+  expect(save.closest('section')).toContainElement(screen.getByRole('alert'));
+  expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível salvar a observação.');
+  expect(observation).toHaveValue('Conta criada\nConta validada');
+  await user.click(save);
+  rerender(<RequestsTable {...props} />);
+  act(() => onStatusChange.mock.lastCall?.[3]());
+  expect(screen.getByText('Observação salva.')).toBeVisible();
 });
 
 it('permite concluir na gestão e confirma cancelamento pelo solicitante', async () => {
@@ -161,9 +189,10 @@ it('seleciona o texto para cópia manual quando a área de transferência falha'
 
 it('mantém o acompanhamento sem expor as respostas nem ações de cópia', async () => {
   const user = userEvent.setup();
-  render(<RequestsTable requests={[{ ...request, email_enviado: 'Enviado' }]} tracking />);
+  render(<RequestsTable requests={[{ ...request, email_enviado: 'Enviado', obs: 'Nota interna' }]} tracking />);
   await user.click(screen.getByRole('button', { name: 'Ver detalhes de PRT-1' }));
   expect(screen.getByText('Enviado')).toBeVisible();
   expect(screen.queryByText('CPF')).not.toBeInTheDocument();
+  expect(screen.queryByText('Nota interna')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^Copiar/ })).not.toBeInTheDocument();
 });

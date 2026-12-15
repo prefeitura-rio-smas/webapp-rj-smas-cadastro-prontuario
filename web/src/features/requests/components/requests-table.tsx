@@ -21,13 +21,14 @@ const notificationLabels = {
 interface RequestsTableProps {
   requests: RequestRecord[];
   token?: string | null;
-  onStatusChange?: (requestId: number, status: RequestStatus, obs?: string) => void;
+  onStatusChange?: (requestId: number, status: RequestStatus, obs?: string, onSuccess?: () => void) => void;
   onAnonymize?: (requestId: number) => void;
   canChangeStatus?: (request: RequestRecord) => boolean;
   showOrg?: boolean;
   emptyMessage?: string;
   updatingId?: number;
   statusError?: Error | null;
+  failedObservationId?: number;
   tracking?: boolean;
   highlightProtocol?: string;
 }
@@ -42,6 +43,7 @@ export function RequestsTable({
   emptyMessage = 'Nenhuma solicitação.',
   updatingId,
   statusError,
+  failedObservationId,
   tracking = false,
   highlightProtocol,
 }: RequestsTableProps) {
@@ -66,6 +68,8 @@ export function RequestsTable({
     });
   }
   const tableId = useId();
+  const showErrorInDetails = expandedId !== null && expandedId === failedObservationId
+    && requests.some((request) => request.id === expandedId);
 
   if (requests.length === 0) {
     return <p className="rounded-lg border border-dashed border-line p-4 text-sm text-muted">{emptyMessage}</p>;
@@ -73,7 +77,7 @@ export function RequestsTable({
 
   return (
     <>
-    {statusError && <p role="alert" className="mb-3 rounded-lg bg-error-soft p-3 text-error">
+    {statusError && !showErrorInDetails && <p role="alert" className="mb-3 rounded-lg bg-error-soft p-3 text-error">
       Não foi possível atualizar a solicitação. {statusError.message}
     </p>}
     <table role="table" aria-label="Solicitações" className="block w-full space-y-3 text-left text-sm lg:table lg:table-fixed">
@@ -146,7 +150,7 @@ export function RequestsTable({
                       Cancelar solicitação
                     </Button>
                   )}
-                  {updatingId === request.id && <span role="status" className="text-xs text-muted">Atualizando status…</span>}
+                  {updatingId === request.id && <span role="status" className="text-xs text-muted">Atualizando solicitação…</span>}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -172,6 +176,8 @@ export function RequestsTable({
                 token={token}
                 canEditObs={Boolean(onStatusChange && canChangeStatus?.(request))}
                 onSaveObs={onStatusChange}
+                updating={updating}
+                observationError={showErrorInDetails && expanded ? statusError : null}
                 onAnonymize={onAnonymize}
               />
             )}

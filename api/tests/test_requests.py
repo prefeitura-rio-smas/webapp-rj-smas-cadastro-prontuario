@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
@@ -450,6 +451,32 @@ def test_completion_and_cancellation_are_serialized(client):
         assert [row["recipient"] for row in recipients] == (
             ["admin@prefeitura.rio", "maria@example.com"] if winner == "FEITO" else []
         )
+
+
+def test_saving_observation_after_completion_keeps_mail_queue(client):
+    org = _create_catalog(client)
+    created = client.post("/requests", json=_payload(*org))
+    assert created.status_code == 201, created.text
+    request_path = f"/requests/{created.json()['id']}"
+    completed = client.patch(f"{request_path}/status", json={"status": "FEITO", "obs": "Conta criada"})
+    assert completed.status_code == 200, completed.text
+
+    with closing(connect()) as db, db:
+        db.execute("UPDATE request_completion_mail SET status = 'accepted', attempts = 1")
+
+    updated = client.patch(f"{request_path}/status", json={"status": "FEITO", "obs": "Conta validada"})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["status"] == "FEITO"
+    assert updated.json()["notificacao_conclusao"] == "aceita"
+    assert client.get(request_path).json()["obs"] == "Conta validada"
+
+    events = client.get(f"{request_path}/events").json()
+    assert json.loads(events[0]["antes"])["obs"] == "Conta criada"
+    assert json.loads(events[0]["depois"])["obs"] == "Conta validada"
+    with closing(connect()) as db:
+        assert [tuple(row) for row in db.execute(
+            "SELECT recipient, status, attempts FROM request_completion_mail ORDER BY recipient"
+        )] == [(ADMIN_EMAIL, "accepted", 1), ("maria@example.com", "accepted", 1)]
 
 
 def test_unverified_owner_cannot_cancel(client, monkeypatch):
