@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
-import { ChevronRight } from 'lucide-react';
+import { Building2, ChevronRight, ClipboardList, Settings2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { PageHeading } from '@/components/page-heading';
@@ -12,7 +12,6 @@ import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
 import { useAdminOrgs, useCreateOrg } from '@/features/admin/api/queries';
-import { OrgCard, orgCardLink } from '@/features/admin/org-card';
 import { orgSectionControl, orgSectionIdle, orgSections } from '@/features/admin/org-sections';
 import { cn, normalizeSearch } from '@/lib/utils';
 import type { Me } from '@/types/api';
@@ -34,24 +33,49 @@ function OrgAdminPage({ me }: { me: Me }) {
 
   return (
     <div className="space-y-5">
-      <PageHeading title={administeredOrgsLabel(administered)} />
-      {orgs.length === 0 && (
-        <Card><CardContent className="text-sm text-muted">Nenhum órgão vinculado.</CardContent></Card>
-      )}
-      <div className="grid gap-4 sm:grid-cols-2">
-        {orgs.map((org) => (
-          <OrgCard key={org.id} name={org.nome}>
-            {administeredIds.has(org.id) && (
-              <Link to="/admin/orgaos/$orgId" params={{ orgId: String(org.id) }} className={orgCardLink}>
-                Administrar órgão
-              </Link>
-            )}
-            <Link to="/admin/solicitacoes" search={{ orgId: org.id }} className={orgCardLink}>
-              Ver solicitações
-            </Link>
-          </OrgCard>
-        ))}
+      <div className="rounded-xl border border-line bg-brand-soft px-4 py-5 sm:px-6 sm:py-6">
+        <PageHeading title={administeredOrgsLabel(administered)} />
       </div>
+      {orgs.length === 0 ? (
+        <Card><CardContent className="text-sm text-muted">Nenhum órgão vinculado à sua conta.</CardContent></Card>
+      ) : (
+        <ul aria-label="Órgãos vinculados" className="space-y-3">
+          {orgs.map((org) => {
+            const canAdminister = administeredIds.has(org.id);
+            return (
+              <li key={org.id}>
+                <Card className="flex flex-col overflow-hidden md:flex-row md:items-center md:justify-between">
+                  <CardHeader className="min-w-0 flex-row items-start gap-3 border-0 sm:items-center">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
+                      <Building2 className="size-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <CardTitle className="wrap-anywhere text-ink">{org.nome}</CardTitle>
+                      <p className="mt-1 text-sm text-muted">
+                        {canAdminister ? 'Administração do órgão' : 'Gestão de solicitações'}
+                      </p>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-2 border-t border-line bg-surface-muted py-3 sm:flex-row sm:py-3 md:shrink-0 md:border-0 md:bg-surface">
+                    {canAdminister && (
+                      <Link to="/admin/orgaos/$orgId" params={{ orgId: String(org.id) }}
+                        className={cn(orgSectionControl, 'justify-center border-action bg-action text-on-action hover:bg-action-hover')}>
+                        <Settings2 className="size-4 shrink-0" aria-hidden="true" />
+                        Administrar órgão
+                      </Link>
+                    )}
+                    <Link to="/admin/solicitacoes" search={{ orgId: org.id }}
+                      className={cn(orgSectionControl, orgSectionIdle, 'justify-center')}>
+                      <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
+                      Ver solicitações
+                    </Link>
+                  </CardContent>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
