@@ -1,7 +1,8 @@
-import { Link, createFileRoute } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { PageHeading } from '@/components/page-heading';
+import { BackLink } from '@/components/ui/back-link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -81,7 +82,7 @@ function AdminOrgDetailPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Link to="/admin" className="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-brand underline">Voltar aos órgãos</Link>
+      <BackLink to="/admin">Voltar aos órgãos</BackLink>
       <div className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
         <div>
           <PageHeading title={org.nome} />
@@ -162,8 +163,8 @@ function AdminOrgDetailPage() {
         />
       ) : null}
 
-      {tab === 'formulario' && token && isMaster ? (
-        <FormEditor key={orgId} orgId={orgId} token={token} active={org.ativo} master />
+      {tab === 'formulario' && token ? (
+        <FormEditor key={orgId} orgId={orgId} token={token} active={org.ativo} master={isMaster} />
       ) : null}
 
       {tab === 'gestao' && isMaster ? (

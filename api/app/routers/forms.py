@@ -2,7 +2,7 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..auth import require_admin
+from ..auth import require_admin, require_org_admin
 from ..db import SCHEMA_PATH, get_db
 from ..forms import Draft, OPTIONAL_FIELDS, published_form, seed_smas_professional_types
 
@@ -60,13 +60,13 @@ def get_form(org_id: int, db=Depends(get_db)):
 
 
 @router.get("/draft")
-def get_draft(org_id: int, user: dict = Depends(require_admin), db=Depends(get_db)):
+def get_draft(org_id: int, user: dict = Depends(require_org_admin), db=Depends(get_db)):
     find_org(db, org_id)
     return {**get_draft_data(db, org_id), "published": published_form(db, org_id)}
 
 
 @router.put("/draft")
-def save_draft(org_id: int, payload: Draft, user: dict = Depends(require_admin), db=Depends(get_db)):
+def save_draft(org_id: int, payload: Draft, user: dict = Depends(require_org_admin), db=Depends(get_db)):
     with db:
         db.execute("BEGIN IMMEDIATE")
         find_org(db, org_id)
@@ -87,7 +87,7 @@ def save_draft(org_id: int, payload: Draft, user: dict = Depends(require_admin),
 
 
 @router.post("/publish")
-def publish_draft(org_id: int, payload: Draft, user: dict = Depends(require_admin), db=Depends(get_db)):
+def publish_draft(org_id: int, payload: Draft, user: dict = Depends(require_org_admin), db=Depends(get_db)):
     with db:
         db.execute("BEGIN IMMEDIATE")
         find_org(db, org_id)

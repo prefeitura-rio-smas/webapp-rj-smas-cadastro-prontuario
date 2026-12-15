@@ -307,9 +307,16 @@ def test_org_admin_permissions_and_revocation(client, monkeypatch):
         assert admin.post(f"/admin/orgs/{first_id}/gestores", json={"email": "local@prefeitura.rio"}).status_code == 403
         assert admin.delete(f"/admin/orgs/{first_id}/gestores/{gestor_id}").status_code == 403
         assert admin.post(endpoint, json={"email": "local@prefeitura.rio"}).status_code == 403
-        assert admin.get(f"/orgs/{first_id}/form/draft").status_code == 403
-        assert admin.put(f"/orgs/{first_id}/form/draft", json={"questions": []}).status_code == 403
-        assert admin.post(f"/orgs/{first_id}/form/publish", json={"questions": []}).status_code == 403
+        assert admin.get(f"/orgs/{first_id}/form/draft").status_code == 200
+        org_question = {"id": "setor_orgao", "label": "Setor", "type": "text", "required": False}
+        assert admin.put(f"/orgs/{first_id}/form/draft", json={"questions": [org_question]}).status_code == 200
+        published = admin.post(f"/orgs/{first_id}/form/publish", json={"questions": [org_question]})
+        assert published.status_code == 200
+        assert [q["id"] for q in published.json()["questions"]] == ["setor_orgao"]
+        assert admin.post(f"/orgs/{first_id}/form/activate-smas").status_code == 403
+        assert admin.get(f"/orgs/{second_id}/form/draft").status_code == 403
+        assert admin.put(f"/orgs/{second_id}/form/draft", json={"questions": []}).status_code == 403
+        assert admin.post(f"/orgs/{second_id}/form/publish", json={"questions": []}).status_code == 403
         assert [record["id"] for record in admin.get("/requests").json()] == [requests[0]["id"]]
         for request, status in zip(requests, (200, 403), strict=True):
             assert admin.patch(f"/requests/{request['id']}/status", json={"status": "FEITO"}).status_code == status

@@ -426,12 +426,14 @@ it('abre um painel próprio com catálogos e indicadores do órgão selecionado'
   const overview = within(screen.getByRole('region', { name: 'Operação de acesso' }));
   expect(catalog.getByRole('link', { name: 'Gerenciar unidades' })).toHaveAttribute('href', '/admin/orgaos/2?secao=unidades');
   expect(catalog.getByRole('link', { name: 'Gerenciar tipos de profissional' })).toHaveAttribute('href', '/admin/orgaos/2?secao=profissoes');
+  expect(catalog.getByRole('link', { name: 'Configurar formulário' })).toHaveAttribute('href', '/admin/orgaos/2?secao=formulario');
   expect(overview.getAllByRole('definition').map((item) => item.textContent)).toEqual(['1', '1', '0', '2']);
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'Buscar solicitação' })).not.toBeInTheDocument();
 
   await user.selectOptions(select, '3');
   expect(router.history.location.search).toBe('?orgId=3');
+  expect(catalog.getByRole('link', { name: 'Configurar formulário' })).toHaveAttribute('href', '/admin/orgaos/3?secao=formulario');
   expect(catalog.getAllByRole('definition').map((item) => item.textContent)).toEqual(['2', '3', '0', '0']);
   expect(overview.getAllByRole('definition').map((item) => item.textContent)).toEqual(['0', '0', '1', '1']);
   expect(overview.getByRole('link', { name: 'Abrir fila de solicitações' })).toHaveAttribute('href', '/admin/solicitacoes?orgId=3');
@@ -440,6 +442,8 @@ it('abre um painel próprio com catálogos e indicadores do órgão selecionado'
   await user.click(catalog.getByRole('link', { name: 'Gerenciar tipos de profissional' }));
   expect(await screen.findByRole('heading', { name: 'Tipos de profissional (profissões)' })).toBeVisible();
   expect(router.history.location.href).toBe('/admin/orgaos/2?secao=profissoes');
+  expect(screen.getByRole('button', { name: 'Formulário' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Equipe e órgão' })).not.toBeInTheDocument();
 });
 
 it('nega acesso direto ao painel de administração para quem só é gestor', async () => {
