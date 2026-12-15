@@ -841,8 +841,8 @@ it('oferece apenas o Google para entrar no painel sem sessão', async () => {
   const { promptGoogle } = renderAnonymous('/painel');
 
   expect(await screen.findByRole('heading', { name: 'Acesso ao painel' })).toBeVisible();
-  expect(screen.getByText(/Plataforma administrativa multiórgão/i)).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Abrir formulário' })).toHaveAttribute('href', '/cadastro');
+  expect(screen.getByRole('heading', { name: 'Cadastro Prontuário Social', level: 1 })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Solicitar acesso' })).toHaveAttribute('href', '/cadastro');
   expect(promptGoogle).toHaveBeenCalledWith(
     expect.any(HTMLElement),
     expect.objectContaining({ panel: true }),

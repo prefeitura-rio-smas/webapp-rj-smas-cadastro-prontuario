@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, Building2, FileSliders, ShieldCheck } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 import { InstitutionalLogo } from '@/components/institutional-logo';
@@ -10,24 +10,6 @@ import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
 import { InstallAppButton } from '@/features/pwa/install-app-button';
 import type { Role } from '@/types/api';
-
-const platformHighlights = [
-  {
-    icon: Building2,
-    title: 'Gestão multiórgão',
-    description: 'Cada órgão administra suas unidades, profissões e equipe de forma independente.',
-  },
-  {
-    icon: FileSliders,
-    title: 'Formulários configuráveis',
-    description: 'Campos opcionais e perguntas adicionais personalizados por órgão.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Solicitações e auditoria',
-    description: 'Acompanhamento de fila por perfil, exportações e controles de privacidade.',
-  },
-] as const;
 
 export function AccessDenied() {
   return (
@@ -57,55 +39,39 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
   }, [showGoogle, promptGoogle]);
 
   return (
-    <main className="service-entry">
-      <div className="service-entry-layout">
-        <header className="service-hero service-entry-hero">
-          <div className="service-hero-pattern" aria-hidden="true" />
-          <InstitutionalLogo onBlue className="w-52 max-w-full sm:w-64" />
-          <div className="space-y-3">
-            <p className="inline-flex w-fit items-center rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-[#e2edff]">
-              Administração Multiórgão · Prefeitura do Rio
-            </p>
-            <h1>Cadastro Prontuário Social</h1>
-            <p className="service-hero-copy text-sm sm:text-base">
-              Plataforma administrativa multiórgão para gestão de catálogos, formulários e solicitações de acesso ao Prontuário Carioca.
-            </p>
-          </div>
-          <ul className="space-y-3 border-t border-white/15 pt-5">
-            {platformHighlights.map(({ icon: Icon, title, description }) => (
-              <li key={title} className="flex items-start gap-3">
-                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-white/12 text-[#e2edff]">
-                  <Icon className="size-4" aria-hidden="true" />
-                </span>
-                <div className="min-w-0 text-sm">
-                  <p className="font-semibold text-white">{title}</p>
-                  <p className="text-xs leading-relaxed text-[#cfe0f5]">{description}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </header>
-
-        <section className="service-entry-panel" aria-labelledby="acesso-institucional">
-          <div className="flex items-center justify-end gap-2 border-b border-line/70 pb-4">
+    <div className="panel-entry flex min-h-dvh flex-col">
+      <header className="border-t-4 border-t-(--entry-blue) border-b border-b-line bg-surface">
+        <div className="mx-auto flex max-w-[72rem] items-center justify-between gap-4 px-4 py-4 sm:px-8 sm:py-5">
+          <InstitutionalLogo className="w-44 min-w-0 sm:w-64" />
+          <div className="flex shrink-0 items-center gap-2">
             <InstallAppButton compact />
             <ThemeToggle />
           </div>
+        </div>
+      </header>
 
-          <div className="my-auto space-y-5 py-8">
+      <main className="mx-auto grid w-full max-w-[72rem] flex-1 content-start items-center gap-8 px-4 pt-9 pb-12 sm:px-8 sm:py-12 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:content-center md:pb-20 lg:gap-16">
+        <div className="space-y-4 sm:space-y-5">
+          <h1 className="text-[clamp(2rem,5vw,3.75rem)] leading-[1.05] font-black tracking-[-0.03em] text-(--entry-heading) uppercase">
+            <span className="block">Cadastro</span>{' '}Prontuário Social
+          </h1>
+          <p className="max-w-[38ch] text-base leading-relaxed text-muted sm:text-lg">
+            Gestão de solicitações de acesso ao Prontuário Carioca de Proteção Social.
+          </p>
+        </div>
+
+        <section className="rounded-xl border border-line bg-surface" aria-labelledby="acesso-institucional">
+          <div className="space-y-5 px-4 py-6 sm:px-7 sm:py-8">
             <div className="space-y-2">
-              <p className="text-xs font-semibold tracking-wider uppercase text-subtle">
-                Área administrativa
-              </p>
-              <h2 id="acesso-institucional" className="text-2xl font-bold tracking-tight text-brand">
+              <h2 id="acesso-institucional" className="text-xl font-black tracking-tight text-(--entry-heading) uppercase sm:text-2xl">
                 Acesso ao painel
               </h2>
               <p className="text-sm leading-relaxed text-muted">
-                Entre com sua conta Google institucional autorizada para gerenciar órgãos, formulários e solicitações.
+                Entre com sua conta Google institucional autorizada.
               </p>
             </div>
 
-            <div className="space-y-3 rounded-xl border border-line bg-surface-muted/50 p-4">
+            <div className="min-h-10 space-y-3">
               {(!canSignIn || !isGoogleConfigured) && (
                 <p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">
                   O login com Google ainda não está configurado neste ambiente.
@@ -117,19 +83,23 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-4 text-xs text-muted">
-            <span>Precisa apenas solicitar acesso ao sistema?</span>
-            <Link
-              to="/cadastro"
-              className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
-            >
-              Abrir formulário
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          </div>
+          <Link
+            to="/cadastro"
+            className="group flex items-center justify-between gap-4 rounded-b-xl border-t border-line px-4 py-4 text-sm text-(--entry-heading) hover:bg-surface-hover sm:px-7 sm:py-5"
+            aria-labelledby="solicitar-acesso"
+            aria-describedby="descricao-solicitar-acesso"
+          >
+            <span className="grid gap-1">
+              <span id="solicitar-acesso" className="font-semibold group-hover:underline">Solicitar acesso</span>
+              <span id="descricao-solicitar-acesso" className="text-muted">
+                Cadastro ou alteração de conta
+              </span>
+            </span>
+            <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+          </Link>
         </section>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }
 
