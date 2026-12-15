@@ -59,6 +59,18 @@ input[type="radio"] {
   display: none;
 }
 
+.panel-entry {
+  --entry-blue: #13335a;
+  --entry-heading: var(--entry-blue);
+  background-color: #eceded;
+  font-family: "Cera Pro", var(--font-sans);
+}
+
+[data-theme="dark"] .panel-entry {
+  --entry-heading: var(--brand);
+  background-color: var(--canvas);
+}
+
 .request-details {
   display: grid;
   grid-template-rows: 1fr;
