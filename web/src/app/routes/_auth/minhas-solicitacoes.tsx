@@ -2,6 +2,7 @@ import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 
 import { PageHeading } from '@/components/page-heading';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Card, CardContent } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
@@ -47,9 +48,9 @@ function RequestsPage() {
             </p>
           )}
           {requests.data?.length === 0 && (
-            <div className="flex flex-col items-start gap-2">
+            <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line bg-surface-muted p-4 sm:p-5">
               <p className="text-sm text-muted">Nenhuma solicitação encontrada.</p>
-              <Link to="/cadastro" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand underline">
+              <Link to="/cadastro" className={buttonVariants()}>
                 Fazer a primeira solicitação
               </Link>
             </div>

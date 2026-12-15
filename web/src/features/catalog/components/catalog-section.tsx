@@ -79,7 +79,7 @@ export function CatalogSection({
       <CardContent className="flex flex-col gap-4">
         {canEdit && onAdd ? (
           <form
-            className="flex flex-wrap items-end gap-2"
+            className="flex flex-col gap-2 rounded-xl border border-line bg-surface-muted p-3 sm:flex-row sm:items-end sm:p-4"
             onSubmit={async (event) => {
               event.preventDefault();
               const trimmed = newName.trim();
@@ -88,7 +88,7 @@ export function CatalogSection({
               setNewName('');
             }}
           >
-            <div className="flex w-full min-w-0 flex-col sm:w-auto sm:flex-1 gap-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
               <Label htmlFor={inputId}>{addLabel}</Label>
               <Input
                 id={inputId}
@@ -165,12 +165,12 @@ export function CatalogSection({
           </p>
         ) : (
           <div className="lg:max-h-96 lg:overflow-y-auto lg:pr-1">
-            <ul className="grid gap-2 sm:grid-cols-2">
+            <ul className="grid gap-2 md:grid-cols-2">
               {filtered.map((item) => (
                 <li
                   key={item.id}
                   className={cn(
-                    'flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm',
+                    'flex items-center justify-between gap-2 rounded-lg border p-3 text-sm',
                     item.ativo
                       ? 'border-line bg-surface text-ink'
                       : 'border-line bg-surface-muted text-muted',

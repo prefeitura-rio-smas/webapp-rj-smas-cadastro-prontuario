@@ -78,7 +78,7 @@ export function FormEditor({ orgId, token, master, active = true }: { orgId: num
         {draft.isError && <p role="alert">{draft.error.message}</p>}
         {draft.data && (
           <>
-            <details className="rounded-lg border border-line p-3 text-sm">
+            <details className="rounded-xl border border-line bg-surface-muted p-4 text-sm">
               <summary className="cursor-pointer font-medium">Base obrigatória</summary>
               <p className="mt-2">E-mail do solicitante, órgão, unidade, tipo de profissional, tipo de conta, tipo de solicitação,
                 nome, e-mail do profissional e declaração de ciência{draft.data.published.model === 'smas' ? ', CPF' : ''}.</p>
@@ -90,8 +90,8 @@ export function FormEditor({ orgId, token, master, active = true }: { orgId: num
               </Button>
             )}
             <fieldset disabled={action.isPending} className="min-w-0 space-y-4">
-              <fieldset className="min-w-0 space-y-2 rounded-lg border border-line p-3">
-                <legend className="px-1 text-sm font-medium">Perguntas opcionais do modelo</legend>
+              <fieldset className="min-w-0 space-y-2 rounded-xl border border-line px-4 pb-4">
+                <legend className="mb-2 rounded-lg bg-brand-soft px-3 py-1.5 text-sm font-semibold text-brand">Perguntas opcionais do modelo</legend>
                 {optionalFields(draft.data.published.model).map((field) => (
                   <label key={field} className="flex items-center gap-2 text-sm">
                     <input type="checkbox" checked={!hidden.includes(field)} onChange={(event) => {
@@ -103,8 +103,8 @@ export function FormEditor({ orgId, token, master, active = true }: { orgId: num
                 ))}
               </fieldset>
               {questions.map((question, index) => (
-                <fieldset key={question.id} className="min-w-0 space-y-2 rounded-lg border border-line p-3">
-                  <legend className="px-1 text-sm font-medium wrap-anywhere">
+                <fieldset key={question.id} className="min-w-0 space-y-2 rounded-xl border border-line px-4 pb-4">
+                  <legend className="mb-2 max-w-full rounded-lg bg-brand-soft px-3 py-1.5 text-sm font-semibold wrap-anywhere text-brand">
                     {question.label.trim() || `Pergunta extra ${index + 1}`}
                   </legend>
                   <Input aria-label="Enunciado" placeholder="Enunciado da pergunta" value={question.label} maxLength={200}

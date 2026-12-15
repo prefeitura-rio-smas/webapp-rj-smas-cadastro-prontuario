@@ -2,6 +2,8 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 import { InstitutionalLogo } from '@/components/institutional-logo';
+import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Card } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/auth-provider';
 import { DomainWarningDialog } from '@/features/auth/domain-warning-dialog';
@@ -63,27 +65,27 @@ export function CadastroGate({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-3">
           <InstallAppButton compact />
           {user && me ? (
-            <Link to="/minhas-solicitacoes" className="text-sm font-semibold text-brand underline">
+            <Link to="/minhas-solicitacoes" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               Minhas solicitações
             </Link>
           ) : null}
         </div>
       </header>
 
-      <Card id="conta-solicitante" className="border-t-4 border-t-brand p-4">
+      <Card id="conta-solicitante" className="bg-surface-muted p-4 sm:p-5">
         {user && me ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <div className="min-w-0">
               <p className="font-medium wrap-anywhere text-ink">{user.email}</p>
               <p className="text-xs text-muted">Conta institucional reconhecida automaticamente</p>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => void signOut()}
-              className="text-sm font-semibold text-brand underline hover:opacity-80"
             >
               Alternar conta
-            </button>
+            </Button>
           </div>
         ) : isGoogleConfigured ? (
           <div className="flex flex-wrap items-center justify-between gap-3">

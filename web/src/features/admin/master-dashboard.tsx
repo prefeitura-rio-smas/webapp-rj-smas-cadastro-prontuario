@@ -2,12 +2,12 @@ import { Link } from '@tanstack/react-router';
 import { ArrowRight, Building2, ClipboardList, Database, UsersRound } from 'lucide-react';
 
 import { PageHeading } from '@/components/page-heading';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Card } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { useAdminOrgs, useDbStatus, useExportAudit } from '@/features/admin/api/queries';
 import { REQUESTS_PAGE_LIMIT, useRequests } from '@/features/requests/api/queries';
 
-const actionClass = 'inline-flex min-h-11 w-fit items-center gap-2 rounded-lg text-sm font-semibold text-brand hover:underline';
 const iconClass = 'size-9 shrink-0 rounded-lg bg-brand-soft p-2 text-brand';
 const metricClass = 'mt-1 text-2xl font-bold tabular-nums text-ink';
 
@@ -26,12 +26,10 @@ export function MasterDashboard({ token }: { token: string | null }) {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-line bg-brand-soft p-5 sm:p-6">
-        <PageHeading
-          title="Painel Master"
-          description="Administração multiórgão de catálogos, formulários, usuários e solicitações do Prontuário Carioca."
-        />
-      </div>
+      <PageHeading
+        title="Painel Master"
+        description="Administração multiórgão de catálogos, formulários, usuários e solicitações do Prontuário Carioca."
+      />
 
       <Card className="space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
@@ -44,7 +42,7 @@ export function MasterDashboard({ token }: { token: string | null }) {
               Visão consolidada dos pedidos de acesso recebidos em todos os órgãos.
             </p>
           </div>
-          <Link to="/admin/solicitacoes" className={actionClass}>
+          <Link to="/admin/solicitacoes" className={buttonVariants({ className: 'w-full sm:w-fit' })}>
             Abrir fila global <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
         </div>
@@ -84,8 +82,8 @@ export function MasterDashboard({ token }: { token: string | null }) {
               <div><dt className="text-sm text-muted">Inativos</dt><dd className={metricClass}>{orgs.data.length - active}</dd></div>
             </dl>
           )}
-          <div className="mt-auto border-t border-line/60 pt-2">
-            <Link to="/admin" hash="novo-orgao" className={actionClass}>
+          <div className="mt-auto border-t border-line pt-3">
+            <Link to="/admin" hash="novo-orgao" className={buttonVariants({ variant: 'outline', className: 'w-full sm:w-fit' })}>
               Cadastro de órgãos <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
             </Link>
           </div>
@@ -98,8 +96,8 @@ export function MasterDashboard({ token }: { token: string | null }) {
           <p className="text-sm text-muted">
             Autorize contas Master, administradores de órgão e gestores locais em cada órgão.
           </p>
-          <div className="mt-auto border-t border-line/60 pt-2">
-            <Link to="/admin/usuarios" className={actionClass}>
+          <div className="mt-auto border-t border-line pt-3">
+            <Link to="/admin/usuarios" className={buttonVariants({ variant: 'outline', className: 'w-full sm:w-fit' })}>
               Gerenciar usuários <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
             </Link>
           </div>

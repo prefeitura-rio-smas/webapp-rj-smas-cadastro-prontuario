@@ -88,7 +88,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
       <a href="#conteudo" className="sr-only z-10 rounded bg-surface p-3 text-brand focus:not-sr-only focus:absolute focus:top-2 focus:left-2">
         Ir para o conteúdo
       </a>
-      <header className="border-b border-line bg-surface">
+      <header className="border-t-4 border-t-action border-b border-b-line bg-surface">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6 lg:py-4">
           <Link to={homeTo} onClick={closeOnNavigation}
             className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
