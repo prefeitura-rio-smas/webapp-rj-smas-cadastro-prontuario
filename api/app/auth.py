@@ -251,20 +251,15 @@ def effective_profile(db_role: str, *, administrates: bool, manages: bool) -> Pr
     return "gestor" if manages else "preenchedor"
 
 
-def _active_memberships(connection: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
+def _active_administrations(connection: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
     return connection.execute(
         """
-        SELECT o.id, o.slug, o.nome, uo.papel
-        FROM user_orgs uo
-        JOIN orgs o ON o.id = uo.org_id
-        WHERE uo.user_id = ? AND uo.ativo = 1 AND o.ativo = 1
-        UNION ALL
         SELECT o.id, o.slug, o.nome, 'admin_orgao' AS papel
         FROM org_admins a JOIN orgs o ON o.id = a.org_id
         WHERE a.user_id = ? AND o.ativo = 1
         ORDER BY nome, id
         """,
-        (user_id, user_id),
+        (user_id,),
     ).fetchall()
 
 
@@ -274,11 +269,17 @@ def google_panel_user(connection: sqlite3.Connection, email: str, name: str | No
         raise HTTPException(status_code=403, detail="usuario inativo")
     if email == get_settings().bootstrap_admin:
         return _ensure_user(connection, email, name)
-    if user is None or not (
-        user["role"] == "admin" or user["painel_autorizado"] or _active_memberships(connection, user["id"])
-    ):
+    if user is None:
         raise HTTPException(status_code=403, detail="conta nao autorizada para o painel")
-    return user
+    if user["role"] == "admin" or _active_administrations(connection, user["id"]):
+        return user
+    # Contas de gestor criadas pelo Master podem ter a flag legada de acesso ao painel.
+    if user["painel_autorizado"] and not connection.execute(
+        "SELECT 1 FROM user_orgs WHERE user_id = ? AND papel = 'gestor' AND ativo = 1 LIMIT 1",
+        (user["id"],),
+    ).fetchone():
+        return user
+    raise HTTPException(status_code=403, detail="conta nao autorizada para o painel")
 
 
 def get_current_user(
@@ -294,18 +295,8 @@ def get_current_user(
         raise HTTPException(status_code=403, detail="usuario inativo")
 
     # Sessão sem prova do e-mail (login só por texto) nunca ganha privilégios de gestão.
-    memberships = _active_memberships(connection, user["id"]) if verified else []
-
-    orgs = {}
-    administered = []
-    has_direct_gestor_role = False
-    for row in memberships:
-        org = dict(row)
-        orgs[org["id"]] = {**org, "papel": "gestor"}
-        if org["papel"] == "admin_orgao":
-            administered.append(org)
-        else:
-            has_direct_gestor_role = True
+    administered = [dict(row) for row in _active_administrations(connection, user["id"])] if verified else []
+    orgs = [{**org, "papel": "gestor"} for org in administered]
 
     db_role = str(user["role"]) if verified else "preenchedor"
     if db_role == "admin":
@@ -315,7 +306,6 @@ def get_current_user(
     else:
         effective_role = "preenchedor"
 
-    # A gestão herdada preserva o escopo de envio que a conta já tinha.
     return {
         "id": user["id"],
         "email": user["email"],
@@ -323,10 +313,10 @@ def get_current_user(
         "nome": user["nome"],
         "role": effective_role,
         "db_role": db_role,
-        "orgs": list(orgs.values()),
+        "orgs": orgs,
         "orgaos_administrados": administered,
-        "pode_solicitar_para_qualquer_orgao": db_role == "admin" or not has_direct_gestor_role,
-        "perfil": effective_profile(db_role, administrates=bool(administered), manages=has_direct_gestor_role),
+        "pode_solicitar_para_qualquer_orgao": True,
+        "perfil": effective_profile(db_role, administrates=bool(administered), manages=False),
         "onboarding_completed": bool(user["onboarding_completed"]) if "onboarding_completed" in user.keys() else True,
     }
 

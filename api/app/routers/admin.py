@@ -251,27 +251,7 @@ def add_gestor(
     db=Depends(get_db),
 ) -> dict:
     _org_or_404(db, org_id)
-
-    email = str(payload.email).strip().lower()
-
-    with db:
-        db.execute(
-            "INSERT INTO users (email, nome, role) VALUES (?, NULL, 'preenchedor') ON CONFLICT(email) DO NOTHING",
-            (email,),
-        )
-        existing = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
-        user_id = int(existing["id"])
-
-        db.execute(
-            """
-            INSERT INTO user_orgs (user_id, org_id, papel, ativo)
-            VALUES (?, ?, 'gestor', 1)
-            ON CONFLICT(user_id, org_id) DO UPDATE SET ativo = 1, papel = 'gestor'
-            """,
-            (user_id, org_id),
-        )
-
-    return {"ok": True, "user_id": user_id}
+    raise HTTPException(status_code=410, detail="perfil Gestor local desativado")
 
 
 @router.delete("/admin/orgs/{org_id}/gestores/{user_id}", status_code=200)
@@ -483,6 +463,9 @@ def _active_org_or_400(db, org_id: int) -> None:
 
 
 def _apply_user_profile(db, user_id: int, perfil: Profile, org_id: int | None) -> None:
+    if perfil == "gestor":
+        raise HTTPException(status_code=410, detail="perfil Gestor local desativado")
+
     if perfil == "master":
         db.execute("UPDATE users SET role = 'admin' WHERE id = ?", (user_id,))
         db.execute("DELETE FROM org_admins WHERE user_id = ?", (user_id,))
@@ -533,22 +516,11 @@ def _apply_user_profile(db, user_id: int, perfil: Profile, org_id: int | None) -
     db.execute("DELETE FROM org_admins WHERE user_id = ?", (user_id,))
     db.execute("DELETE FROM user_orgs WHERE user_id = ?", (user_id,))
 
-    if perfil == "admin_orgao":
-        for oid in target_org_ids:
-            db.execute(
-                "INSERT INTO org_admins (org_id, user_id) VALUES (?, ?) ON CONFLICT(org_id, user_id) DO NOTHING",
-                (oid, user_id),
-            )
-    else:
-        for oid in target_org_ids:
-            db.execute(
-                """
-                INSERT INTO user_orgs (user_id, org_id, papel, ativo)
-                VALUES (?, ?, 'gestor', 1)
-                ON CONFLICT(user_id, org_id) DO UPDATE SET papel = 'gestor', ativo = 1
-                """,
-                (user_id, oid),
-            )
+    for oid in target_org_ids:
+        db.execute(
+            "INSERT INTO org_admins (org_id, user_id) VALUES (?, ?) ON CONFLICT(org_id, user_id) DO NOTHING",
+            (oid, user_id),
+        )
 
 
 @router.get("/admin/users", response_model=list[AdminUser])
@@ -574,14 +546,16 @@ def create_user(
     email = _validate_email(str(payload.email))
     nome = payload.nome.strip() if payload.nome else None
     perfil: Profile = payload.perfil or ("master" if payload.role == "admin" else "preenchedor")
-    if perfil in {"admin_orgao", "gestor"} and payload.org_id is None:
+    if perfil == "gestor":
+        raise HTTPException(status_code=410, detail="perfil Gestor local desativado")
+    if perfil == "admin_orgao" and payload.org_id is None:
         raise HTTPException(status_code=400, detail="selecione um orgao para o perfil")
 
     try:
         with db:
             db.execute("BEGIN IMMEDIATE")
             org_nome: str | None = None
-            if payload.org_id is not None and perfil in {"admin_orgao", "gestor"}:
+            if payload.org_id is not None and perfil == "admin_orgao":
                 _active_org_or_400(db, payload.org_id)
                 org_row = db.execute("SELECT nome FROM orgs WHERE id = ?", (payload.org_id,)).fetchone()
                 org_nome = str(org_row["nome"]) if org_row else None
@@ -595,7 +569,7 @@ def create_user(
             )
             user_id = cursor.lastrowid
             assert user_id is not None
-            if perfil in {"admin_orgao", "gestor"}:
+            if perfil == "admin_orgao":
                 _apply_user_profile(db, user_id, perfil, payload.org_id)
             enqueue_welcome_mail(
                 db,

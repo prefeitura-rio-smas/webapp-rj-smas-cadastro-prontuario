@@ -136,7 +136,7 @@ def _compose_content(item: sqlite3.Row) -> tuple[str, str, str]:
         f"- E-mail da conta: {profissional_email}\n"
         f"- Órgão: {org_nome}\n"
         f"- Unidade: {unit_nome}\n\n"
-        "Em caso de dúvidas sobre o acesso, procure o gestor do seu órgão ou consulte o portal "
+        "Em caso de dúvidas sobre o acesso, procure o administrador do seu órgão ou consulte o portal "
         "Cadastro Prontuário Social.\n\n"
         "Cadastro Prontuário Social · SMAS / Prefeitura do Rio\n"
     )
@@ -233,7 +233,7 @@ def _compose_content(item: sqlite3.Row) -> tuple[str, str, str]:
             <tr>
               <td style="padding:16px 28px 22px;border-top:1px solid #e2e8f0;background-color:#fbfcfe;">
                 <p style="margin:0 0 6px;font-size:12px;line-height:1.5;color:#53647b;">
-                  Em caso de dúvidas sobre o acesso, procure o gestor do seu órgão ou acompanhe pelo portal Cadastro Prontuário Social.
+                  Em caso de dúvidas sobre o acesso, procure o administrador do seu órgão ou acompanhe pelo portal Cadastro Prontuário Social.
                 </p>
                 <p style="margin:0;font-size:11px;color:#78879b;">
                   Cadastro Prontuário Social · SMAS / Gerência de Dados e Sistemas · Mensagem automática

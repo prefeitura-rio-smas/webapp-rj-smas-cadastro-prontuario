@@ -16,7 +16,6 @@ CONSENT = (
 ACCOUNT_TYPES = (
     "Nível médio",
     "Nível superior",
-    "Gestor local",
     "Gestor Local / Prof. Nível Superior",
     "Acesso Personalizado",
 )

@@ -3,7 +3,6 @@ import { useNavigate } from '@tanstack/react-router';
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { administeredOrgsLabel } from '@/components/profile-navigation';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import {
@@ -19,7 +18,7 @@ import { apiFetch } from '@/lib/api-client';
 import type { Me } from '@/types/api';
 
 type TourRoute = '/' | '/admin' | '/admin/painel' | '/admin/usuarios' | '/admin/solicitacoes'
-  | '/admin/auditoria' | '/gestor/solicitacoes' | '/minhas-solicitacoes';
+  | '/admin/auditoria' | '/minhas-solicitacoes';
 
 interface TourStep {
   title: string;
@@ -29,9 +28,7 @@ interface TourStep {
 }
 
 function stepsForProfile(me: Me): TourStep[] {
-  const requests = me.role === 'gestor' && me.perfil !== 'admin_orgao'
-    ? '/gestor/solicitacoes' : '/admin/solicitacoes';
-  const requestsPage = { to: requests, label: 'Solicitações' } as const;
+  const requestsPage = { to: '/admin/solicitacoes', label: 'Solicitações' } as const;
   const filterRequests: TourStep = {
     title: 'Filtrar e exportar solicitações',
     instruction: 'Em Solicitações, combine a busca com os filtros de status e período. Exporte em CSV ou JSON para baixar a lista filtrada.',
@@ -44,7 +41,6 @@ function stepsForProfile(me: Me): TourStep[] {
     practice: <RequestWorkflowDemo />,
     destination: requestsPage,
   };
-  const orgLabel = administeredOrgsLabel(me.orgaos_administrados);
 
   if (me.role === 'admin') {
     return [
@@ -68,7 +64,7 @@ function stepsForProfile(me: Me): TourStep[] {
       },
       {
         title: 'Criar uma conta de acesso',
-        instruction: 'Em Usuários, informe o e-mail institucional e escolha o perfil. Vincule um órgão ao criar uma conta de gestor local ou administrador de órgão.',
+        instruction: 'Em Usuários, informe o e-mail institucional e escolha o perfil. Vincule um órgão ao criar uma conta de administrador de órgão.',
         practice: <UserCreationDemo />,
         destination: { to: '/admin/usuarios', label: 'Usuários' },
       },
@@ -95,28 +91,15 @@ function stepsForProfile(me: Me): TourStep[] {
       },
       {
         title: 'Gerenciar unidades e profissões',
-        instruction: `Em ${orgLabel}, escolha Administrar órgão. Abra Unidades ou Tipos de profissional para adicionar ou desativar opções do formulário.`,
+        instruction: 'Em Início, use Gerenciar unidades ou Gerenciar tipos de profissional para atualizar as opções do formulário.',
         practice: <CatalogDemo />,
-        destination: { to: '/admin', label: orgLabel },
+        destination: { to: '/admin/painel', label: 'Início' },
       },
       {
         title: 'Publicar um formulário',
-        instruction: `Em ${orgLabel}, escolha Administrar órgão e abra Formulário. Ajuste os campos, confira a prévia e escolha Publicar formulário.`,
+        instruction: 'Em Início, use Configurar formulário. Ajuste os campos, confira a prévia e escolha Publicar formulário.',
         practice: <FormBuilderDemo />,
-        destination: { to: '/admin', label: orgLabel },
-      },
-      filterRequests,
-      handleRequest,
-    ];
-  }
-
-  if (me.role === 'gestor') {
-    return [
-      {
-        title: 'Encontrar pedidos do seu órgão',
-        instruction: 'Em Solicitações, escolha Cadastro ou Alteração e consulte os totais por status. Abra Meus órgãos para ver os órgãos vinculados à sua conta.',
-        practice: <OverviewDemo mode="gestor" />,
-        destination: requestsPage,
+        destination: { to: '/admin/painel', label: 'Início' },
       },
       filterRequests,
       handleRequest,

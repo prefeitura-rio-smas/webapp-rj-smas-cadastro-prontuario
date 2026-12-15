@@ -31,14 +31,14 @@ export const Route = createFileRoute('/_auth/admin/usuarios')({
 const profileLabels: Record<Profile, string> = {
   master: 'Master',
   admin_orgao: 'Administrador de órgão',
-  gestor: 'Gestor local',
+  gestor: 'Gestor local desativado',
   preenchedor: 'Preenchedor',
 };
 
-const profileOptions: Profile[] = ['master', 'admin_orgao', 'gestor', 'preenchedor'];
+const profileOptions: Profile[] = ['master', 'admin_orgao', 'preenchedor'];
 
 function profileNeedsOrg(perfil: Profile): boolean {
-  return perfil === 'admin_orgao' || perfil === 'gestor';
+  return perfil === 'admin_orgao';
 }
 
 function AdminUsersPage() {
@@ -232,6 +232,7 @@ function AdminUsersPage() {
               <Select id="user-profile" value={profile} onChange={(event) => setProfile(event.target.value)}>
                 <option value="">Todos os perfis</option>
                 {profileOptions.map((value) => <option key={value} value={value}>{profileLabels[value]}</option>)}
+                <option value="gestor">{profileLabels.gestor}</option>
               </Select>
             </div>
             <div className="space-y-1">
@@ -279,7 +280,7 @@ function AdminUsersPage() {
                           <li key={org.id} className="min-w-0">
                             <Link to="/admin/orgaos/$orgId" params={{ orgId: String(org.id) }}
                               search={{ secao: 'gestao' }} className={orgCardLink}>
-                              {org.nome} · {org.papel === 'admin_orgao' ? 'Administrador de órgão' : 'Gestor'}
+                              {org.nome} · {org.papel === 'admin_orgao' ? 'Administrador de órgão' : profileLabels.gestor}
                             </Link>
                           </li>
                         ))}
@@ -325,6 +326,7 @@ function AdminUsersPage() {
                         disabled={updateAccess.isPending}
                         onChange={(event) => handleProfileSelect(user, event.target.value as Profile)}
                       >
+                        {selectedProfile === 'gestor' && <option value="gestor" disabled>{profileLabels.gestor}</option>}
                         {profileOptions.map((option) => (
                           <option key={option} value={option}>{profileLabels[option]}</option>
                         ))}

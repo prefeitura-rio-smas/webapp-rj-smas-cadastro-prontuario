@@ -60,7 +60,7 @@ const INITIAL_DEMO_REQUESTS: DemoRequest[] = [
 export function OverviewDemo({
   mode,
 }: {
-  mode: 'gestor' | 'admin_orgao' | 'master';
+  mode: 'admin_orgao' | 'master';
 }) {
   const [selectedMetric, setSelectedMetric] = useState<'pendentes' | 'andamento' | 'feitas'>('pendentes');
 
@@ -466,40 +466,12 @@ export function FormBuilderDemo() {
 }
 
 export function UserCreationDemo() {
-  const [perfil, setPerfil] = useState<'admin_orgao' | 'gestor'>('gestor');
   const [simulated, setSimulated] = useState(false);
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          onClick={() => {
-            setPerfil('gestor');
-            setSimulated(false);
-          }}
-          className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-            perfil === 'gestor' ? 'bg-action text-on-action' : 'border border-line bg-surface text-muted'
-          }`}
-        >
-          Gestor local
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setPerfil('admin_orgao');
-            setSimulated(false);
-          }}
-          className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-            perfil === 'admin_orgao' ? 'bg-action text-on-action' : 'border border-line bg-surface text-muted'
-          }`}
-        >
-          Administrador de órgão
-        </button>
-      </div>
-
       <Button type="button" size="sm" className="h-8 w-full text-xs" onClick={() => setSimulated(true)}>
-        Simular criação de {perfil === 'gestor' ? 'Gestor local' : 'Administrador de órgão'}
+        Simular criação de Administrador de órgão
       </Button>
 
       {simulated && (

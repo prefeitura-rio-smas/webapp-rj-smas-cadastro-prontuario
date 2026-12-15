@@ -19,9 +19,6 @@ function HomePage() {
     if (me.perfil === 'admin_orgao') {
       return <Navigate to="/admin/painel" replace />;
     }
-    if (me.role === 'gestor') {
-      return <Navigate to="/gestor/solicitacoes" search={{ tipo: 'cadastro' }} replace />;
-    }
     return <Navigate to="/cadastro" replace />;
   }
 

@@ -123,21 +123,21 @@ def test_export_csv_sanitizes_formulas_and_enforces_rbac(tmp_path, monkeypatch):
             headers=master_headers,
         )
 
-        add_gestor = client.post(
-            f"/admin/orgs/{org1}/gestores",
-            json={"email": "gestor.a@prefeitura.rio"},
+        add_org_admin = client.post(
+            f"/admin/orgs/{org1}/administradores",
+            json={"email": "admin.org-a@prefeitura.rio"},
             headers=master_headers,
         )
-        assert add_gestor.status_code == 200, add_gestor.text
+        assert add_org_admin.status_code == 200, add_org_admin.text
 
         with closing(connect()) as db:
             with db:
-                gestor_id = db.execute(
-                    "SELECT id FROM users WHERE email = 'gestor.a@prefeitura.rio'"
+                org_admin_id = db.execute(
+                    "SELECT id FROM users WHERE email = 'admin.org-a@prefeitura.rio'"
                 ).fetchone()["id"]
-                gestor_token, _ = create_session(db, gestor_id, verified=True)
+                org_admin_token, _ = create_session(db, org_admin_id, verified=True)
 
-        gestor_headers = {"Authorization": f"Bearer {gestor_token}"}
+        org_admin_headers = {"Authorization": f"Bearer {org_admin_token}"}
 
         csv_res = client.get("/requests/export?format=csv", headers=master_headers)
         assert csv_res.status_code == 200
@@ -148,12 +148,13 @@ def test_export_csv_sanitizes_formulas_and_enforces_rbac(tmp_path, monkeypatch):
         maria = next(row for row in rows if row["Nome completo"] == "Maria Souza")
         assert maria["Observações"] == "'=CMD|' /C calc'!A0"
 
-        gestor_json = client.get("/requests/export?format=json", headers=gestor_headers)
-        assert gestor_json.status_code == 200
-        assert [item["nome_completo"] for item in gestor_json.json()] == ["Maria Souza"]
+        org_admin_json = client.get("/requests/export?format=json", headers=org_admin_headers)
+        assert org_admin_json.status_code == 200
+        assert [item["nome_completo"] for item in org_admin_json.json()] == ["Maria Souza"]
 
-        forbidden = client.get(f"/requests/export?format=csv&org_id={org2}", headers=gestor_headers)
-        assert forbidden.status_code == 403
+        outside_scope = client.get(f"/requests/export?format=json&org_id={org2}", headers=org_admin_headers)
+        assert outside_scope.status_code == 200
+        assert outside_scope.json() == []
 
 
 def test_cors_preflight_allows_configured_origin_and_blocks_unknown_origin(tmp_path, monkeypatch):

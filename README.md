@@ -3,27 +3,27 @@
 Plataforma multi-órgão para solicitações e gestão de acesso ao **Prontuário Carioca de Proteção Social**.
 
 Substitui o formulário único da SMAS por um fluxo em que cada órgão tem seus administradores,
-gestores, unidades, tipos de profissional e formulário configurável. Frontend/PWA e API rodam
+unidades, tipos de profissional e formulário configurável. Frontend/PWA e API rodam
 juntos **100% na VPS** (FastAPI + SQLite WAL na mesma origem), com notificações de conclusão em HTML
 enviadas pela ponte Google Apps Script (ou SMTP) e backups automáticos criptografados.
 
 ## Acesso em staging
 
 - [Tela inicial](https://smas.enzostana.space/) do painel de gestão, com a identidade visual da Prefeitura do Rio e da Assistência Social.
-- [Painel de gestão](https://smas.enzostana.space/painel) para administradores e gestores com conta Google institucional autorizada.
+- [Painel de gestão](https://smas.enzostana.space/painel) para contas Google institucionais autorizadas.
 - [Formulário de solicitação](https://smas.enzostana.space/cadastro) para pedir cadastro ou alteração de conta no Prontuário Carioca.
 - [Minhas solicitações](https://smas.enzostana.space/minhas-solicitacoes) para consultar o protocolo e acompanhar o andamento.
 
 ## Arquitetura (100% VPS — Web + API na mesma origem)
 
 ```
-@prefeitura.rio (solicitante / gestor / admin de órgão / master)
+@prefeitura.rio (solicitante / admin de órgão / master)
    │ HTTPS
    ▼
 VPS (Cloudflare Tunnel / Caddy TLS → smas.enzostana.space)
    └── FastAPI + SQLite WAL (systemd, CADASTRO_WEB_DIST → web/dist)
        ├── /cadastro, /minhas-solicitacoes   (formulário público e acompanhamento)
-       ├── /painel, /, /admin/*, /gestor/*   (painel administrativo e gestão)
+       ├── /painel, /, /admin/*              (painel administrativo e gestão)
        ├── /api/*                            (/health, /auth/*, /orgs, /requests, /requests/export, /admin/*)
        ├── Migrações versionadas (db/migrations/) + views read-only
        ├── Worker e-mail (request_completion_mail → Apps Script HTTPS ou SMTP)

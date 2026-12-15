@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { routeTree } from '@/app/routeTree.gen';
 import { useAuth } from '@/features/auth/auth-provider';
-import type { AdminUser, Me, Org, OrgMembership, RequestRecord } from '@/types/api';
+import type { AdminUser, AuditEventRecord, ExportAuditRecord, Me, Org, OrgMembership, RequestRecord } from '@/types/api';
 
 vi.mock('@/features/auth/auth-provider', () => ({ useAuth: vi.fn() }));
 vi.mock('@tanstack/react-router-devtools', () => ({ TanStackRouterDevtools: () => null }));
@@ -71,19 +71,15 @@ it.each<{ profile: Parameters<typeof renderSession>[0]; path: string; heading: s
   },
   {
     profile: { role: 'preenchedor', perfil: 'admin_orgao' }, path: '/admin/painel',
-    heading: 'Painel de administração', links: ['Órgãos administrados', 'Solicitações'],
+    heading: 'Painel de administração', links: ['Solicitações'],
   },
   {
     profile: { role: 'gestor', perfil: 'admin_orgao', orgaos_administrados: [administeredOrg] },
-    path: '/admin/painel', heading: 'Painel de administração', links: ['Órgão administrado', 'Solicitações'],
-  },
-  {
-    profile: { role: 'gestor' }, path: '/gestor/solicitacoes?tipo=cadastro',
-    heading: 'Solicitações dos meus órgãos', links: ['Meus órgãos', 'Solicitações'],
+    path: '/admin/painel', heading: 'Painel de administração', links: ['Solicitações'],
   },
   {
     profile: { role: 'gestor', perfil: 'admin_orgao', orgaos_administrados: [administeredOrg, otherAdministeredOrg] },
-    path: '/admin/painel', heading: 'Painel de administração', links: ['Órgãos administrados', 'Solicitações'],
+    path: '/admin/painel', heading: 'Painel de administração', links: ['Solicitações'],
   },
 ])('abre o início do perfil e preserva os destinos do menu para $profile', async ({ profile, path, heading, links }) => {
   const queryClient = createTestQueryClient();
@@ -107,9 +103,6 @@ it.each<{ profile: Parameters<typeof renderSession>[0]; path: string; heading: s
   } else if (profile.perfil === 'admin_orgao') {
     expect(nav.getByRole('link', { name: 'Início', current: 'page' })).toBeVisible();
     expect(main.queryByRole('combobox', { name: 'Tipo de solicitação' })).not.toBeInTheDocument();
-  } else if (profile.role === 'gestor') {
-    expect(main.getByRole('combobox', { name: 'Tipo de solicitação' })).toHaveValue('cadastro');
-    expect(nav.getByRole('link', { name: 'Solicitações', current: 'page' })).toBeVisible();
   }
 });
 
@@ -217,11 +210,11 @@ it('filtra usuários, deduplica vínculos e atualiza o perfil Master pela respos
 
   expect(await screen.findByText('Administrador de órgão', { selector: 'span' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Órgão B · Administrador de órgão' })).toHaveAttribute('href', '/admin/orgaos/2?secao=gestao');
-  expect(screen.queryByRole('link', { name: 'Órgão B · Gestor' })).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Órgão A · Gestor' })).toHaveAttribute('href', '/admin/orgaos/1?secao=gestao');
+  expect(screen.queryByRole('link', { name: 'Órgão B · Gestor local desativado' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Órgão A · Gestor local desativado' })).toHaveAttribute('href', '/admin/orgaos/1?secao=gestao');
   const initialProfile = screen.getByRole('combobox', { name: 'Perfil inicial' });
   expect(within(initialProfile).getAllByRole('option').map((option) => option.textContent)).toEqual([
-    'Master', 'Administrador de órgão', 'Gestor local', 'Preenchedor',
+    'Master', 'Administrador de órgão', 'Preenchedor',
   ]);
   const search = screen.getByRole('searchbox', { name: 'Buscar usuário' });
   await user.type(search, 'joao teste');
@@ -239,7 +232,7 @@ it('filtra usuários, deduplica vínculos e atualiza o perfil Master pela respos
   expect(screen.queryByRole('heading', { name: inactive.email })).not.toBeInTheDocument();
   const profileSelect = screen.getByRole('combobox', { name: `Tipo de perfil de ${local.email}` });
   expect(within(profileSelect).getAllByRole('option').map((option) => option.textContent)).toEqual([
-    'Master', 'Administrador de órgão', 'Gestor local', 'Preenchedor',
+    'Master', 'Administrador de órgão', 'Preenchedor',
   ]);
   await user.selectOptions(profileSelect, 'master');
   expect(await screen.findByText('Nenhum usuário encontrado para os filtros atuais.')).toBeVisible();
@@ -370,6 +363,7 @@ it('marca a seção de órgãos no detalhe e troca o destaque ao abrir solicita�
 
   const nav = within(await screen.findByRole('navigation', { name: 'Navegação principal' }));
   expect(nav.getByRole('link', { name: 'Órgãos', current: 'location' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Voltar aos órgãos' })).toHaveAttribute('href', '/admin');
   await user.click(nav.getByRole('link', { name: 'Solicitações' }));
   expect(await nav.findByRole('link', { name: 'Solicitações', current: 'page' })).toBeVisible();
   expect(nav.getByRole('link', { name: 'Órgãos', current: false })).toBeVisible();
@@ -378,8 +372,7 @@ it('marca a seção de órgãos no detalhe e troca o destaque ao abrir solicita�
   expect(signOut).toHaveBeenCalledOnce();
 });
 
-it('abre o cartão e os atalhos mesmo com um único órgão administrado', async () => {
-  const user = userEvent.setup();
+it('oferece os atalhos no início mesmo com um único órgão administrado', async () => {
   const queryClient = createTestQueryClient();
   queryClient.setQueryData(['admin-units', 2, null], []);
   queryClient.setQueryData(['admin-types', 2, null], []);
@@ -390,12 +383,11 @@ it('abre o cartão e os atalhos mesmo com um único órgão administrado', async
     orgaos_administrados: [administeredOrg],
   }, '/', queryClient);
 
-  await user.click(await screen.findByRole('link', { name: 'Órgão administrado' }));
+  expect(await screen.findByRole('heading', { name: 'Painel de administração', level: 1 })).toBeVisible();
   const main = within(screen.getByRole('main'));
-  expect(await main.findByRole('heading', { name: 'Órgão administrado', level: 1 })).toBeVisible();
-  expect(main.getByRole('heading', { name: 'Órgão B' })).toBeVisible();
-  expect(main.getByRole('link', { name: 'Administrar órgão' })).toHaveAttribute('href', '/admin/orgaos/2');
-  expect(main.getByRole('link', { name: 'Ver solicitações' })).toHaveAttribute('href', '/admin/solicitacoes?orgId=2');
+  expect(main.getByRole('link', { name: 'Gerenciar unidades' })).toHaveAttribute('href', '/admin/orgaos/2?secao=unidades');
+  expect(main.getByRole('link', { name: 'Abrir fila de solicitações' })).toHaveAttribute('href', '/admin/solicitacoes?orgId=2');
+  expect(screen.queryByRole('link', { name: 'Órgão administrado' })).not.toBeInTheDocument();
 });
 
 it('abre um painel próprio com catálogos e indicadores do órgão selecionado', async () => {
@@ -482,11 +474,11 @@ it('encaminha o índice do gestor e reúne os cartões com as ações permitidas
   if (!consult) throw new Error('O órgão de consulta deve ter um link para a fila.');
   await user.click(consult);
   expect(await screen.findByRole('heading', { name: 'Solicitações de Órgão A', level: 1 })).toBeVisible();
-  await user.click(screen.getByRole('link', { name: 'Órgãos administrados' }));
-  expect(await screen.findByRole('heading', { name: 'Órgãos administrados', level: 1 })).toBeVisible();
-  await user.click(screen.getAllByRole('link', { name: 'Administrar órgão' })[0]);
+  await user.click(screen.getByRole('link', { name: 'Início' }));
+  expect(await screen.findByRole('heading', { name: 'Painel de administração', level: 1 })).toBeVisible();
+  await user.click(screen.getByRole('link', { name: 'Gerenciar unidades' }));
   expect(await screen.findByRole('heading', { name: 'Órgão B', level: 1 })).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Voltar aos órgãos' })).toHaveAttribute('href', '/admin');
+  expect(screen.getByRole('link', { name: 'Voltar ao painel' })).toHaveAttribute('href', '/admin/painel');
 });
 
 it.each([
@@ -604,37 +596,63 @@ it('abre o recorte vazio pelo link direto da fila', async () => {
   expect(screen.getByText('Nenhuma solicitação deste órgão.')).toBeVisible();
 });
 
-it('abre a fila de cadastros do gestor e oferece acesso a alterações e registros sem tipo', async () => {
+it('nega a fila legada ao Gestor local e aponta o Início para o formulário', async () => {
+  renderSession({ role: 'gestor', perfil: 'gestor', orgs: [managedOrg] }, '/gestor/solicitacoes');
+
+  expect(await screen.findByRole('heading', { name: 'Acesso não autorizado' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Meus órgãos' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/cadastro');
+});
+
+it('mostra detalhes de auditoria ao Master e mantém filtros independentes por seção', async () => {
   const user = userEvent.setup();
   const queryClient = createTestQueryClient();
-  queryClient.setQueryData(['requests', null], [
-    request,
-    { ...request, id: 2, protocolo: 'PRT-2', tipo_solicitacao: ' Alteração ', status: 'CANCELADO' },
-    { ...request, id: 3, protocolo: 'PRT-3', tipo_solicitacao: null },
-    { ...request, id: 4, protocolo: 'PRT-4', org_id: 2 },
+  const event: AuditEventRecord = {
+    id: 5, request_id: 1, protocolo: 'PRT-1', org_nome: 'Órgão A', tipo: 'status',
+    actor_email: 'autor@prefeitura.rio', origem: 'api', created_at: '2026-12-15T13:00:00Z',
+    antes: JSON.stringify({ status: 'PENDENTE', obs: 'Observação inicial' }),
+    depois: JSON.stringify({ status: 'FEITO', obs: '' }),
+  };
+  const exported: ExportAuditRecord = {
+    id: 1, actor_email: 'autor@prefeitura.rio', export_format: 'csv', org_id: 1, record_count: 7,
+    status_filter: 'FEITO', since_filter: '2026-12-15', until_filter: null, created_at: event.created_at,
+  };
+  queryClient.setQueryData(['admin-orgs', null], [activeOrg]);
+  queryClient.setQueryData(['admin-audit-events', null, 200], [
+    event,
+    { ...event, id: 4, tipo: 'create', antes: null,
+      depois: JSON.stringify({ tipo_solicitacao: 'Cadastro', cpf: 'dado-pessoal-omitido' }) },
   ]);
-  const { router } = renderSession({ role: 'gestor', orgs: [managedOrg] }, '/', queryClient);
+  queryClient.setQueryData(['admin-export-audit', null, 100], [exported]);
+  renderSession({ role: 'admin', perfil: 'master' }, '/admin/auditoria', queryClient);
 
-  expect(await screen.findByRole('button', { name: 'Ver detalhes de PRT-1' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Ver detalhes de PRT-2' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Ver detalhes de PRT-3' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('combobox', { name: /^Status de/ })).not.toBeInTheDocument();
+  const cards = within(await screen.findByRole('list', { name: 'Eventos de auditoria' })).getAllByRole('listitem');
+  expect(cards).toHaveLength(2);
+  expect(within(cards[0]).getByRole('heading', { name: 'Pendente → Feito' })).toBeVisible();
+  await user.click(within(cards[0]).getByText('Detalhes do evento'));
+  expect(within(cards[0]).getByText('Observação inicial')).toBeVisible();
+  expect(within(cards[0]).getByText('Sem observação')).toBeVisible();
+  await user.click(within(cards[1]).getByText('Detalhes do evento'));
+  expect(within(cards[1]).getByText('Cadastro')).toBeVisible();
+  expect(screen.queryByText('dado-pessoal-omitido')).not.toBeInTheDocument();
 
-  const type = screen.getByRole('combobox', { name: 'Tipo de solicitação' });
-  await user.selectOptions(type, 'alteracao');
-  expect(await screen.findByRole('button', { name: 'Ver detalhes de PRT-2' })).toBeVisible();
-  expect(router.history.location.search).toBe('?tipo=alteracao');
-  await user.click(screen.getByRole('button', { name: 'Canceladas' }));
-  expect(screen.getByRole('button', { name: 'Ver detalhes de PRT-2' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Todos os status' }));
-  await user.selectOptions(type, '');
-  expect(await screen.findByRole('button', { name: 'Ver detalhes de PRT-3' })).toBeVisible();
-  expect(router.history.location.href).toBe('/gestor/solicitacoes');
-  expect(screen.queryByRole('button', { name: 'Ver detalhes de PRT-4' })).not.toBeInTheDocument();
-
-  await user.click(screen.getByRole('link', { name: 'Início' }));
-  expect(await screen.findByRole('button', { name: 'Ver detalhes de PRT-1' })).toBeVisible();
-  expect(screen.getByRole('combobox', { name: 'Tipo de solicitação' })).toHaveValue('cadastro');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Tipo de evento' }), 'criada');
+  const search = screen.getByRole('searchbox', { name: 'Buscar na auditoria' });
+  await user.type(search, 'Orgão A');
+  expect(screen.getByRole('status')).toHaveTextContent('1 de 2 registros carregados');
+  await user.click(screen.getByRole('button', { name: 'Exportações (LGPD)' }));
+  expect(search).toHaveValue('');
+  expect(screen.getByRole('heading', { name: 'Exportação CSV' })).toBeVisible();
+  await user.click(screen.getByText('Filtros da exportação'));
+  expect(screen.getByText('15/12/2026')).toBeVisible();
+  expect(screen.getByText('Feito')).toBeVisible();
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Formato' }), 'json');
+  expect(screen.getByText('Nenhum registro corresponde aos filtros atuais.')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+  expect(screen.getByRole('heading', { name: 'Exportação CSV' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Eventos de solicitações' }));
+  expect(search).toHaveValue('Orgão A');
+  expect(screen.getByRole('combobox', { name: 'Tipo de evento' })).toHaveValue('criada');
 });
 
 it('combina órgão e tipo na URL e mantém os indicadores antes da busca e do filtro por status', async () => {
@@ -871,13 +889,13 @@ it('oferece o tour no primeiro login pelo Google', async () => {
   const queryClient = createTestQueryClient();
   const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', fetchMock);
-  queryClient.setQueryData(['requests', 'token-gestor'], []);
+  queryClient.setQueryData(['requests', 'token-admin-orgao'], []);
 
   renderSession(
-    { role: 'gestor', perfil: 'gestor', orgs: [managedOrg], onboarding_completed: false } as Parameters<typeof renderSession>[0],
+    { role: 'gestor', perfil: 'admin_orgao', orgaos_administrados: [administeredOrg], onboarding_completed: false } as Parameters<typeof renderSession>[0],
     '/',
     queryClient,
-    'token-gestor',
+    'token-admin-orgao',
   );
   const dialog = within(await screen.findByRole('dialog', { name: 'Tour do painel' }));
   await user.click(dialog.getByRole('button', { name: 'Agora não' }));
@@ -887,7 +905,7 @@ it('oferece o tour no primeiro login pelo Google', async () => {
     expect.objectContaining({ method: 'POST' }),
   );
   await user.click(screen.getByRole('button', { name: 'Tour' }));
-  expect(await screen.findByRole('heading', { name: 'Encontrar pedidos do seu órgão' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Acompanhar o painel do órgão' })).toBeVisible();
 });
 
 it('exibe a nova logo institucional sem ícone auxiliar na tela inicial e na navbar', async () => {

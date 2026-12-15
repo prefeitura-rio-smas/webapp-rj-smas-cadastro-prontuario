@@ -17,7 +17,6 @@ export interface Question {
 export const accountTypes = [
   'Nível médio',
   'Nível superior',
-  'Gestor local',
   'Gestor Local / Prof. Nível Superior',
   'Acesso Personalizado',
 ] as const;
