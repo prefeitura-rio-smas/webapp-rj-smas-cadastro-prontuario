@@ -842,7 +842,7 @@ it('oferece apenas o Google para entrar no painel sem sessão', async () => {
 
   expect(await screen.findByRole('heading', { name: 'Acesso ao painel' })).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Cadastro Prontuário Social', level: 1 })).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Solicitar acesso' })).toHaveAttribute('href', '/cadastro');
+  expect(screen.queryByRole('link', { name: 'Solicitar acesso' })).not.toBeInTheDocument();
   expect(promptGoogle).toHaveBeenCalledWith(
     expect.any(HTMLElement),
     expect.objectContaining({ panel: true }),

@@ -1,5 +1,3 @@
-import { Link } from '@tanstack/react-router';
-import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 import { InstitutionalLogo } from '@/components/institutional-logo';
@@ -60,43 +58,29 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
           </p>
         </div>
 
-        <section className="rounded-xl border border-line bg-surface" aria-labelledby="acesso-institucional">
-          <div className="space-y-5 px-4 py-6 sm:px-7 sm:py-8">
-            <div className="space-y-2">
-              <h2 id="acesso-institucional" className="text-xl font-black tracking-tight text-(--entry-heading) uppercase sm:text-2xl">
-                Acesso ao painel
-              </h2>
-              <p className="text-sm leading-relaxed text-muted">
-                Entre com sua conta Google institucional autorizada.
-              </p>
-            </div>
-
-            <div className="min-h-10 space-y-3">
-              {(!canSignIn || !isGoogleConfigured) && (
-                <p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">
-                  O login com Google ainda não está configurado neste ambiente.
-                </p>
-              )}
-              {loading && <Spinner label="Verificando acesso…" />}
-              {showGoogle && <div ref={googleButtonRef} />}
-              {error && <p role="alert" className="rounded-lg bg-error-soft p-3 text-sm text-error">{error}</p>}
-            </div>
+        <section
+          className="space-y-5 rounded-xl border border-line bg-surface px-4 py-6 sm:px-7 sm:py-8"
+          aria-labelledby="acesso-institucional"
+        >
+          <div className="space-y-2">
+            <h2 id="acesso-institucional" className="text-xl font-black tracking-tight text-(--entry-heading) uppercase sm:text-2xl">
+              Acesso ao painel
+            </h2>
+            <p className="text-sm leading-relaxed text-muted">
+              Entre com sua conta Google institucional autorizada.
+            </p>
           </div>
 
-          <Link
-            to="/cadastro"
-            className="group flex items-center justify-between gap-4 rounded-b-xl border-t border-line px-4 py-4 text-sm text-(--entry-heading) hover:bg-surface-hover sm:px-7 sm:py-5"
-            aria-labelledby="solicitar-acesso"
-            aria-describedby="descricao-solicitar-acesso"
-          >
-            <span className="grid gap-1">
-              <span id="solicitar-acesso" className="font-semibold group-hover:underline">Solicitar acesso</span>
-              <span id="descricao-solicitar-acesso" className="text-muted">
-                Cadastro ou alteração de conta
-              </span>
-            </span>
-            <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
-          </Link>
+          <div className="min-h-10 space-y-3">
+            {(!canSignIn || !isGoogleConfigured) && (
+              <p role="status" className="rounded-lg bg-brand-soft p-3 text-sm text-brand">
+                O login com Google ainda não está configurado neste ambiente.
+              </p>
+            )}
+            {loading && <Spinner label="Verificando acesso…" />}
+            {showGoogle && <div ref={googleButtonRef} />}
+            {error && <p role="alert" className="rounded-lg bg-error-soft p-3 text-sm text-error">{error}</p>}
+          </div>
         </section>
       </main>
     </div>

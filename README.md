@@ -9,7 +9,7 @@ enviadas pela ponte Google Apps Script (ou SMTP) e backups automáticos criptogr
 
 ## Acesso em staging
 
-- [Tela inicial](https://smas.enzostana.space/) com a identidade visual da Prefeitura do Rio e da Assistência Social, acesso ao painel e atalho para solicitar acesso.
+- [Tela inicial](https://smas.enzostana.space/) do painel de gestão, com a identidade visual da Prefeitura do Rio e da Assistência Social.
 - [Painel de gestão](https://smas.enzostana.space/painel) para administradores e gestores com conta Google institucional autorizada.
 - [Formulário de solicitação](https://smas.enzostana.space/cadastro) para pedir cadastro ou alteração de conta no Prontuário Carioca.
 - [Minhas solicitações](https://smas.enzostana.space/minhas-solicitacoes) para consultar o protocolo e acompanhar o andamento.
