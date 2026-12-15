@@ -91,8 +91,8 @@ function Field({ id, label, required, message, hint, liveFeedback, children }: {
 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="min-w-0">
-      <legend className="mb-4 text-lg font-semibold text-brand">{title}</legend>
+    <fieldset className="min-w-0 rounded-xl border border-line bg-surface px-4 pb-4 shadow-sm sm:px-6 sm:pb-6">
+      <legend className="mb-4 max-w-full rounded-lg bg-brand-soft px-3 py-1.5 wrap-anywhere text-base font-semibold text-brand">{title}</legend>
       <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">{children}</div>
     </fieldset>
   );
@@ -298,8 +298,8 @@ function SolicitarForm() {
         title="Nova solicitação"
         description="Solicite o cadastro ou a alteração de uma conta de acesso ao Prontuário Carioca."
       />
-      <Card className="p-4 sm:p-6">
-        <form ref={formElement} className="space-y-6" onSubmit={onSubmit} noValidate>
+      <section aria-label="Formulário de solicitação">
+        <form ref={formElement} className="space-y-5" onSubmit={onSubmit} noValidate>
           <p className="text-sm text-muted">Os campos com * são obrigatórios.</p>
           <FormSection title="Órgão e vínculo">
             <div className="sm:col-span-2">
@@ -478,14 +478,14 @@ function SolicitarForm() {
           )}
           {create.isError && <p role="alert" className="rounded-lg bg-error-soft p-3 text-sm text-error">{create.error.message}</p>}
 
-          <div className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row">
+          <Card className="flex flex-col gap-2 bg-surface-muted p-4 sm:flex-row sm:p-5">
             <Button type="submit" disabled={catalogsLoading || catalogsFailed || isSubmitting || create.isPending}>
               {create.isPending ? 'Enviando…' : 'Enviar solicitação'}
             </Button>
             <Button variant="outline" disabled={isSubmitting || create.isPending} onClick={clearForm}>Limpar</Button>
-          </div>
+          </Card>
         </form>
-      </Card>
+      </section>
     </div>
   );
 }

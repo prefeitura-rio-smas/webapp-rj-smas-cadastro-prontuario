@@ -83,44 +83,33 @@ function AdminOrgDetailPage() {
   return (
     <div className="flex flex-col gap-5">
       <BackLink to="/admin">Voltar aos órgãos</BackLink>
-      <div className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
-        <div>
-          <PageHeading title={org.nome} />
-          {org.sigla || !org.ativo ? (
-            <p className="mt-1 text-sm text-muted">
-              {[org.sigla, org.ativo ? null : 'inativo'].filter(Boolean).join(' · ')}
-            </p>
-          ) : null}
-        </div>
+      <PageHeading title={org.nome} description={[org.sigla, org.ativo ? null : 'Inativo'].filter(Boolean).join(' · ')} />
 
-        <div role="group" aria-label="Seções do órgão" className={cn('flex flex-wrap border-t border-line pt-3', isMaster ? 'gap-2' : 'gap-1')}>
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={tab === item.id}
-              onClick={() => void navigate({ search: { secao: item.id }, replace: true })}
-              className={cn(
-                isMaster ? orgSectionControl : 'inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                isMaster
-                  ? (tab === item.id ? 'border-action bg-action text-on-action hover:bg-action-hover' : orgSectionIdle)
-                  : (tab === item.id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-surface-muted hover:text-ink'),
-              )}
-            >
-              <span>{item.label}</span>
-              {counts[item.id] !== undefined ? (
-                <span
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-xs',
-                    tab === item.id ? 'bg-brand-soft text-brand' : 'bg-surface-muted text-muted',
-                  )}
-                >
-                  {counts[item.id]}
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </div>
+      <div role="group" aria-label="Seções do órgão" className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-2 sm:flex sm:flex-wrap">
+        {tabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={tab === item.id}
+            onClick={() => void navigate({ search: { secao: item.id }, replace: true })}
+            className={cn(
+              orgSectionControl,
+              tab === item.id ? 'border-action bg-action text-on-action hover:bg-action-hover' : orgSectionIdle,
+            )}
+          >
+            <span className="min-w-0 wrap-anywhere">{item.label}</span>
+            {counts[item.id] !== undefined ? (
+              <span
+                className={cn(
+                  'rounded-full px-2 py-0.5 text-xs',
+                  tab === item.id ? 'bg-brand-soft text-brand' : 'bg-surface-muted text-muted',
+                )}
+              >
+                {counts[item.id]}
+              </span>
+            ) : null}
+          </button>
+        ))}
       </div>
 
       {tab === 'unidades' && units.isError && <p role="alert" className="text-sm text-error">Falha ao carregar as unidades.</p>}

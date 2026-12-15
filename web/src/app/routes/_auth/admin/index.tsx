@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PageHeading } from '@/components/page-heading';
 import { administeredOrgsLabel } from '@/components/profile-navigation';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +13,7 @@ import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
 import { useAdminOrgs, useCreateOrg } from '@/features/admin/api/queries';
+import { OrgCard } from '@/features/admin/org-card';
 import { orgSectionControl, orgSectionIdle, orgSections } from '@/features/admin/org-sections';
 import { cn, normalizeSearch } from '@/lib/utils';
 import type { Me } from '@/types/api';
@@ -33,9 +35,7 @@ function OrgAdminPage({ me }: { me: Me }) {
 
   return (
     <div className="space-y-5">
-      <div className="rounded-xl border border-line bg-brand-soft px-4 py-5 sm:px-6 sm:py-6">
-        <PageHeading title={administeredOrgsLabel(administered)} />
-      </div>
+      <PageHeading title={administeredOrgsLabel(administered)} />
       {orgs.length === 0 ? (
         <Card><CardContent className="text-sm text-muted">Nenhum órgão vinculado à sua conta.</CardContent></Card>
       ) : (
@@ -44,33 +44,18 @@ function OrgAdminPage({ me }: { me: Me }) {
             const canAdminister = administeredIds.has(org.id);
             return (
               <li key={org.id}>
-                <Card className="flex flex-col overflow-hidden md:flex-row md:items-center md:justify-between">
-                  <CardHeader className="min-w-0 flex-row items-start gap-3 border-0 sm:items-center">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
-                      <Building2 className="size-5" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <CardTitle className="wrap-anywhere text-ink">{org.nome}</CardTitle>
-                      <p className="mt-1 text-sm text-muted">
-                        {canAdminister ? 'Administração do órgão' : 'Gestão de solicitações'}
-                      </p>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="flex flex-col gap-2 border-t border-line bg-surface-muted py-3 sm:flex-row sm:py-3 md:shrink-0 md:border-0 md:bg-surface">
-                    {canAdminister && (
-                      <Link to="/admin/orgaos/$orgId" params={{ orgId: String(org.id) }}
-                        className={cn(orgSectionControl, 'justify-center border-action bg-action text-on-action hover:bg-action-hover')}>
-                        <Settings2 className="size-4 shrink-0" aria-hidden="true" />
-                        Administrar órgão
-                      </Link>
-                    )}
-                    <Link to="/admin/solicitacoes" search={{ orgId: org.id }}
-                      className={cn(orgSectionControl, orgSectionIdle, 'justify-center')}>
-                      <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
-                      Ver solicitações
+                <OrgCard name={org.nome} description={canAdminister ? 'Administração do órgão' : 'Gestão de solicitações'}>
+                  {canAdminister && (
+                    <Link to="/admin/orgaos/$orgId" params={{ orgId: String(org.id) }} className={buttonVariants()}>
+                      <Settings2 className="size-4 shrink-0" aria-hidden="true" />
+                      Administrar órgão
                     </Link>
-                  </CardContent>
-                </Card>
+                  )}
+                  <Link to="/admin/solicitacoes" search={{ orgId: org.id }} className={buttonVariants({ variant: 'outline' })}>
+                    <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
+                    Ver solicitações
+                  </Link>
+                </OrgCard>
               </li>
             );
           })}
@@ -115,7 +100,7 @@ function MasterOrgsPage() {
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="lg:col-span-2"><PageHeading title="Órgãos" /></div>
+      <PageHeading title="Órgãos" className="lg:col-span-2" />
       <Card className="lg:col-start-1 lg:row-start-2">
         <CardHeader>
           <CardTitle>Órgãos cadastrados</CardTitle>
@@ -138,19 +123,22 @@ function MasterOrgsPage() {
           </div>
           {orgs.isLoading && <Spinner label="Carregando órgãos…" />}
           {orgs.isError && <p role="alert" className="text-sm text-error">Falha ao carregar os órgãos.</p>}
-          <ul className="divide-y divide-line">
+          <ul className="grid gap-3">
             {visibleOrgs?.map((org) => (
-              <li key={org.id} className="space-y-2 py-3">
+              <li key={org.id} className="space-y-3 rounded-xl border border-line bg-surface-muted p-3 sm:p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="font-semibold wrap-anywhere text-ink">{org.nome}</h3>
-                    <p className="text-xs wrap-anywhere text-muted">{[org.sigla, org.slug].filter(Boolean).join(' · ')}</p>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <Building2 className="size-9 shrink-0 rounded-lg bg-brand-soft p-2 text-brand" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <h3 className="font-semibold wrap-anywhere text-ink">{org.nome}</h3>
+                      <p className="text-xs wrap-anywhere text-muted">{[org.sigla, org.slug].filter(Boolean).join(' · ')}</p>
+                    </div>
                   </div>
                   <span className={org.ativo ? 'text-sm text-success' : 'text-sm text-muted'}>
                     {org.ativo ? 'Ativo' : 'Inativo'}
                   </span>
                 </div>
-                <nav aria-label={`Seções de ${org.nome}`} className="flex flex-wrap gap-2">
+                <nav aria-label={`Seções de ${org.nome}`} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                   {orgSections.map(({ id: secao, label }) => (
                     <Link key={secao} to="/admin/orgaos/$orgId" params={{ orgId: String(org.id) }}
                       search={{ secao }} className={cn(orgSectionControl, orgSectionIdle)}>

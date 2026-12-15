@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
+import { UserRound, UserRoundPlus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { PageHeading } from '@/components/page-heading';
@@ -135,7 +136,10 @@ function AdminUsersPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Novo usuário do painel</CardTitle>
+          <CardTitle className="flex items-center gap-3">
+            <UserRoundPlus className="size-9 shrink-0 rounded-lg bg-brand-soft p-2 text-brand" aria-hidden="true" />
+            Novo usuário do painel
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={(event) => void handleCreateUser(event)} className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
@@ -196,9 +200,10 @@ function AdminUsersPage() {
                 </Select>
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-3 md:col-span-2 lg:col-span-4">
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3 md:col-span-2 lg:col-span-4">
               <Button
                 type="submit"
+                className="w-full sm:w-fit"
                 disabled={createUser.isPending || !newEmail.trim() || (newNeedsOrg && !newOrgId)}
               >
                 {createUser.isPending ? 'Criando…' : 'Criar usuário'}
@@ -214,8 +219,9 @@ function AdminUsersPage() {
       </Card>
 
       <Card>
+        <CardHeader><CardTitle>Usuários do painel</CardTitle></CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="grid gap-3 rounded-xl border border-line bg-surface-muted p-3 sm:p-4 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
             <div className="space-y-1">
               <Label htmlFor="user-search">Buscar usuário</Label>
               <Input id="user-search" type="search" placeholder="Nome ou e-mail"
@@ -242,7 +248,7 @@ function AdminUsersPage() {
           {users.data && users.data.length >= ADMIN_USERS_PAGE_LIMIT && (
             <p className="text-sm text-muted">A busca e os filtros consideram os {ADMIN_USERS_PAGE_LIMIT} usuários carregados em ordem de e-mail.</p>
           )}
-          <ul className="divide-y divide-line">
+          <ul className="grid gap-3">
             {visibleUsers?.map((user) => {
               const administeredIds = new Set(user.orgaos_administrados.map((org) => org.id));
               const links = [...user.orgaos_administrados, ...user.orgs.filter((org) => !administeredIds.has(org.id))];
@@ -250,10 +256,15 @@ function AdminUsersPage() {
               const isPendingOrg = pendingProfile?.userId === user.id;
               const selectedProfile = isPendingOrg ? pendingProfile.perfil : user.perfil;
               return (
-                <li key={user.id} className="grid gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_14rem]">
+                <li key={user.id} className="grid gap-x-6 gap-y-3 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_14rem] sm:p-4">
                   <div className="min-w-0 space-y-1 wrap-anywhere">
-                    <h2 className="font-semibold text-ink">{user.nome || user.email}</h2>
-                    {user.nome && <p className="text-sm text-muted">{user.email}</p>}
+                    <div className="flex items-start gap-3">
+                      <UserRound className="size-9 shrink-0 rounded-lg bg-brand-soft p-2 text-brand" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-ink">{user.nome || user.email}</h3>
+                        {user.nome && <p className="text-sm text-muted">{user.email}</p>}
+                      </div>
+                    </div>
                     <p className="text-sm text-muted">
                       <span className="font-medium text-brand">{profileLabels[user.perfil]}</span>
                       {' · '}{user.ativo ? 'Ativo' : 'Inativo'}
@@ -304,7 +315,7 @@ function AdminUsersPage() {
                       </form>
                     )}
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2 rounded-lg bg-surface-muted p-3">
                     <div className="space-y-1">
                       <Label htmlFor={`profile-${user.id}`}>Tipo de perfil</Label>
                       <Select

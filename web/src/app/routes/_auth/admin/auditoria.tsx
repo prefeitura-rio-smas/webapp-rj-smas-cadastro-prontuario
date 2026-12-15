@@ -89,14 +89,14 @@ function AdminAuditPage() {
         description="Trilha de eventos das solicitações e registro de exportações de dados (LGPD)."
       />
 
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2">
+      <div role="group" aria-label="Seções de auditoria" className="grid gap-2 rounded-xl border border-line bg-surface p-2 sm:flex sm:flex-wrap">
         <button
           type="button"
           aria-pressed={tab === 'eventos'}
           onClick={() => setTab('eventos')}
           className={cn(
             'inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors',
-            tab === 'eventos' ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-surface-muted hover:text-ink',
+            tab === 'eventos' ? 'bg-action text-on-action' : 'text-muted hover:bg-surface-muted hover:text-ink',
           )}
         >
           <History className="size-4" aria-hidden="true" />
@@ -109,7 +109,7 @@ function AdminAuditPage() {
           onClick={() => setTab('exportacoes')}
           className={cn(
             'inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors',
-            tab === 'exportacoes' ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-surface-muted hover:text-ink',
+            tab === 'exportacoes' ? 'bg-action text-on-action' : 'text-muted hover:bg-surface-muted hover:text-ink',
           )}
         >
           <Download className="size-4" aria-hidden="true" />
@@ -131,7 +131,7 @@ function AdminAuditPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 rounded-xl border border-line bg-surface-muted p-3 sm:p-4 md:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="audit-search">Buscar na auditoria</Label>
               <Input
@@ -164,9 +164,9 @@ function AdminAuditPage() {
               {events.isLoading && <Spinner label="Carregando eventos de auditoria…" />}
               {events.isError && <p role="alert" className="text-sm text-error">Falha ao carregar eventos de auditoria.</p>}
               {visibleEvents && visibleEvents.length > 0 && (
-                <ul className="divide-y divide-line">
+                <ul className="grid gap-2">
                   {visibleEvents.map((event) => (
-                    <li key={event.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <li key={event.id} className="flex flex-col gap-2 rounded-xl border border-line p-3 sm:flex-row sm:items-start sm:justify-between sm:p-4">
                       <div className="min-w-0 space-y-0.5 wrap-anywhere">
                         <p className="text-sm font-semibold text-ink">
                           <span className="text-brand">{event.protocolo}</span>
@@ -195,9 +195,9 @@ function AdminAuditPage() {
               {exportsAudit.isLoading && <Spinner label="Carregando exportações…" />}
               {exportsAudit.isError && <p role="alert" className="text-sm text-error">Falha ao carregar registro de exportações.</p>}
               {visibleExports && visibleExports.length > 0 && (
-                <ul className="divide-y divide-line">
+                <ul className="grid gap-2">
                   {visibleExports.map((item) => (
-                    <li key={item.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <li key={item.id} className="flex flex-col gap-2 rounded-xl border border-line p-3 sm:flex-row sm:items-start sm:justify-between sm:p-4">
                       <div className="min-w-0 space-y-0.5 wrap-anywhere">
                         <p className="text-sm font-semibold text-ink">
                           {item.actor_email}

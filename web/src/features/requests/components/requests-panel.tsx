@@ -67,6 +67,7 @@ export function RequestsPanel({
   const [exporting, setExporting] = useState<'csv' | 'json' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const typeSelectId = useId();
+  const searchId = useId();
   const sinceId = useId();
   const untilId = useId();
   const type = typeFilter?.value;
@@ -120,56 +121,57 @@ export function RequestsPanel({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
-        <PageHeading title={title} />
+      <PageHeading title={title} />
+      {(orgFilter || typeFilter || summary || loadedLimit !== undefined) && (
+        <Card className="flex flex-col gap-4 p-4 sm:p-6">
+          {(orgFilter || typeFilter) && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {orgFilter}
+              {typeFilter && (
+                <div className="flex min-w-0 flex-col gap-1">
+                  <Label htmlFor={typeSelectId}>Tipo de solicitação</Label>
+                  <Select id={typeSelectId} value={type ?? ''}
+                    onChange={(event) => typeFilter.onChange(readRequestTypeFilter(event.target.value))}>
+                    <option value="">Todas</option>
+                    <option value="cadastro">Cadastros</option>
+                    <option value="alteracao">Alterações</option>
+                  </Select>
+                </div>
+              )}
+            </div>
+          )}
 
-        {(orgFilter || typeFilter) && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {orgFilter}
-            {typeFilter && (
-              <div className="flex min-w-0 flex-col gap-1">
-                <Label htmlFor={typeSelectId}>Tipo de solicitação</Label>
-                <Select id={typeSelectId} value={type ?? ''}
-                  onChange={(event) => typeFilter.onChange(readRequestTypeFilter(event.target.value))}>
-                  <option value="">Todas</option>
-                  <option value="cadastro">Cadastros</option>
-                  <option value="alteracao">Alterações</option>
-                </Select>
-              </div>
-            )}
-          </div>
-        )}
-
-        {summary && (
-          <div className={cn('grid gap-3', summary === 'dashboard' ? 'grid-cols-2 sm:grid-cols-4' : 'sm:grid-cols-2')}>
-            {cards.map(([status, label]) => (
-              <button
-                key={status}
-                type="button"
-                aria-pressed={statusFilter === status}
-                disabled={!counts}
-                onClick={() => setStatusFilter(status)}
-                className={cn(
-                  'flex min-w-0 flex-col justify-between rounded-lg border p-3 text-left transition-colors',
-                  status === 'PENDENTE' && counts && counts.PENDENTE > 0
-                    ? 'border-warning-line bg-warning-soft'
-                    : 'border-line bg-surface-muted',
-                  statusFilter === status && 'ring-2 ring-brand focus-visible:ring-offset-2',
-                )}
-              >
-                <p className="text-xs font-medium text-muted">{label}</p>
-                <p className="mt-1 text-2xl font-bold text-ink">{counts?.[status] ?? '—'}</p>
-              </button>
-            ))}
-          </div>
-        )}
-        {loadedLimit !== undefined && (
-          <p className="text-sm text-muted">Fila e indicadores consideram apenas os {loadedLimit} registros carregados mais recentes do perfil.</p>
-        )}
-      </div>
+          {summary && (
+            <div className={cn('grid gap-3', summary === 'dashboard' ? 'grid-cols-2 sm:grid-cols-4' : 'sm:grid-cols-2')}>
+              {cards.map(([status, label]) => (
+                <button
+                  key={status}
+                  type="button"
+                  aria-pressed={statusFilter === status}
+                  disabled={!counts}
+                  onClick={() => setStatusFilter(status)}
+                  className={cn(
+                    'flex min-w-0 flex-col justify-between rounded-lg border p-3 text-left transition-colors',
+                    status === 'PENDENTE' && counts && counts.PENDENTE > 0
+                      ? 'border-warning-line bg-warning-soft'
+                      : 'border-line bg-surface-muted',
+                    statusFilter === status && 'ring-2 ring-brand focus-visible:ring-offset-2',
+                  )}
+                >
+                  <p className="text-xs font-medium text-muted">{label}</p>
+                  <p className="mt-1 text-2xl font-bold text-ink">{counts?.[status] ?? '—'}</p>
+                </button>
+              ))}
+            </div>
+          )}
+          {loadedLimit !== undefined && (
+            <p className="text-sm text-muted">Fila e indicadores consideram apenas os {loadedLimit} registros carregados mais recentes do perfil.</p>
+          )}
+        </Card>
+      )}
 
       <Card>
-        <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+        <CardHeader className="gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
           <div>
             <CardTitle>{listTitle}</CardTitle>
             <CardDescription>Busque por protocolo, profissional, e-mail ou unidade.</CardDescription>
@@ -189,58 +191,63 @@ export function RequestsPanel({
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {exportError && <p role="alert" className="rounded-lg bg-error-soft p-3 text-sm text-error">{exportError}</p>}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full min-w-0 sm:w-auto sm:grow sm:basis-56">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle"
-                aria-hidden="true"
-              />
-              <Input
-                aria-label="Buscar solicitação"
-                placeholder="Buscar solicitação…"
-                value={requestQuery}
-                onChange={(event) => setRequestQuery(event.target.value)}
-                className="pl-9 pr-10"
-              />
-              {requestQuery ? (
-                <button
-                  type="button"
-                  aria-label="Limpar busca"
-                  onClick={() => setRequestQuery('')}
-                  className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded text-subtle hover:bg-surface-muted hover:text-muted"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              ) : null}
+          <div className="grid gap-3 rounded-xl border border-line bg-surface-muted p-3 sm:p-4">
+            <div className="grid gap-3 lg:grid-cols-[minmax(12rem,1fr)_auto] lg:items-end">
+              <div className="min-w-0 space-y-1">
+                <Label htmlFor={searchId}>Buscar solicitação</Label>
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    id={searchId}
+                    placeholder="Buscar solicitação…"
+                    value={requestQuery}
+                    onChange={(event) => setRequestQuery(event.target.value)}
+                    className="pl-9 pr-10"
+                  />
+                  {requestQuery ? (
+                    <button
+                      type="button"
+                      aria-label="Limpar busca"
+                      onClick={() => setRequestQuery('')}
+                      className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded text-subtle hover:bg-surface-muted hover:text-muted"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="grid items-end gap-2 min-[375px]:grid-cols-2 sm:flex sm:flex-wrap">
+                <div className="min-w-0 space-y-1">
+                  <Label htmlFor={sinceId}>Data inicial</Label>
+                  <Input
+                    id={sinceId}
+                    type="date"
+                    value={sinceDate}
+                    onChange={(event) => setSinceDate(event.target.value)}
+                  />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <Label htmlFor={untilId}>Data final</Label>
+                  <Input
+                    id={untilId}
+                    type="date"
+                    value={untilDate}
+                    onChange={(event) => setUntilDate(event.target.value)}
+                  />
+                </div>
+                {(sinceDate || untilDate) && (
+                  <Button type="button" variant="ghost" onClick={() => { setSinceDate(''); setUntilDate(''); }}>
+                    Limpar datas
+                  </Button>
+                )}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor={sinceId} className="text-xs font-medium text-muted">De</label>
-              <Input
-                id={sinceId}
-                type="date"
-                aria-label="Data inicial"
-                value={sinceDate}
-                onChange={(event) => setSinceDate(event.target.value)}
-                className="w-auto"
-              />
-              <label htmlFor={untilId} className="text-xs font-medium text-muted">Até</label>
-              <Input
-                id={untilId}
-                type="date"
-                aria-label="Data final"
-                value={untilDate}
-                onChange={(event) => setUntilDate(event.target.value)}
-                className="w-auto"
-              />
-              {(sinceDate || untilDate) && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => { setSinceDate(''); setUntilDate(''); }}>
-                  Limpar datas
-                </Button>
-              )}
-            </div>
-
-            <div role="group" aria-label="Filtrar por status" className="flex flex-wrap items-center gap-1 rounded-lg bg-surface-muted p-1 text-xs">
+            <div role="group" aria-label="Filtrar por status" className="flex flex-wrap items-center gap-1 text-xs">
               {statusFilters.map(([key, label]) => (
                 <button
                   key={key}
@@ -250,7 +257,7 @@ export function RequestsPanel({
                   className={cn(
                     'min-h-10 rounded-md px-2.5 font-medium transition-colors',
                     statusFilter === key
-                      ? 'bg-surface text-ink shadow-xs'
+                      ? 'bg-action text-on-action'
                       : 'text-muted hover:text-ink',
                   )}
                 >

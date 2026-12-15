@@ -2,6 +2,7 @@ import { createRootRoute, Outlet, useLocation } from '@tanstack/react-router';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 
 import { AppShell } from '@/components/app-shell';
+import { PageHeading } from '@/components/page-heading';
 import { BackLink } from '@/components/ui/back-link';
 import { useAuth } from '@/features/auth/auth-provider';
 
@@ -26,8 +27,7 @@ function RootComponent() {
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center">
-      <h1 className="text-2xl font-bold text-ink">Página não encontrada</h1>
-      <p className="text-sm text-muted">O endereço informado não existe.</p>
+      <PageHeading title="Página não encontrada" description="O endereço informado não existe." className="w-full max-w-lg" />
       <BackLink to="/" variant="primary">
         Voltar ao início
       </BackLink>

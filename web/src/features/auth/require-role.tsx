@@ -3,7 +3,6 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { InstitutionalLogo } from '@/components/institutional-logo';
 import { PageHeading } from '@/components/page-heading';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Card } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-provider';
 import { InstallAppButton } from '@/features/pwa/install-app-button';
@@ -11,12 +10,10 @@ import type { Role } from '@/types/api';
 
 export function AccessDenied() {
   return (
-    <Card className="p-5 sm:p-8">
-      <PageHeading
-        title="Acesso não autorizado"
-        description="Sua conta não tem permissão para esta área. Peça ao administrador da plataforma para conferir seu perfil e vínculo de órgão."
-      />
-    </Card>
+    <PageHeading
+      title="Acesso não autorizado"
+      description="Sua conta não tem permissão para esta área. Peça ao administrador da plataforma para conferir seu perfil e vínculo de órgão."
+    />
   );
 }
 
@@ -49,7 +46,7 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
       </header>
 
       <main className="mx-auto grid w-full max-w-[72rem] flex-1 content-start items-center gap-8 px-4 pt-9 pb-12 sm:px-8 sm:py-12 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:content-center md:pb-20 lg:gap-16">
-        <div className="space-y-4 sm:space-y-5">
+        <div className="space-y-4 rounded-xl border border-line bg-brand-soft px-5 py-6 sm:space-y-5 sm:p-8">
           <h1 className="text-[clamp(2rem,5vw,3.75rem)] leading-[1.05] font-black tracking-[-0.03em] text-(--entry-heading) uppercase">
             <span className="block">Cadastro</span>{' '}Prontuário Social
           </h1>
@@ -59,7 +56,7 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
         </div>
 
         <section
-          className="space-y-5 rounded-xl border border-line bg-surface px-4 py-6 sm:px-7 sm:py-8"
+          className="space-y-5 rounded-xl border border-line bg-surface px-4 py-6 shadow-sm sm:px-7 sm:py-8"
           aria-labelledby="acesso-institucional"
         >
           <div className="space-y-2">

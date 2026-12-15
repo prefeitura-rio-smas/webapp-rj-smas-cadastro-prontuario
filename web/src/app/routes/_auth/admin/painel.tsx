@@ -2,6 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { ArrowRight, BriefcaseBusiness, Building2, FileText } from 'lucide-react';
 
 import { PageHeading } from '@/components/page-heading';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -21,7 +22,7 @@ export const Route = createFileRoute('/_auth/admin/painel')({
   component: AdminDashboardPage,
 });
 
-const actionClass = 'inline-flex min-h-11 w-fit items-center gap-2 rounded-lg text-sm font-semibold text-brand hover:underline';
+const catalogActionClass = buttonVariants({ variant: 'outline', className: 'w-full' });
 
 function AdminDashboardPage() {
   const { me, token } = useAuth();
@@ -60,15 +61,14 @@ function AdminDashboard({ orgs, token }: { orgs: OrgMembership[]; token: string 
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-xl border border-line bg-brand-soft p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6">
-        <PageHeading
-          title="Painel de administração"
-          description={orgs.length === 1
-            ? `${org.nome} · Gestão de catálogos, formulário e solicitações do órgão.`
-            : 'Gestão multiórgão de catálogos, formulários e solicitações.'}
-        />
+      <PageHeading
+        title="Painel de administração"
+        description={orgs.length === 1
+          ? `${org.nome} · Gestão de catálogos, formulário e solicitações do órgão.`
+          : 'Gestão multiórgão de catálogos, formulários e solicitações.'}
+      >
         {orgs.length > 1 && (
-          <div className="flex min-w-0 flex-col gap-1 sm:w-80">
+          <div className="flex min-w-0 flex-col gap-1 sm:w-72 sm:shrink-0">
             <Label htmlFor="dashboard-org">Órgão</Label>
             <Select id="dashboard-org" value={org.id}
               onChange={(event) => void navigate({ search: { orgId: Number(event.target.value) } })}>
@@ -76,7 +76,7 @@ function AdminDashboard({ orgs, token }: { orgs: OrgMembership[]; token: string 
             </Select>
           </div>
         )}
-      </div>
+      </PageHeading>
 
       <section aria-labelledby="dashboard-requests">
         <Card className="space-y-3 p-4 sm:p-5">
@@ -85,7 +85,7 @@ function AdminDashboard({ orgs, token }: { orgs: OrgMembership[]; token: string 
               <h2 id="dashboard-requests" className="text-lg font-semibold text-brand">Operação de acesso</h2>
               <p className="text-sm text-muted">Acompanhamento das solicitações vinculadas a {org.nome}.</p>
             </div>
-            <Link to="/admin/solicitacoes" search={{ orgId: org.id }} className={actionClass}>
+            <Link to="/admin/solicitacoes" search={{ orgId: org.id }} className={buttonVariants({ className: 'w-full sm:w-fit' })}>
               Abrir fila de solicitações
               <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
             </Link>
@@ -135,9 +135,9 @@ function AdminDashboard({ orgs, token }: { orgs: OrgMembership[]; token: string 
                   </div>
                 </dl>
               )}
-              <div className="mt-auto w-full border-t border-line/60 pt-2">
+              <div className="mt-auto w-full border-t border-line pt-3">
                 <Link to="/admin/orgaos/$orgId" params={{ orgId: String(org.id) }} search={{ secao: section }}
-                  className={actionClass}>
+                  className={catalogActionClass}>
                   {action}
                   <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
                 </Link>
@@ -154,9 +154,9 @@ function AdminDashboard({ orgs, token }: { orgs: OrgMembership[]; token: string 
             <p className="text-sm text-muted">
               Ajuste perguntas opcionais, adicione campos extras e publique atualizações do formulário.
             </p>
-            <div className="mt-auto w-full border-t border-line/60 pt-2">
+            <div className="mt-auto w-full border-t border-line pt-3">
               <Link to="/admin/orgaos/$orgId" params={{ orgId: String(org.id) }} search={{ secao: 'formulario' }}
-                className={actionClass}>
+                className={catalogActionClass}>
                 Configurar formulário
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </Link>
