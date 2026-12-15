@@ -161,7 +161,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
       </header>
       <main ref={main} id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
       <footer className="border-t border-line px-4 py-4 text-center text-xs text-muted">
-        Cadastro Prontuário Social · SMAS/Prefeitura do Rio
+        Cadastro Prontuário Social · Administração Multiórgão · Prefeitura do Rio
       </footer>
       {showTour && (
         <GuidedTourDialog

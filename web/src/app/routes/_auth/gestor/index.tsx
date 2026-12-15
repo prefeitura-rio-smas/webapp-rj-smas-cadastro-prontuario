@@ -23,7 +23,7 @@ function GestorOrgsPage() {
       {orgs.length === 0 && (
         <Card className="sm:col-span-2">
           <CardContent className="text-sm text-muted">
-            Você ainda não está vinculado a nenhum órgão como gestor. Peça ao administrador do GDS para revisar seu vínculo.
+            Você ainda não está vinculado a nenhum órgão como gestor. Peça ao administrador da plataforma para revisar seu vínculo.
           </CardContent>
         </Card>
       )}

@@ -26,42 +26,24 @@ export function MasterDashboard({ token }: { token: string | null }) {
 
   return (
     <div className="space-y-6">
-      <PageHeading title="Painel Master" />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card className="flex flex-col gap-3 p-4 sm:p-5">
-          <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
-            <Building2 className={iconClass} aria-hidden="true" />
-            Órgãos
-          </h2>
-          {orgs.isLoading && <Spinner label="Carregando órgãos…" />}
-          {orgs.isError && <p role="alert" className="text-sm text-error">Falha ao carregar os órgãos.</p>}
-          {orgs.data && (
-            <dl className="flex gap-8">
-              <div><dt className="text-sm text-muted">Ativos</dt><dd className={metricClass}>{active}</dd></div>
-              <div><dt className="text-sm text-muted">Inativos</dt><dd className={metricClass}>{orgs.data.length - active}</dd></div>
-            </dl>
-          )}
-          <Link to="/admin" hash="novo-orgao" className={`${actionClass} mt-auto`}>
-            Cadastro de órgãos <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-          </Link>
-        </Card>
-        <Card className="flex flex-col gap-3 p-4 sm:p-5">
-          <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
-            <UsersRound className={iconClass} aria-hidden="true" />
-            Usuários e permissões
-          </h2>
-          <p className="text-sm text-muted">Consulte perfis e vínculos por órgão e gerencie o acesso Master.</p>
-          <Link to="/admin/usuarios" className={`${actionClass} mt-auto`}>
-            Gerenciar usuários <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-          </Link>
-        </Card>
+      <div className="rounded-xl border border-line bg-brand-soft p-5 sm:p-6">
+        <PageHeading
+          title="Painel Master"
+          description="Administração multiórgão de catálogos, formulários, usuários e solicitações do Prontuário Carioca."
+        />
       </div>
+
       <Card className="space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-          <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
-            <ClipboardList className={iconClass} aria-hidden="true" />
-            Fila global de solicitações
-          </h2>
+          <div>
+            <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
+              <ClipboardList className={iconClass} aria-hidden="true" />
+              Fila global de solicitações
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Visão consolidada dos pedidos de acesso recebidos em todos os órgãos.
+            </p>
+          </div>
           <Link to="/admin/solicitacoes" className={actionClass}>
             Abrir fila global <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
@@ -84,6 +66,45 @@ export function MasterDashboard({ token }: { token: string | null }) {
           </p>
         )}
       </Card>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Card className="flex flex-col gap-3 p-4 sm:p-5">
+          <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
+            <Building2 className={iconClass} aria-hidden="true" />
+            Órgãos
+          </h2>
+          <p className="text-sm text-muted">
+            Cadastre órgãos participantes e acompanhe unidades, profissões e formulários de cada um.
+          </p>
+          {orgs.isLoading && <Spinner label="Carregando órgãos…" />}
+          {orgs.isError && <p role="alert" className="text-sm text-error">Falha ao carregar os órgãos.</p>}
+          {orgs.data && (
+            <dl className="flex gap-8">
+              <div><dt className="text-sm text-muted">Ativos</dt><dd className={metricClass}>{active}</dd></div>
+              <div><dt className="text-sm text-muted">Inativos</dt><dd className={metricClass}>{orgs.data.length - active}</dd></div>
+            </dl>
+          )}
+          <div className="mt-auto border-t border-line/60 pt-2">
+            <Link to="/admin" hash="novo-orgao" className={actionClass}>
+              Cadastro de órgãos <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+            </Link>
+          </div>
+        </Card>
+        <Card className="flex flex-col gap-3 p-4 sm:p-5">
+          <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
+            <UsersRound className={iconClass} aria-hidden="true" />
+            Usuários e permissões
+          </h2>
+          <p className="text-sm text-muted">
+            Autorize contas Master, administradores de órgão e gestores locais em cada órgão.
+          </p>
+          <div className="mt-auto border-t border-line/60 pt-2">
+            <Link to="/admin/usuarios" className={actionClass}>
+              Gerenciar usuários <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+            </Link>
+          </div>
+        </Card>
+      </div>
       {dbStatus.data && (
         <Card className="space-y-3 p-4 sm:p-5">
           <h2 className="flex items-center gap-3 text-lg font-semibold text-brand">
