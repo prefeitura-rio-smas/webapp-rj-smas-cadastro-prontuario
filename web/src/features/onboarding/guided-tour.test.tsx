@@ -84,7 +84,8 @@ describe('GuidedTourDialog', () => {
     renderTour(adminOrgao);
 
     const selector = screen.getByRole('combobox', { name: 'Ir para etapa' });
-    expect(screen.queryByRole('option', { name: /Publicar um formulário/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Publicar um formulário/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Criar uma conta de acesso/ })).not.toBeInTheDocument();
     await user.selectOptions(selector, screen.getByRole('option', { name: /Gerenciar unidades e profissões/ }));
     expect(selector).toHaveFocus();
     await user.type(screen.getByRole('textbox', { name: 'Nome da unidade de demonstração' }), 'CRAS Pavuna');

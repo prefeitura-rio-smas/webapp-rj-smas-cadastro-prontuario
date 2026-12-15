@@ -1,6 +1,7 @@
-import { Link, createFileRoute } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { useMemo } from 'react';
 
+import { BackLink } from '@/components/ui/back-link';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/auth-provider';
 import { useRequests, useRequestStatusActions } from '@/features/requests/api/queries';
@@ -36,9 +37,9 @@ function GestorOrgDetailPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Link to={isOrgAdmin ? '/admin' : '/gestor'} className="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-brand underline">
+      <BackLink to={isOrgAdmin ? '/admin' : '/gestor'}>
         {isOrgAdmin ? 'Voltar aos órgãos' : 'Voltar aos meus órgãos'}
-      </Link>
+      </BackLink>
       <RequestsPanel
         {...actions}
         key={orgId}

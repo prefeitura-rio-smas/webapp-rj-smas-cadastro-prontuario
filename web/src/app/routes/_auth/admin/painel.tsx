@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ArrowRight, BriefcaseBusiness, Building2 } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, Building2, FileText } from 'lucide-react';
 
 import { PageHeading } from '@/components/page-heading';
 import { Card } from '@/components/ui/card';
@@ -75,7 +75,7 @@ function AdminDashboard({ orgs, token }: { orgs: OrgMembership[]; token: string 
 
       <section aria-labelledby="dashboard-catalogs" className="space-y-3">
         <h2 id="dashboard-catalogs" className="text-lg font-semibold text-brand">Configuração do órgão</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {catalogs.map(({ title, activeLabel, action, section, query, icon: Icon }) => (
             <Card key={section} className="flex flex-col items-start gap-4 p-4 sm:p-5">
               <div className="flex items-center gap-3">
@@ -105,6 +105,22 @@ function AdminDashboard({ orgs, token }: { orgs: OrgMembership[]; token: string 
               </Link>
             </Card>
           ))}
+          <Card className="flex flex-col items-start gap-4 p-4 sm:p-5">
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
+                <FileText className="size-5" aria-hidden="true" />
+              </span>
+              <h3 className="font-semibold text-ink">Formulário</h3>
+            </div>
+            <p className="text-sm text-muted">
+              Ajuste perguntas opcionais, adicione campos extras e publique atualizações do formulário.
+            </p>
+            <Link to="/admin/orgaos/$orgId" params={{ orgId: String(org.id) }} search={{ secao: 'formulario' }}
+              className={`${actionClass} mt-auto`}>
+              Configurar formulário
+              <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+            </Link>
+          </Card>
         </div>
       </section>
 

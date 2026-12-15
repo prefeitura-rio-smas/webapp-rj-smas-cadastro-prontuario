@@ -99,6 +99,12 @@ function stepsForProfile(me: Me): TourStep[] {
         practice: <CatalogDemo />,
         destination: { to: '/admin', label: orgLabel },
       },
+      {
+        title: 'Publicar um formulário',
+        instruction: `Em ${orgLabel}, escolha Administrar órgão e abra Formulário. Ajuste os campos, confira a prévia e escolha Publicar formulário.`,
+        practice: <FormBuilderDemo />,
+        destination: { to: '/admin', label: orgLabel },
+      },
       filterRequests,
       handleRequest,
     ];
@@ -248,8 +254,8 @@ export function GuidedTourDialog({ me, token, showInvite, onClose }: {
         {started ? (
           <>
             {currentIndex > 0 && (
-              <Button variant="outline" onClick={() => moveToStep(currentIndex - 1)}>
-                <ArrowLeft className="size-4" aria-hidden="true" />
+              <Button variant="outline" className="group" onClick={() => moveToStep(currentIndex - 1)}>
+                <ArrowLeft className="size-4 transition-transform duration-150 group-hover:-translate-x-0.5" aria-hidden="true" />
                 Voltar
               </Button>
             )}
