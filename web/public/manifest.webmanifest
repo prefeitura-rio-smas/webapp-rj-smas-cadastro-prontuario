@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Cadastro Prontuário Social",
   "short_name": "Cadastro PCSS",
-  "description": "Solicitações e gestão de acesso ao Prontuário Carioca de Proteção Social.",
+  "description": "Plataforma multiórgão para administração de órgãos, formulários e acessos ao Prontuário Carioca.",
   "lang": "pt-BR",
   "dir": "ltr",
   "start_url": "/",

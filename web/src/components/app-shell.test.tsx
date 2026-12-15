@@ -102,7 +102,7 @@ it.each<{ profile: Parameters<typeof renderSession>[0]; path: string; heading: s
   if (profile.role === 'admin') {
     expect(nav.getByRole('link', { name: 'Início', current: 'page' })).toBeVisible();
     expect(main.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-      '/admin#novo-orgao', '/admin/usuarios', '/admin/solicitacoes',
+      '/admin/solicitacoes', '/admin#novo-orgao', '/admin/usuarios',
     ]);
   } else if (profile.perfil === 'admin_orgao') {
     expect(nav.getByRole('link', { name: 'Início', current: 'page' })).toBeVisible();
@@ -841,6 +841,8 @@ it('oferece apenas o Google para entrar no painel sem sessão', async () => {
   const { promptGoogle } = renderAnonymous('/painel');
 
   expect(await screen.findByRole('heading', { name: 'Acesso ao painel' })).toBeVisible();
+  expect(screen.getByText(/Plataforma administrativa multiórgão/i)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Abrir formulário' })).toHaveAttribute('href', '/cadastro');
   expect(promptGoogle).toHaveBeenCalledWith(
     expect.any(HTMLElement),
     expect.objectContaining({ panel: true }),
