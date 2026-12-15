@@ -88,8 +88,9 @@ export function useRequestStatusActions(token: string | null) {
     token,
     updatingId: update.isPending ? update.variables.requestId : undefined,
     statusError: update.error,
-    onStatusChange: (requestId: number, status: RequestStatus, obs?: string) =>
-      update.mutate({ requestId, status, obs }),
+    failedObservationId: update.isError && update.variables.obs !== undefined ? update.variables.requestId : undefined,
+    onStatusChange: (requestId: number, status: RequestStatus, obs?: string, onSuccess?: () => void) =>
+      update.mutate({ requestId, status, obs }, { onSuccess }),
   };
 }
 

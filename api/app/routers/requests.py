@@ -453,7 +453,7 @@ def update_request_status(
                 request_id,
             ),
         )
-        if payload.status == "FEITO":
+        if payload.status == "FEITO" and row["status"] != "FEITO":
             enqueue_completion_mail(db, row)
         db.execute(
             """
