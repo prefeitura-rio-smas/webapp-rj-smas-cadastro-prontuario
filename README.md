@@ -7,10 +7,12 @@ gestores, unidades, tipos de profissional e formulário configurável. Frontend/
 juntos **100% na VPS** (FastAPI + SQLite WAL na mesma origem), com notificações de conclusão em HTML
 enviadas pela ponte Google Apps Script (ou SMTP) e backups automáticos criptografados.
 
-## Links (Staging — VPS)
+## Acesso em staging
 
-- **Cadastro (formulário):** `https://smas.enzostana.space/cadastro`
-- **Painel (administração e gestão):** `https://smas.enzostana.space/painel` (ou `https://smas.enzostana.space/`)
+- [Tela inicial](https://smas.enzostana.space/) com a identidade visual da Prefeitura do Rio e da Assistência Social, acesso ao painel e atalho para solicitar acesso.
+- [Painel de gestão](https://smas.enzostana.space/painel) para administradores e gestores com conta Google institucional autorizada.
+- [Formulário de solicitação](https://smas.enzostana.space/cadastro) para pedir cadastro ou alteração de conta no Prontuário Carioca.
+- [Minhas solicitações](https://smas.enzostana.space/minhas-solicitacoes) para consultar o protocolo e acompanhar o andamento.
 
 ## Arquitetura (100% VPS — Web + API na mesma origem)
 
@@ -41,44 +43,50 @@ VPS (Cloudflare Tunnel / Caddy TLS → smas.enzostana.space)
 web/     React 19 + Vite + TypeScript + TanStack Router + TanStack Query + Tailwind + PWA (servido em / via FastAPI na VPS)
 api/     FastAPI + SQLite WAL + Google Identity Services + RBAC por órgão + exportação + e-mail (montado em /api)
 db/      schema.sql, migrations/*.sql e catálogo inicial SMAS
-docs/    arquitetura, mapeamento SMAS, modelo de dados, governança, operação, pontes Apps Script
 deploy/  cadastro-deploy.sh, cadastro-backup.sh, cadastro-restore-test.sh, systemd services/timers, Caddyfile
 .github/ CI (lint/typecheck/build/testes/Gitleaks) e deploy automatizado 100% VPS via SSH
 ```
 
 ## Rodando localmente
 
+Abra um terminal para cada serviço, a partir da raiz do repositório.
+
 ```bash
 # API
 cd api
-uv sync
+uv sync --frozen
 cp .env.example .env
 uv run python -m app.seed          # órgão sintético para testar
 uv run uvicorn app.main:app --reload --port 8000
+```
 
+```bash
 # Web
 cd web
-npm install
-cp .env.example .env.local         # preencher VITE_API_URL e VITE_GOOGLE_CLIENT_ID
+npm ci
+cp .env.example .env.local
 npm run dev                        # http://localhost:5173
 ```
 
-Para testes locais rápidos sem Google OAuth, use `CADASTRO_EMAIL_LOGIN=1` (ou `CADASTRO_NOAUTH=1`
-apenas em desenvolvimento).
+O `.env.example` da API habilita `CADASTRO_EMAIL_LOGIN=1` para testar o formulário localmente por e-mail. Para testar o login do painel, configure o mesmo ID do cliente OAuth em `CADASTRO_GOOGLE_CLIENT_ID` na API e `VITE_GOOGLE_CLIENT_ID` no frontend.
 
 ## Checks
 
 ```bash
-cd web && npm run lint && npm run typecheck && npm run build && npm test
-cd api && uv run ruff check app tests && uv run pytest
+(cd web && npm run lint && npm run typecheck && npm run build && npm test)
+(cd api && uv run ruff check app tests && uv run pytest)
 ```
 
-## Docs
+## Deploy
 
-- [Arquitetura](docs/arquitetura.md)
-- [Mapeamento SMAS](docs/mapeamento-smas.md)
-- [Modelo de dados](docs/modelo-dados.md)
-- [Governança de dados](docs/governanca-dados.md)
-- [Operação e Deploy (100% VPS)](docs/operacao.md)
-- [Ponte Apps Script — E-mail de conclusão](docs/apps-script-email.md)
-- [Ponte Apps Script — Entrada automática](docs/apps-script-ponte.md)
+O GitHub Actions publica em staging quando há um push em `main` ou `staging`. O workflow testa a saúde da API, as rotas do app e os arquivos da PWA após a publicação. [Workflow de staging](.github/workflows/deploy-staging.yml)
+
+O fluxo de produção é acionado por tags `v*` ou execução manual do workflow dedicado. [Workflow de produção](.github/workflows/deploy-production.yml)
+
+## Referências
+
+- [Frontend e autenticação](web/README.md)
+- [Esquema do banco](db/schema.sql)
+- [Script de deploy na VPS](deploy/cadastro-deploy.sh)
+- [Política de segurança](SECURITY.md)
+- [Manual de Marca da Prefeitura do Rio 2025](https://drive.google.com/file/d/15_1_jHQv5gTHH8WuR8nsgEYhaVD5h6R3/view)
