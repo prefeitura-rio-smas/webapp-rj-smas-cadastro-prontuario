@@ -17,7 +17,7 @@ O build único (`npm run build`, saída em `dist/`) é compilado no deploy da VP
 mesmo domínio (ex.: `https://smas.enzostana.space`):
 
 - **Cadastro:** `/cadastro` (e acompanhamento em `/minhas-solicitacoes`)
-- **Painel:** `/painel` (ou `/`, com `/admin/*` e `/gestor/*`)
+- **Painel:** `/painel` (ou `/`, com `/admin/*`)
 
 O login de `/cadastro` usa Google Identity Services (One Tap) para contas `@prefeitura.rio`. No
 painel, a entrada é pelo botão do Google com uma conta institucional ativa e autorizada pelo Master. A conta de `CADASTRO_BOOTSTRAP_ADMIN` recebe o perfil Master no

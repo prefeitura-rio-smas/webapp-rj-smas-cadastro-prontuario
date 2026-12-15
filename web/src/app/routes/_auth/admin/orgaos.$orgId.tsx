@@ -11,9 +11,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { OrgAdmins } from '@/features/admin/org-admins';
 import { orgSectionControl, orgSectionIdle, orgSections } from '@/features/admin/org-sections';
 import {
-  useAddGestor,
   useAdminOrg,
-  useRemoveGestor,
   useUpdateOrg,
 } from '@/features/admin/api/queries';
 import { useAuth } from '@/features/auth/auth-provider';
@@ -53,8 +51,6 @@ function AdminOrgDetailPage() {
   const types = useAdminProfessionalTypes(token, orgId);
 
   const updateOrg = useUpdateOrg(token, orgId);
-  const addGestor = useAddGestor(token, orgId);
-  const removeGestor = useRemoveGestor(token, orgId);
   const createUnit = useCreateUnit(token, orgId);
   const updateUnit = useUpdateUnit(token, orgId);
   const createType = useCreateProfessionalType(token, orgId);
@@ -62,7 +58,6 @@ function AdminOrgDetailPage() {
 
   const [nome, setNome] = useState('');
   const [sigla, setSigla] = useState('');
-  const [gestorEmail, setGestorEmail] = useState('');
 
   if (detail.isLoading) return <Spinner label="Carregando órgão…" />;
   if (detail.isError) {
@@ -82,7 +77,9 @@ function AdminOrgDetailPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <BackLink to="/admin">Voltar aos órgãos</BackLink>
+      <BackLink to={isMaster ? '/admin' : '/admin/painel'}>
+        {isMaster ? 'Voltar aos órgãos' : 'Voltar ao painel'}
+      </BackLink>
       <PageHeading title={org.nome} description={[org.sigla, org.ativo ? null : 'Inativo'].filter(Boolean).join(' · ')} />
 
       <div role="group" aria-label="Seções do órgão" className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-2 sm:flex sm:flex-wrap">
@@ -215,64 +212,7 @@ function AdminOrgDetailPage() {
             </CardContent>
           </Card>
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            {token ? <OrgAdmins key={orgId} orgId={orgId} token={token} /> : null}
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Gestores</CardTitle>
-                <CardDescription>Quem pode consultar e abrir solicitações neste órgão.</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                <form
-                  className="flex flex-col items-start gap-2 sm:flex-row sm:items-end"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    addGestor.mutate(gestorEmail.trim(), { onSuccess: () => setGestorEmail('') });
-                  }}
-                >
-                  <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:flex-1">
-                    <Label htmlFor="gestor">E-mail @prefeitura.rio</Label>
-                    <Input
-                      id="gestor"
-                      type="email"
-                      value={gestorEmail}
-                      onChange={(event) => setGestorEmail(event.target.value)}
-                      required
-                    />
-                  </div>
-                  <Button type="submit" disabled={addGestor.isPending}>
-                    Adicionar
-                  </Button>
-                </form>
-                {addGestor.isError && <p role="alert" className="text-sm text-error">{addGestor.error.message}</p>}
-                {removeGestor.isError && <p role="alert" className="text-sm text-error">{removeGestor.error.message}</p>}
-                <ul className="divide-y divide-line">
-                  {detail.data.gestores.map((gestor) => (
-                    <li key={gestor.user_id} className="flex flex-wrap items-center justify-between gap-3 py-2">
-                      <div>
-                        <p className="text-sm wrap-anywhere text-ink">{gestor.email}</p>
-                        {!gestor.ativo ? <p className="text-xs text-subtle">inativo</p> : null}
-                      </div>
-                      {gestor.ativo ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={removeGestor.isPending}
-                          onClick={() => removeGestor.mutate(gestor.user_id)}
-                        >
-                          Remover
-                        </Button>
-                      ) : null}
-                    </li>
-                  ))}
-                  {detail.data.gestores.length === 0 ? (
-                    <li className="py-2 text-sm text-muted">Nenhum gestor vinculado.</li>
-                  ) : null}
-                </ul>
-              </CardContent>
-            </Card>
-          </div>
+          {token ? <OrgAdmins key={orgId} orgId={orgId} token={token} /> : null}
         </section>
       ) : null}
     </div>

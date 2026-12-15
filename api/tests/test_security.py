@@ -150,7 +150,7 @@ def test_google_login_creates_sqlite_session_and_logout_revokes_it(tmp_path, mon
         assert blocked.json()["detail"] == "usuario inativo"
 
 
-def test_google_panel_requires_master_authorization(tmp_path, monkeypatch):
+def test_google_panel_requires_master_authorization(tmp_path, monkeypatch, legacy_gestor):
     emails = {
         "1": "gdados.smas@prefeitura.rio",
         "2": "solicitante@prefeitura.rio",
@@ -195,9 +195,11 @@ def test_google_panel_requires_master_authorization(tmp_path, monkeypatch):
 
         gestor_route = f"/admin/orgs/{org_id}/gestores"
         gestor = auth_client.post(gestor_route, json={"email": emails["2"]}, headers=master)
-        assert gestor.status_code == 200
-        gestor_session = session_headers(login("2"))
-        assert auth_client.get("/me", headers=gestor_session).json()["perfil"] == "gestor"
+        assert gestor.status_code == 410
+        user_id = legacy_gestor(emails["2"], org_id, painel_autorizado=True)
+        assert login("2").status_code == 403
+        assert auth_client.get("/me", headers=requester).json()["perfil"] == "preenchedor"
+        assert login("2", panel=False).status_code == 200
 
         org_admin = auth_client.post(
             f"/admin/orgs/{org_id}/administradores", json={"email": emails["4"]}, headers=master,
@@ -213,11 +215,13 @@ def test_google_panel_requires_master_authorization(tmp_path, monkeypatch):
         approved = session_headers(login("3"))
         assert auth_client.get("/me", headers=approved).json()["perfil"] == "preenchedor"
 
-        user_id = gestor.json()["user_id"]
+        assert auth_client.patch(
+            f"/admin/users/{user_id}", json={"painel_autorizado": False}, headers=master,
+        ).status_code == 200
         unlink = auth_client.delete(f"{gestor_route}/{user_id}", headers=master)
         assert unlink.status_code == 200
         assert login("2").status_code == 403
-        assert auth_client.get("/me", headers=gestor_session).json()["perfil"] == "preenchedor"
+        assert auth_client.get("/me", headers=requester).json()["perfil"] == "preenchedor"
 
         assert auth_client.patch(
             f"/admin/users/{user_id}", json={"painel_autorizado": True}, headers=requester,
@@ -559,7 +563,7 @@ def test_csv_cell_sanitization_neutralizes_formula_prefixes():
     assert sanitize_csv_cell(None) is None
 
 
-def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch):
+def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch, legacy_gestor):
     emails = {
         "1": "master@prefeitura.rio",
         "2": "gestor.sep@prefeitura.rio",
@@ -604,7 +608,7 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch):
         ).json()
         assert api_client.post(
             "/admin/users",
-            json={"email": "semorg@prefeitura.rio", "perfil": "gestor"},
+            json={"email": "semorg@prefeitura.rio", "perfil": "admin_orgao"},
             headers=master_headers,
         ).status_code == 400
 
@@ -613,11 +617,15 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch):
             json={"email": emails["2"], "perfil": "gestor", "org_id": org["id"]},
             headers=master_headers,
         )
-        assert gestor_user.status_code == 201, gestor_user.text
-        gdata = gestor_user.json()
+        assert gestor_user.status_code == 410, gestor_user.text
+        legacy_id = legacy_gestor(emails["2"], org["id"], painel_autorizado=True)
+        gdata = next(user for user in api_client.get("/admin/users", headers=master_headers).json() if user["id"] == legacy_id)
         assert gdata["perfil"] == "gestor"
         assert [item["id"] for item in gdata["orgs"]] == [org["id"]]
         assert gdata["orgaos_administrados"] == []
+        assert api_client.patch(
+            f"/admin/users/{legacy_id}", json={"perfil": "gestor", "org_id": org["id"]}, headers=master_headers,
+        ).status_code == 410
 
         # Converte gestor -> admin_orgao reaproveitando o órgão e removendo papel de gestor
         as_org_admin = api_client.patch(
@@ -658,7 +666,7 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch):
             json={
                 "email": emails["3"],
                 "nome": "Primeiro Acesso",
-                "perfil": "gestor",
+                "perfil": "admin_orgao",
                 "org_id": org["id"],
             },
             headers=master_headers,

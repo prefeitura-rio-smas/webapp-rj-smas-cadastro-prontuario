@@ -46,37 +46,6 @@ export function useUpdateOrg(token: string | null, orgId: number) {
   });
 }
 
-export function useAddGestor(token: string | null, orgId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (email: string) =>
-      apiFetch<{ ok: boolean; user_id: number }>(`/admin/orgs/${orgId}/gestores`, {
-        token,
-        method: 'POST',
-        body: { email },
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin-org', orgId] });
-      void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-    },
-  });
-}
-
-export function useRemoveGestor(token: string | null, orgId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (userId: number) =>
-      apiFetch<{ ok: boolean }>(`/admin/orgs/${orgId}/gestores/${userId}`, {
-        token,
-        method: 'DELETE',
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin-org', orgId] });
-      void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-    },
-  });
-}
-
 export function useAdminUsers(token: string | null) {
   return useQuery({
     queryKey: ['admin-users', token],

@@ -54,7 +54,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
   // Para solicitante comum não há atalhos para o painel: só acompanhamento e formulário.
-  const isRequesterOnly = me.role === 'preenchedor' && me.perfil !== 'admin_orgao';
+  const isRequesterOnly = me.role !== 'admin' && me.perfil !== 'admin_orgao';
   const homeTo = isRequesterOnly ? '/cadastro' : me.perfil === 'admin_orgao' ? '/admin/painel' : '/';
   const navigation = profileNavigation(me);
 
@@ -115,6 +115,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             <div className="grid gap-1 lg:flex lg:flex-wrap">
               <NavItem
                 to={homeTo}
+                sectionActive={me.perfil === 'admin_orgao' && Boolean(matchRoute({ to: '/admin/orgaos/$orgId' }))}
                 onClick={closeOnNavigation}
               >
                 <Home className="size-4" aria-hidden="true" />

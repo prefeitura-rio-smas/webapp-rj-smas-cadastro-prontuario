@@ -110,58 +110,33 @@ def test_rejects_unit_from_another_org(client):
     assert other_org_id != org_id
 
 
-def test_gestor_can_read_and_create_requests_only_in_assigned_org(client, monkeypatch):
-    org_id, unit_id, type_id = _create_catalog(client, slug="org-a", nome="Orgao A")
-    other_org_id, other_unit_id, other_type_id = _create_catalog(
-        client, slug="org-b", nome="Orgao B"
-    )
-
-    first = client.post("/requests", json=_payload(org_id, unit_id, type_id))
+def test_retired_gestor_keeps_only_requester_access(client, monkeypatch, legacy_gestor):
+    org = _create_catalog(client, slug="org-a", nome="Órgão A")
+    other = _create_catalog(client, slug="org-b", nome="Órgão B")
+    first = client.post("/requests", json=_payload(*org))
     assert first.status_code == 201
     identity = "gestor@prefeitura.rio"
-    other_payload = _payload(other_org_id, other_unit_id, other_type_id)
-    with _client_as(monkeypatch, identity) as preenchedor:
-        previous = preenchedor.post("/requests", json=other_payload)
-        assert previous.status_code == 201, previous.text
+    legacy_gestor(identity, org[0])
 
-    _restore_admin(monkeypatch)
+    with _client_as(monkeypatch, identity) as former:
+        me = former.get("/me").json()
+        assert me["role"] == me["perfil"] == "preenchedor"
+        assert me["orgs"] == me["orgaos_administrados"] == []
+        assert me["pode_solicitar_para_qualquer_orgao"]
+        other_path = f"/requests/{first.json()['id']}"
+        assert former.get(other_path).status_code == 403
+        assert former.patch(f"{other_path}/status", json={"status": "FEITO"}).status_code == 403
+        assert former.get(f"/admin/orgs/{org[0]}/units").status_code == 403
 
-    added = client.post(
-        f"/admin/orgs/{org_id}/gestores", json={"email": identity}
-    )
-    assert added.status_code == 200, added.text
+        own = former.post("/requests", json=_payload(*other))
+        assert own.status_code == 201, own.text
+        assert [item["id"] for item in former.get("/requests").json()] == [own.json()["id"]]
+        assert former.post("/requests", json={**_payload(*other), "tipo_conta": "Gestor local"}).status_code == 422
 
-    with _client_as(monkeypatch, identity) as gestor:
-        me = gestor.get("/me")
-        assert me.status_code == 200
-        assert me.json()["role"] == "gestor"
-        assert [org["id"] for org in me.json()["orgs"]] == [org_id]
-
-        listed = gestor.get("/requests")
-        assert listed.status_code == 200
-        first_path = f"/requests/{first.json()['id']}"
-        previous_path = f"/requests/{previous.json()['id']}"
-        assert [request["id"] for request in listed.json()] == [first.json()["id"]]
-        assert gestor.get(first_path).status_code == 200
-        assert gestor.get(previous_path).status_code == 403
-        assert gestor.post("/requests", json=_payload(org_id, unit_id, type_id)).status_code == 201
-        assert gestor.post("/requests", json=other_payload).status_code == 403
-        assert gestor.get(first_path).json()["pode_concluir"] is True
-        assert gestor.patch(f"{previous_path}/status", json={"status": "FEITO"}).status_code == 403
-        assert gestor.patch(f"{first_path}/status", json={"status": "FEITO"}).status_code == 200
-        assert gestor.get(first_path).json()["status"] == "FEITO"
-
-        forbidden_admin = gestor.post(
-            "/admin/orgs", json={"slug": "nope", "nome": "Nope", "sigla": "N"}
-        )
-        assert forbidden_admin.status_code == 403
-
-        for resource, item_id in (("units", unit_id), ("professional-types", type_id)):
-            path = f"/admin/orgs/{org_id}/{resource}"
-            assert gestor.get(f"/orgs/{org_id}/{resource}").status_code == 200
-            assert gestor.get(path).status_code == 403
-            assert gestor.post(path, json={"nome": "Novo item"}).status_code == 403
-            assert gestor.patch(f"{path}/{item_id}", json={"ativo": False}).status_code == 403
+    with closing(connect()) as db, db:
+        db.execute("UPDATE requests SET tipo_conta = 'Gestor local' WHERE id = ?", (own.json()["id"],))
+    with _client_as(monkeypatch, identity) as former:
+        assert former.get(f"/requests/{own.json()['id']}").json()["tipo_conta"] == "Gestor local"
 
 
 def test_preenchedor_only_own_requests(client, monkeypatch):
@@ -272,7 +247,7 @@ def test_email_and_phone_validation_on_request_creation(client):
         assert response.json()["telefone"] == valid_phone
 
 
-def test_org_admin_permissions_and_revocation(client, monkeypatch):
+def test_org_admin_permissions_and_revocation(client, monkeypatch, legacy_gestor):
     first = _create_catalog(client, slug="org-a", nome="Órgão A")
     second = _create_catalog(client, slug="org-b", nome="Órgão B")
     first_id, second_id = first[0], second[0]
@@ -281,9 +256,7 @@ def test_org_admin_permissions_and_revocation(client, monkeypatch):
     identity = "adm-orgao@prefeitura.rio"
     assert client.post(endpoint, json={"email": identity}).status_code == 200
     user_id = client.get(endpoint).json()[0]["user_id"]
-    gestor_added = client.post(f"/admin/orgs/{first_id}/gestores", json={"email": "gestor-org@prefeitura.rio"})
-    assert gestor_added.status_code == 200
-    gestor_id = gestor_added.json()["user_id"]
+    gestor_id = legacy_gestor("gestor-org@prefeitura.rio", first_id)
 
     with _client_as(monkeypatch, identity) as admin:
         me = admin.get("/me").json()
@@ -337,32 +310,30 @@ def test_org_admin_permissions_and_revocation(client, monkeypatch):
         assert [record["id"] for record in admin.get("/requests").json()] == [own_id]
 
 
-def test_mixed_org_roles_grant_status_and_catalog_permissions_per_org(client, monkeypatch):
+def test_org_admin_with_legacy_gestor_links_keeps_only_administrative_scope(client, monkeypatch, legacy_gestor):
     administered = _create_catalog(client, slug="org-a", nome="Órgão A")
     managed = _create_catalog(client, slug="org-b", nome="Órgão B")
     identity = "admin-e-gestor@prefeitura.rio"
     admin_org_id, managed_org_id = administered[0], managed[0]
     assert client.post(f"/admin/orgs/{admin_org_id}/administradores", json={"email": identity}).status_code == 200
-    direct = client.post(f"/admin/orgs/{admin_org_id}/gestores", json={"email": identity})
-    assert direct.status_code == 200
-    assert client.post(f"/admin/orgs/{managed_org_id}/gestores", json={"email": identity}).status_code == 200
+    user_id = legacy_gestor(identity, admin_org_id, managed_org_id)
 
     with _client_as(monkeypatch, identity) as user:
         me = user.get("/me").json()
         assert me["perfil"] == "admin_orgao"
         assert user.get("/admin/users").status_code == 403
-        assert user.patch(f"/admin/users/{direct.json()['user_id']}", json={"role": "admin"}).status_code == 403
-        assert [org["id"] for org in me["orgs"]] == [admin_org_id, managed_org_id]
+        assert user.patch(f"/admin/users/{user_id}", json={"role": "admin"}).status_code == 403
+        assert [org["id"] for org in me["orgs"]] == [admin_org_id]
         assert [org["id"] for org in me["orgaos_administrados"]] == [admin_org_id]
-        assert me["pode_solicitar_para_qualquer_orgao"] is False
+        assert me["pode_solicitar_para_qualquer_orgao"] is True
         created = [user.post("/requests", json=_payload(*catalog)) for catalog in (administered, managed)]
         assert [response.status_code for response in created] == [201, 201]
         request_ids = [response.json()["id"] for response in created]
         assert {record["id"] for record in user.get("/requests").json()} == set(request_ids)
-        for request_id in request_ids:
+        for request_id, status in zip(request_ids, (200, 403), strict=True):
             path = f"/requests/{request_id}"
             assert user.get(path).status_code == 200
-            assert user.patch(f"{path}/status", json={"status": "FEITO"}).status_code == 200
+            assert user.patch(f"{path}/status", json={"status": "FEITO"}).status_code == status
 
         for resource in ("units", "professional-types"):
             payload = {"nome": "Novo item"}
@@ -370,17 +341,16 @@ def test_mixed_org_roles_grant_status_and_catalog_permissions_per_org(client, mo
             assert user.post(f"/admin/orgs/{managed_org_id}/{resource}", json=payload).status_code == 403
 
     _restore_admin(monkeypatch)
-    user_id = direct.json()["user_id"]
     inactive, *_ = _create_catalog(client, slug="org-inativo", nome="Órgão inativo")
     assert client.post(f"/admin/orgs/{inactive}/administradores", json={"email": identity}).status_code == 200
-    assert client.post(f"/admin/orgs/{inactive}/gestores", json={"email": identity}).status_code == 200
+    legacy_gestor(identity, inactive)
     assert client.patch(f"/admin/orgs/{inactive}", json={"ativo": False}).status_code == 200
 
     users = client.get("/admin/users").json()
     listed = next(user for user in users if user["id"] == user_id)
     assert listed["role"] == "preenchedor"
     assert listed["perfil"] == me["perfil"]
-    assert listed["orgs"] == me["orgs"]
+    assert [org["id"] for org in listed["orgs"]] == [admin_org_id, managed_org_id]
     assert listed["orgaos_administrados"] == me["orgaos_administrados"]
     assert client.get("/admin/users?limit=1").json() == [listed]
     assert client.get("/admin/users?limit=1&offset=1").json()[0]["perfil"] == "master"
@@ -398,11 +368,10 @@ def test_mixed_org_roles_grant_status_and_catalog_permissions_per_org(client, mo
     assert updated == {**listed, "perfil": "gestor", "orgaos_administrados": []}
     with _client_as(monkeypatch, identity) as user:
         me = user.get("/me").json()
-        assert me["perfil"] == "gestor"
-        assert me["orgaos_administrados"] == []
-        assert [org["id"] for org in me["orgs"]] == [admin_org_id, managed_org_id]
+        assert me["perfil"] == "preenchedor"
+        assert me["orgaos_administrados"] == me["orgs"] == []
         assert user.get(f"/requests/{request_ids[0]}").status_code == 200
-        assert user.patch(f"/requests/{request_ids[0]}/status", json={"status": "FEITO"}).status_code == 200
+        assert user.patch(f"/requests/{request_ids[0]}/status", json={"status": "FEITO"}).status_code == 403
 
     _restore_admin(monkeypatch)
     for org_id in (admin_org_id, managed_org_id):
@@ -415,8 +384,8 @@ def test_mixed_org_roles_grant_status_and_catalog_permissions_per_org(client, mo
 def test_author_and_manager_can_cancel_open_requests(client, monkeypatch):
     org = _create_catalog(client)
     owner = "solicitante@prefeitura.rio"
-    manager = "gestor@prefeitura.rio"
-    assert client.post(f"/admin/orgs/{org[0]}/gestores", json={"email": manager}).status_code == 200
+    manager = "admin-org@prefeitura.rio"
+    assert client.post(f"/admin/orgs/{org[0]}/administradores", json={"email": manager}).status_code == 200
     with _client_as(monkeypatch, owner) as author:
         own, managed = [author.post("/requests", json=_payload(*org)).json() for _ in range(2)]
         assert own["pode_cancelar"] and not own["pode_concluir"]
@@ -918,16 +887,16 @@ def test_mail_webhook_settings_validation(monkeypatch):
     _validate_security_settings()
 
 
-def test_publish_preserves_historical_labels_and_rejects_stale_submissions(client, monkeypatch):
+def test_publish_preserves_historical_labels_and_rejects_stale_submissions(client, monkeypatch, legacy_gestor):
     org = _create_catalog(client)
     other = _create_catalog(client, slug="other", nome="Outro")
     path = f"/orgs/{org[0]}/form"
     question = {"id": "setor", "label": "Setor", "type": "text", "required": True}
     draft = {"questions": [question]}
-    legacy = client.post("/requests", json=_payload(*org)).json()
-    assert client.post(f"/admin/orgs/{org[0]}/gestores", json={"email": "local@prefeitura.rio"}).status_code == 200
+    legacy_gestor("local@prefeitura.rio", org[0])
 
     with _client_as(monkeypatch, "local@prefeitura.rio") as gestor:
+        legacy = gestor.post("/requests", json=_payload(*org)).json()
         assert gestor.get(f"{path}/draft").status_code == 403
         assert gestor.put(f"{path}/draft", json=draft).status_code == 403
         assert gestor.post(f"{path}/publish", json=draft).status_code == 403
@@ -997,7 +966,6 @@ def test_smas_model_and_catalog_scope(client, monkeypatch):
     assert account_types == [
         "Nível médio",
         "Nível superior",
-        "Gestor local",
         "Gestor Local / Prof. Nível Superior",
         "Acesso Personalizado",
     ]

@@ -94,7 +94,7 @@ export function MasterDashboard({ token }: { token: string | null }) {
             Usuários e permissões
           </h2>
           <p className="text-sm text-muted">
-            Autorize contas Master, administradores de órgão e gestores locais em cada órgão.
+            Autorize contas Master e administradores de órgão.
           </p>
           <div className="mt-auto border-t border-line pt-3">
             <Link to="/admin/usuarios" className={buttonVariants({ variant: 'outline', className: 'w-full sm:w-fit' })}>
