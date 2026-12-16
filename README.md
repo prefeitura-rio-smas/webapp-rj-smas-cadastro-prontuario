@@ -27,7 +27,7 @@ VPS (Cloudflare Tunnel / Caddy TLS → smas.enzostana.space)
        ├── /api/*                            (/health, /auth/*, /orgs, /requests, /requests/export, /admin/*)
        ├── Migrações versionadas (db/migrations/) + views read-only
        ├── Worker e-mail (request_completion_mail → Apps Script HTTPS ou SMTP)
-       └── Backup agendado a cada 6h (sqlite3.backup + age + rclone)
+       └── Backup SQLite (cópias locais e, em produção, Restic no GDados)
 ```
 
 - **Zero segredos ou tokens estáticos no frontend:** o bundle contém apenas `VITE_API_URL=/api` e o
@@ -79,9 +79,9 @@ O `.env.example` da API habilita `CADASTRO_EMAIL_LOGIN=1` para testar o formulá
 
 ## Deploy
 
-O GitHub Actions publica em staging quando há um push em `main` ou `staging`. O workflow testa a saúde da API, as rotas do app e os arquivos da PWA após a publicação. [Workflow de staging](.github/workflows/deploy-staging.yml)
+Em pushes para `main` ou `staging`, o CI executa os checks de Web, API e Gitleaks antes de publicar em staging. O smoke test verifica a saúde da API, as rotas do app e os arquivos da PWA após a publicação. [Workflow de CI](.github/workflows/ci.yml) · [Workflow de staging](.github/workflows/deploy-staging.yml)
 
-O fluxo de produção é acionado por tags `v*` ou execução manual do workflow dedicado. [Workflow de produção](.github/workflows/deploy-production.yml)
+Produção roda em uma VPS separada. O deploy é disparado manualmente na `main` e exige que o mesmo commit tenha passado no CI e no smoke test de staging. O backup incremental é executado diariamente às 02h no horário de Brasília. [Workflow de produção](.github/workflows/deploy-production.yml) · [Instalação e validação de produção](deploy/production.md)
 
 ## Referências
 

@@ -1,12 +1,15 @@
 name: Deploy staging
 
 on:
-  push:
-    branches: [main, staging]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash
 
 concurrency:
   group: deploy-staging
@@ -16,7 +19,31 @@ jobs:
   preflight:
     runs-on: ubuntu-latest
     environment: staging
+    permissions:
+      actions: read
     steps:
+      - name: Validar testes do commit no CI para disparo manual
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main|refs/heads/staging) ;;
+            *) echo "::error::Use a branch main ou staging."; exit 1 ;;
+          esac
+          runs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch="$BRANCH" -f event=push -f head_sha="$GITHUB_SHA" -f per_page=1)
+          run_id=$(jq -er '.workflow_runs[0].id' <<< "$runs") || {
+            echo "::error::CI do commit $GITHUB_SHA não encontrado."
+            exit 1
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" |
+            jq -e '(.jobs | map(select(.conclusion == "success") | .name)) as $passed |
+              (["web", "api", "secrets"] - $passed) == []' || {
+            echo "::error::O commit $GITHUB_SHA precisa passar nos três jobs de CI."
+            exit 1
+          }
       - name: Validar configuração de staging
         env:
           STAGING_URL: ${{ vars.STAGING_URL || 'https://smas.enzostana.space' }}

@@ -38,7 +38,6 @@ CURRENT_LINK="$BASE_DIR/current"
 ENV_FILE="/etc/cadastro/cadastro-$ENV_NAME.env"
 DB_FILE="/var/lib/cadastro/$ENV_NAME/cadastro.sqlite"
 BACKUP_DIR="/var/backups/cadastro"
-RELEASE_DIR="$RELEASES_DIR/$SHA"
 LOCK_FILE="/run/cadastro-deploy-$ENV_NAME.lock"
 
 exec 9>"$LOCK_FILE"
@@ -52,53 +51,36 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-mkdir -p "$RELEASES_DIR" "$BACKUP_DIR" "/var/lib/cadastro/$ENV_NAME"
-
-# Backup consistente do SQLite antes da troca de release
-if [[ -f "$DB_FILE" ]]; then
-  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-  BACKUP_FILE="$BACKUP_DIR/$ENV_NAME-$STAMP-$SHA.sqlite"
-  python3 - "$DB_FILE" "$BACKUP_FILE" <<'PY'
-import sqlite3, sys
-src = sqlite3.connect(sys.argv[1])
-dst = sqlite3.connect(sys.argv[2])
-try:
-    src.backup(dst)
-finally:
-    dst.close()
-    src.close()
-PY
-  chmod 600 "$BACKUP_FILE"
-  ls -1t "$BACKUP_DIR/$ENV_NAME"-*.sqlite 2>/dev/null | tail -n +15 | xargs -r rm -f
+mkdir -p "$RELEASES_DIR" "$BACKUP_DIR"
+if [[ ! -d "${DB_FILE%/*}" ]]; then
+  install -d -o cadastro-api -g cadastro-api -m 0750 "${DB_FILE%/*}"
 fi
 
 # Carrega apenas o Google Client ID para o build do frontend
 GOOGLE_CLIENT_ID="$(grep -E '^CADASTRO_GOOGLE_CLIENT_ID=' "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d '[:space:]' || true)"
 
-TMP_DIR="$(mktemp -d "$RELEASES_DIR/.build-$SHA.XXXXXX")"
-cleanup_tmp() {
-  rm -rf "$TMP_DIR"
+RELEASE_DIR="$(mktemp -d "$RELEASES_DIR/$SHA.XXXXXX")"
+cleanup_candidate() {
+  if [[ "$(readlink -f "$CURRENT_LINK")" != "$RELEASE_DIR" ]]; then
+    rm -rf "$RELEASE_DIR"
+  fi
 }
-trap cleanup_tmp EXIT
+trap cleanup_candidate EXIT
 
 echo "==> Baixando commit $SHA ($ENV_NAME — Web + API)"
-git init -q "$TMP_DIR"
-git -C "$TMP_DIR" remote add origin "$REPO_URL"
-git -C "$TMP_DIR" fetch --depth 1 origin "$SHA"
-git -C "$TMP_DIR" checkout -q --detach FETCH_HEAD
-rm -rf "$TMP_DIR/.git"
+git init -q "$RELEASE_DIR"
+git -C "$RELEASE_DIR" remote add origin "$REPO_URL"
+git -C "$RELEASE_DIR" fetch --depth 1 origin "$SHA"
+git -C "$RELEASE_DIR" checkout -q --detach FETCH_HEAD
+rm -rf "$RELEASE_DIR/.git"
 
 echo "==> Compilando frontend (web/dist)"
 (
-  cd "$TMP_DIR/web"
+  cd "$RELEASE_DIR/web"
   VITE_API_URL=/api VITE_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" npm ci --no-audit --no-fund
   VITE_API_URL=/api VITE_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" npm run build
   rm -rf node_modules
 )
-
-rm -rf "$RELEASE_DIR"
-mv "$TMP_DIR" "$RELEASE_DIR"
-trap - EXIT
 
 echo "==> Instalando dependencias da API (uv sync)"
 (
@@ -111,47 +93,76 @@ chmod -R a+rX,go-w "$RELEASE_DIR"
 
 PREVIOUS_TARGET=""
 if [[ -L "$CURRENT_LINK" ]]; then
-  PREVIOUS_TARGET="$(readlink -f "$CURRENT_LINK" || true)"
+  PREVIOUS_TARGET="$(readlink -e "$CURRENT_LINK")"
 fi
 
-ln -sfn "$RELEASE_DIR" "$CURRENT_LINK"
+# Backup consistente do SQLite imediatamente antes da troca de release.
+if [[ -f "$DB_FILE" ]]; then
+  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+  BACKUP_FILE="$(mktemp --suffix=.sqlite "$BACKUP_DIR/$ENV_NAME-$STAMP-$SHA.XXXXXX")"
+  if ! python3 - "$DB_FILE" "$BACKUP_FILE" <<'PY'
+import sqlite3, sys
+from contextlib import closing
+from pathlib import Path
+
+with closing(sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True)) as src:
+    with closing(sqlite3.connect(sys.argv[2])) as dst:
+        src.backup(dst)
+PY
+  then
+    rm -f "$BACKUP_FILE"
+    exit 1
+  fi
+  # shellcheck disable=SC2012
+  mapfile -t OLD_BACKUPS < <(ls -1t "$BACKUP_DIR/$ENV_NAME"-*.sqlite | tail -n +15)
+  for backup in "${OLD_BACKUPS[@]}"; do
+    rm -f -- "$backup"
+  done
+fi
+
+activate_release() {
+  ln -sfn "$1" "$BASE_DIR/.current-next" && mv -Tf "$BASE_DIR/.current-next" "$CURRENT_LINK"
+}
+
+check_local() {
+  local url="http://127.0.0.1:$PORT"
+  local path
+  for _ in {1..20}; do
+    if curl -fsS --max-time 3 "$url/api/health" >/dev/null 2>&1; then
+      for path in /api/orgs / /cadastro /painel /manifest.webmanifest; do
+        curl -fsS --max-time 5 "$url$path" >/dev/null || return 1
+      done
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+activate_release "$RELEASE_DIR"
 echo "==> Reiniciando $SERVICE"
-systemctl restart "$SERVICE"
-
-health_ok=0
-for _ in $(seq 1 20); do
-  if curl -fsS --max-time 3 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
-    health_ok=1
-    break
-  fi
-  sleep 1
-done
-
-if [[ "$health_ok" -eq 1 ]]; then
-  if curl -fsS --max-time 5 "http://127.0.0.1:$PORT/api/orgs" >/dev/null 2>&1 \
-    && curl -fsS --max-time 5 "http://127.0.0.1:$PORT/" >/dev/null 2>&1 \
-    && curl -fsS --max-time 5 "http://127.0.0.1:$PORT/cadastro" >/dev/null 2>&1 \
-    && curl -fsS --max-time 5 "http://127.0.0.1:$PORT/painel" >/dev/null 2>&1 \
-    && curl -fsS --max-time 5 "http://127.0.0.1:$PORT/manifest.webmanifest" >/dev/null 2>&1; then
-    echo "==> Deploy Web + API $ENV_NAME ($SHA) ativo e saudavel na porta $PORT"
-  else
-    health_ok=0
-  fi
-fi
-
-if [[ "$health_ok" -ne 1 ]]; then
-  echo "ERRO: $SERVICE nao passou no healthcheck; iniciando rollback." >&2
-  if [[ -n "$PREVIOUS_TARGET" && -d "$PREVIOUS_TARGET" ]]; then
-    ln -sfn "$PREVIOUS_TARGET" "$CURRENT_LINK"
-    systemctl restart "$SERVICE" || true
-    echo "Rollback concluido para $PREVIOUS_TARGET" >&2
-  fi
+if ! systemctl restart "$SERVICE" || ! check_local; then
+  echo "ERRO: falha no reinicio ou na verificacao local de $SERVICE." >&2
   journalctl -u "$SERVICE" -n 40 --no-pager >&2 || true
+  if [[ -n "$PREVIOUS_TARGET" ]]; then
+    if activate_release "$PREVIOUS_TARGET" && systemctl restart "$SERVICE" && check_local; then
+      echo "Rollback validado para $PREVIOUS_TARGET" >&2
+    else
+      echo "ERRO: falha ao reativar $PREVIOUS_TARGET." >&2
+      journalctl -u "$SERVICE" -n 40 --no-pager >&2 || true
+    fi
+  else
+    systemctl stop "$SERVICE" || true
+    rm -f "$CURRENT_LINK"
+  fi
   exit 1
 fi
+trap - EXIT
+echo "==> Deploy Web + API $ENV_NAME ($SHA) ativo e saudavel na porta $PORT"
 
 # Mantem as 5 releases mais recentes (preservando a atual)
 CURRENT_REAL="$(readlink -f "$CURRENT_LINK")"
+# shellcheck disable=SC2012
 mapfile -t OLD_RELEASES < <(ls -1dt "$RELEASES_DIR"/* 2>/dev/null | tail -n +6 || true)
 for dir in "${OLD_RELEASES[@]}"; do
   if [[ "$dir" != "$CURRENT_REAL" ]]; then

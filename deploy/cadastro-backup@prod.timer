@@ -1,0 +1,10 @@
+[Unit]
+Description=Cadastro Prontuário Social — Backup diário de produção
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 America/Sao_Paulo
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

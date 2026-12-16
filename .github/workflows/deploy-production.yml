@@ -1,19 +1,59 @@
 name: Deploy production
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash
 
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
 jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Confirmar CI e smoke de staging para o commit da main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Produção só pode ser publicada a partir da main."
+            exit 1
+          fi
+          runs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch=main -f event=push -f head_sha="$GITHUB_SHA" -f status=completed -f per_page=1)
+          run_id=$(jq -er '.workflow_runs[0].id' <<< "$runs") || {
+            echo "::error::CI concluído não encontrado para $GITHUB_SHA."
+            exit 1
+          }
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs")
+          jq -e '(.jobs | map(select(.conclusion == "success") | .name)) as $passed |
+            (["web", "api", "secrets"] - $passed) == []' <<< "$jobs" || {
+            echo "::error::O commit $GITHUB_SHA precisa passar nos três jobs de CI."
+            exit 1
+          }
+          if jq -e 'any(.jobs[]; .name == "staging / smoke" and .conclusion == "success")' <<< "$jobs"; then
+            exit 0
+          fi
+          runs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-staging.yml/runs" \
+            -f branch=main -f event=workflow_dispatch -f head_sha="$GITHUB_SHA" -f status=success -f per_page=1)
+          run_id=$(jq -er '.workflow_runs[0].id' <<< "$runs") || {
+            echo "::error::Smoke de staging bem-sucedido não encontrado para $GITHUB_SHA."
+            exit 1
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" |
+            jq -e 'any(.jobs[]; .name == "smoke" and .conclusion == "success")'
+
   preflight:
+    needs: qualify
     runs-on: ubuntu-latest
     environment: production
     steps:
