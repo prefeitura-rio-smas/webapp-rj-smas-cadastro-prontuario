@@ -94,7 +94,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
             <InstitutionalLogo className="w-44 max-w-full sm:w-60" />
             <span className="text-xs font-semibold wrap-anywhere text-brand sm:border-l sm:border-line sm:pl-4 sm:text-base">
-              Cadastro Prontuário Social
+              Gestão de Solicitações de Acesso
             </span>
           </Link>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">

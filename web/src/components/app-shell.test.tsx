@@ -91,6 +91,7 @@ it.each<{ profile: Parameters<typeof renderSession>[0]; path: string; heading: s
 
   expect(await screen.findByRole('heading', { name: heading, level: 1 })).toBeVisible();
   expect(router.history.location.href).toBe(path);
+  expect(screen.getByRole('link', { name: /Gestão de Solicitações de Acesso/ })).toHaveAttribute('href', path);
   const nav = within(await screen.findByRole('navigation', { name: 'Navegação principal' }));
   const main = within(screen.getByRole('main'));
   const destinations = nav.getAllByRole('link');
