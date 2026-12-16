@@ -63,3 +63,4 @@ jobs:
       actions: read
       contents: read
     uses: ./.github/workflows/deploy-staging.yml
+    secrets: inherit
