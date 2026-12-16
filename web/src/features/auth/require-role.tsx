@@ -48,10 +48,10 @@ export function AuthGateMessage({ error, loading, canSignIn = true }: {
       <main className="mx-auto grid w-full max-w-[72rem] flex-1 content-start items-center gap-8 px-4 pt-9 pb-12 sm:px-8 sm:py-12 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:content-center md:pb-20 lg:gap-16">
         <div className="space-y-4 rounded-xl border border-line bg-brand-soft px-5 py-6 sm:space-y-5 sm:p-8">
           <h1 className="text-[clamp(2rem,5vw,3.75rem)] leading-[1.05] font-black tracking-[-0.03em] text-(--entry-heading) uppercase">
-            <span className="block">Cadastro</span>{' '}Prontuário Social
+            Gestão de Solicitações de Acesso
           </h1>
           <p className="max-w-[38ch] text-base leading-relaxed text-muted sm:text-lg">
-            Gestão de solicitações de acesso ao Prontuário Carioca de Proteção Social.
+            Painel institucional para analisar pedidos de criação e alteração de contas do Prontuário Carioca de Proteção Social.
           </p>
         </div>
 

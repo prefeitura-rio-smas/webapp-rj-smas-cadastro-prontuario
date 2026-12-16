@@ -859,7 +859,8 @@ it('oferece apenas o Google para entrar no painel sem sessão', async () => {
   const { promptGoogle } = renderAnonymous('/painel');
 
   expect(await screen.findByRole('heading', { name: 'Acesso ao painel' })).toBeVisible();
-  expect(screen.getByRole('heading', { name: 'Cadastro Prontuário Social', level: 1 })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Gestão de Solicitações de Acesso', level: 1 })).toBeVisible();
+  expect(screen.getByText('Painel institucional para analisar pedidos de criação e alteração de contas do Prontuário Carioca de Proteção Social.')).toBeVisible();
   expect(screen.queryByRole('link', { name: 'Solicitar acesso' })).not.toBeInTheDocument();
   expect(promptGoogle).toHaveBeenCalledWith(
     expect.any(HTMLElement),
