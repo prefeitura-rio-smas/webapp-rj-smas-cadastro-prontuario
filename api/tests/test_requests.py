@@ -4,6 +4,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.db import connect
@@ -501,6 +502,50 @@ def test_completion_mail_deduplicates_and_keeps_partial_delivery(client, monkeyp
     assert client.get(f"/requests/{distinct['id']}").json()["notificacao_conclusao"] == "verificar"
 
 
+@pytest.mark.parametrize(
+    ("tipo", "owner_subject", "requester_action"),
+    [
+        ("Cadastro", "Conta criada", "criar a conta"),
+        ("Alteração", "Conta atualizada", "alterar a conta"),
+    ],
+)
+def test_completion_mail_uses_recipient_role(client, monkeypatch, tipo, owner_subject, requester_action):
+    from dataclasses import replace
+
+    from app import completion_mail
+    from app.config import get_settings
+
+    payload = {**_payload(*_create_catalog(client)), "tipo_solicitacao": tipo}
+    record = client.post("/requests", json=payload).json()
+    assert client.patch(f"/requests/{record['id']}/status", json={"status": "FEITO"}).status_code == 200
+
+    sent = {}
+
+    def capture(_settings, recipient, subject, text, html):
+        assert recipient not in sent
+        sent[recipient] = subject, text, html
+        return "accepted"
+
+    monkeypatch.setattr(completion_mail, "_webhook_send", capture)
+    settings = replace(get_settings(), mail_webhook_url="https://example.com/mail")
+    assert [completion_mail.send_next(settings) for _ in range(3)] == [True, True, False]
+
+    subject, text, html = sent[ADMIN_EMAIL]
+    assert subject == f"Solicitação concluída no Prontuário Carioca — {record['protocolo']}"
+    for body in (text, html):
+        assert requester_action in body
+        assert "Minhas solicitações" in body
+        assert "credenciais" not in body
+        assert "Olá, Maria" not in body
+
+    subject, text, html = sent[payload["email"]]
+    assert subject == f"{owner_subject} no Prontuário Carioca — {record['protocolo']}"
+    for body in (text, html):
+        assert "Olá, Maria Silva!" in body
+        assert "credenciais" in body
+    assert client.get(f"/requests/{record['id']}").json()["notificacao_conclusao"] == "aceita"
+
+
 def test_completion_mail_resumes_retry_and_flags_interrupted_attempt(client, monkeypatch):
     from dataclasses import replace
     from types import SimpleNamespace
@@ -789,6 +834,7 @@ def test_completion_mail_escapes_html_fields():
             "nome_completo": "Maria <script>alert(1)</script>",
             "nome_social": None,
             "profissional_email": "maria@prefeitura.rio",
+            "recipient": "maria@prefeitura.rio",
             "org_nome": "SMAS & GDS",
             "unit_nome": 'CRAS "Centro"',
         }

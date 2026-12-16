@@ -103,8 +103,22 @@ def _compose_content(item: sqlite3.Row) -> tuple[str, str, str]:
     unit_nome = str(item["unit_nome"]).strip()
     tipo = (item["tipo_solicitacao"] or "").strip().lower()
     is_alteracao = tipo in {"alteração", "alteracao"}
+    is_account_owner = item["recipient"].strip().lower() == profissional_email.lower()
+    greeting = f"Olá, {nome}!" if is_account_owner else "Olá!"
 
-    if is_alteracao:
+    if not is_account_owner:
+        action = "Alteração" if is_alteracao else "Cadastro"
+        subject = f"Solicitação concluída no Prontuário Carioca — {protocolo}"
+        badge = f"Solicitação concluída · {action}"
+        headline = "Sua solicitação foi concluída"
+        intro = (
+            "A solicitação que você enviou para alterar a conta de acesso ao Prontuário Carioca foi concluída."
+            if is_alteracao else
+            "A solicitação que você enviou para criar a conta de acesso ao Prontuário Carioca foi concluída."
+        )
+        next_step_title = "Acompanhamento"
+        next_step_text = "Consulte o protocolo em Minhas solicitações no portal Cadastro Prontuário Social."
+    elif is_alteracao:
         subject = f"Conta atualizada no Prontuário Carioca — {protocolo}"
         badge = "Solicitação concluída · Alteração"
         headline = "Sua conta foi atualizada"
@@ -126,7 +140,7 @@ def _compose_content(item: sqlite3.Row) -> tuple[str, str, str]:
         )
 
     text_body = (
-        f"Olá, {nome}!\n\n"
+        f"{greeting}\n\n"
         f"{intro}\n\n"
         f"{next_step_title}:\n"
         f"{next_step_text}\n\n"
@@ -149,6 +163,7 @@ def _compose_content(item: sqlite3.Row) -> tuple[str, str, str]:
     e_badge = html.escape(badge, quote=True)
     e_headline = html.escape(headline, quote=True)
     e_intro = html.escape(intro, quote=True)
+    e_greeting = html.escape(greeting, quote=True)
     e_next_title = html.escape(next_step_title, quote=True)
     e_next_text = html.escape(next_step_text, quote=True)
 
@@ -180,7 +195,7 @@ def _compose_content(item: sqlite3.Row) -> tuple[str, str, str]:
                   {e_headline}
                 </h2>
                 <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#334155;">
-                  Olá, <strong style="color:#142239;">{e_nome}</strong>!<br />
+                  <strong style="color:#142239;">{e_greeting}</strong><br />
                   {e_intro}
                 </p>
 
