@@ -27,7 +27,7 @@ def test_request_connection_can_be_used_and_closed_on_another_thread():
 def test_migrations_apply_and_are_idempotent(client):
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json()["schema_version"] == "0009_panel_authorization"
+    assert health.json()["schema_version"] == "0010_corrige_sigla_semesqv"
 
     # Re-executar init_db() deve ser idempotente e preservar schema_migrations.
     init_db()
@@ -47,6 +47,7 @@ def test_migrations_apply_and_are_idempotent(client):
             "0007_first_access_and_tour",
             "0008_user_welcome_mail",
             "0009_panel_authorization",
+            "0010_corrige_sigla_semesqv",
         ]
         has_sheet_sync = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sheet_sync'"
@@ -66,7 +67,7 @@ def test_panel_authorization_preserves_registered_users_and_retires_legacy_sessi
     previous_migrations = tmp_path / "previous"
     previous_migrations.mkdir()
     for migration in MIGRATIONS_DIR.glob("*.sql"):
-        if not migration.name.startswith("0009_"):
+        if migration.name < "0009_":
             (previous_migrations / migration.name).write_bytes(migration.read_bytes())
 
     with closing(sqlite3.connect(":memory:")) as db:
@@ -82,7 +83,7 @@ def test_panel_authorization_preserves_registered_users_and_retires_legacy_sessi
             db.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('gestor', 1, 2000000000)")
             db.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('solicitante', 2, 2000000000)")
 
-        assert apply_migrations(db) == ["0009_panel_authorization"]
+        assert apply_migrations(db) == ["0009_panel_authorization", "0010_corrige_sigla_semesqv"]
         permissions = db.execute("SELECT id, painel_autorizado FROM users ORDER BY id").fetchall()
         assert [tuple(row) for row in permissions] == [(1, 1), (2, 0)]
         sessions = db.execute("SELECT user_id FROM sessions").fetchall()
@@ -101,6 +102,7 @@ def test_legacy_db_upgrades_cleanly_and_drops_sheet_sync(tmp_path, monkeypatch):
     with closing(sqlite3.connect(db_file)) as legacy:
         legacy.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
         legacy.execute("INSERT INTO orgs (slug, nome, sigla) VALUES ('legado', 'Órgão Legado', 'LEG')")
+        legacy.execute("INSERT INTO orgs (id, slug, nome, sigla) VALUES (10, 'semesqv', 'Secretaria de Teste', 'SMESQV')")
         org_id = legacy.execute("SELECT id FROM orgs WHERE slug = 'legado'").fetchone()[0]
         legacy.execute(
             "INSERT INTO sheet_sync (org_id, request_id, action, status) VALUES (?, NULL, 'append', 'pending')",
@@ -117,6 +119,8 @@ def test_legacy_db_upgrades_cleanly_and_drops_sheet_sync(tmp_path, monkeypatch):
         assert has_sheet_sync is None
         org = connection.execute("SELECT slug FROM orgs WHERE slug = 'legado'").fetchone()
         assert org is not None
+        corrected = connection.execute("SELECT id, slug, nome, sigla FROM orgs WHERE id = 10").fetchone()
+        assert tuple(corrected) == (10, "semesqv", "Secretaria de Teste", "SEMESQV")
 
 
 def test_admin_db_status_endpoint(client):
@@ -124,7 +128,7 @@ def test_admin_db_status_endpoint(client):
     assert response.status_code == 200
     data = response.json()
     assert data["engine"] == "sqlite-wal"
-    assert data["schema_version"] == "0009_panel_authorization"
+    assert data["schema_version"] == "0010_corrige_sigla_semesqv"
     assert "0004_drop_sheet_sync" in data["migrations_applied"]
     assert data["db_size_bytes"] > 0
     assert data["requests_total"] == 0
