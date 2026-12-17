@@ -20,17 +20,18 @@ const request: RequestRecord = {
   feito_por: null, created_by_email: 'teste@example.com', created_at: '', updated_at: '',
 };
 
-it('abre por teclado, mostra os dados do registro e mantém a ação de status', async () => {
+it('abre por teclado, mostra os dados do registro e mantém a ação de concluir', async () => {
   const media = window.matchMedia('(prefers-reduced-motion: reduce)');
   vi.spyOn(media, 'matches', 'get').mockReturnValue(true);
   vi.spyOn(window, 'matchMedia').mockReturnValue(media);
   const user = userEvent.setup();
   const onStatusChange = vi.fn();
   render(<RequestsTable requests={[
-    request, { ...request, id: 2, protocolo: 'PRT-2', cpf: null, matricula: null },
+    { ...request, pode_concluir: true }, { ...request, id: 2, protocolo: 'PRT-2', cpf: null, matricula: null },
   ]} canChangeStatus={() => true} onStatusChange={onStatusChange} />);
 
   expect(screen.queryByText('00123456789')).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Status de PRT-1' })).not.toBeInTheDocument();
   const first = screen.getByRole('button', { name: 'Ver detalhes de PRT-1' });
   await user.tab();
   await user.tab();
@@ -40,8 +41,8 @@ it('abre por teclado, mostra os dados do registro e mantém a ação de status',
   expect(screen.getByText('00123456789')).toBeVisible();
   expect(screen.getByText('001')).toBeVisible();
 
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Status de PRT-1' }), 'EM_ANDAMENTO');
-  expect(onStatusChange).toHaveBeenCalledWith(1, 'EM_ANDAMENTO');
+  await user.click(screen.getByRole('button', { name: 'Marcar PRT-1 como feita' }));
+  expect(onStatusChange).toHaveBeenCalledWith(1, 'FEITO');
   await user.click(screen.getByRole('button', { name: 'Ver detalhes de PRT-2' }));
   expect(first).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText('00123456789')).not.toBeInTheDocument();
@@ -80,30 +81,24 @@ it('permite observações em várias linhas e confirma o salvamento após a resp
   expect(screen.getByText('Observação salva.')).toBeVisible();
 });
 
-it('permite concluir na gestão e confirma cancelamento pelo solicitante', async () => {
+it('permite concluir na gestão e não exibe ações de status ou cancelamento no acompanhamento', async () => {
   const user = userEvent.setup();
   const onStatusChange = vi.fn();
-  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
-  vi.stubGlobal('confirm', confirm);
   const available = { ...request, pode_concluir: true, pode_cancelar: true };
   const { rerender } = render(<RequestsTable requests={[available]} onStatusChange={onStatusChange} />);
+  expect(screen.queryByRole('button', { name: /Cancelar solicitação/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Marcar PRT-1 como feita' }));
   expect(onStatusChange).toHaveBeenCalledWith(1, 'FEITO');
   onStatusChange.mockClear();
 
   rerender(<RequestsTable requests={[available]} onStatusChange={onStatusChange} tracking />);
   expect(screen.queryByRole('button', { name: /como feita/ })).not.toBeInTheDocument();
-  const cancel = screen.getByRole('button', { name: 'Cancelar solicitação PRT-1' });
-  await user.click(cancel);
-  expect(onStatusChange).not.toHaveBeenCalled();
-  await user.click(cancel);
-  expect(confirm).toHaveBeenCalledWith('Cancelar a solicitação PRT-1?');
-  expect(onStatusChange).toHaveBeenCalledWith(1, 'CANCELADO');
+  expect(screen.queryByRole('button', { name: /Cancelar solicitação/ })).not.toBeInTheDocument();
 
+  // Registros históricos legados ainda exibem o rótulo de status corretamente
   rerender(<RequestsTable requests={[{ ...available, status: 'CANCELADO' }]} onStatusChange={onStatusChange} tracking />);
   expect(screen.getByText('Cancelado')).toBeVisible();
   expect(screen.getByText(request.nome_completo)).toHaveClass('line-through');
-  expect(screen.queryByRole('button', { name: 'Cancelar solicitação PRT-1' })).not.toBeInTheDocument();
 });
 
 it('oculta o painel durante o fechamento e cancela o descarte se ele for reaberto', async () => {

@@ -124,19 +124,13 @@ def _build_requests_scope(
     return where_sql, params
 
 
-def _status_permissions(user, row):
-    can_manage = user["role"] == "admin" or row["org_id"] in request_org_ids(user)
-    is_author = user.get("email_verified", False) and row["created_by_email"] == user["email"]
-    return can_manage, can_manage or is_author
-
-
 def _record(row, user):
     data = dict(row)
-    can_complete, can_cancel = _status_permissions(user, data)
+    can_manage = user_can_administer_org(user, data["org_id"])
     is_open = data["status"] in _OPEN_STATUSES
-    data["pode_concluir"] = can_complete and is_open
-    data["pode_cancelar"] = can_cancel and is_open
-    if not can_complete:
+    data["pode_concluir"] = can_manage and is_open
+    data["pode_cancelar"] = False
+    if not can_manage:
         data["notificacao_conclusao"] = None
     if data["form_version_id"] is not None:
         answers = json.loads(data["form_answers"])
@@ -422,28 +416,18 @@ def update_request_status(
         if row is None:
             raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
 
-        can_complete, can_cancel = _status_permissions(user, row)
         can_administer = user_can_administer_org(user, row["org_id"])
-        if payload.status == "FEITO":
-            allowed = can_complete
-        elif payload.status == "CANCELADO":
-            allowed = can_cancel
-        else:
-            allowed = can_administer
-        if not allowed or (not can_administer and any(
-            value is not None for value in (payload.obs, payload.feito_por, payload.email_enviado)
-        )):
+        if not can_administer:
             raise HTTPException(status_code=403, detail="acesso negado")
         if row["status"] == payload.status and payload.obs is None and payload.email_enviado is None:
             return _fetch(db, request_id, user)
-        if row["status"] not in _OPEN_STATUSES and row["status"] != payload.status:
-            raise HTTPException(status_code=409, detail="A solicitação já foi finalizada.")
+        if row["status"] != payload.status:
+            if row["status"] not in _OPEN_STATUSES:
+                raise HTTPException(status_code=409, detail="A solicitação já foi finalizada.")
+            if payload.status != "FEITO":
+                raise HTTPException(status_code=422, detail="Somente é permitido concluir a solicitação (FEITO).")
 
-        next_feito_por = (
-            user["email"]
-            if can_complete and row["status"] != payload.status
-            else row["feito_por"]
-        )
+        next_feito_por = user["email"] if row["status"] != payload.status else row["feito_por"]
         db.execute(
             """
             UPDATE requests

@@ -2,16 +2,10 @@ import { ChevronDown } from 'lucide-react';
 import { useCallback, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Select } from '@/components/ui/select';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { statusLabels } from '@/features/requests/status-labels';
 import { formatDateTime } from '@/lib/utils';
 import type { RequestRecord, RequestStatus } from '@/types/api';
 import { RequestDetails } from './request-details';
-
-const statuses: RequestStatus[] = [
-  'PENDENTE', 'EM_ANDAMENTO', 'JA_EXISTENTE',
-];
 
 const notificationLabels = {
   pendente: 'E-mail pendente',
@@ -125,30 +119,11 @@ export function RequestsTable({
               </td>
               <td role="cell" className="col-span-2 row-start-4 border-t border-line pt-2 lg:border-0 lg:px-3 lg:py-4">
                 <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center lg:flex-col lg:items-start">
-                  {open && onStatusChange && canChangeStatus?.(request) ? (
-                    <Select
-                      value={request.status}
-                      disabled={updating}
-                      aria-label={`Status de ${request.protocolo}`}
-                      onChange={(event) => onStatusChange(request.id, event.target.value as RequestStatus)}
-                    >
-                      {statuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
-                    </Select>
-                  ) : null}
                   {open && !tracking && onStatusChange && request.pode_concluir && (
                     <Button size="sm" variant="outline" disabled={updating}
                       aria-label={`Marcar ${request.protocolo} como feita`}
                       onClick={() => onStatusChange(request.id, 'FEITO')}>
                       Marcar como feita
-                    </Button>
-                  )}
-                  {open && onStatusChange && request.pode_cancelar && (
-                    <Button size="sm" variant="ghost" className="text-error" disabled={updating}
-                      aria-label={`Cancelar solicitação ${request.protocolo}`}
-                      onClick={() => {
-                        if (window.confirm(`Cancelar a solicitação ${request.protocolo}?`)) onStatusChange(request.id, 'CANCELADO');
-                      }}>
-                      Cancelar solicitação
                     </Button>
                   )}
                   {updatingId === request.id && <span role="status" className="text-xs text-muted">Atualizando solicitação…</span>}

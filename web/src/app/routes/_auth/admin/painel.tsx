@@ -46,7 +46,6 @@ function AdminDashboard({ orgs, token }: { orgs: OrgMembership[]; token: string 
   const orgRequests = requests.data?.filter((request) => request.org_id === org.id);
   const indicators = [
     { label: 'Pendentes', value: orgRequests?.filter((request) => request.status === 'PENDENTE').length },
-    { label: 'Em andamento', value: orgRequests?.filter((request) => request.status === 'EM_ANDAMENTO').length },
     { label: 'Concluídas', value: orgRequests?.filter((request) => request.status === 'FEITO').length },
     { label: 'Total recebido', value: orgRequests?.length },
   ];
@@ -92,7 +91,7 @@ function AdminDashboard({ orgs, token }: { orgs: OrgMembership[]; token: string 
           {requests.isLoading && <Spinner label="Carregando indicadores…" />}
           {requests.isError && <p role="alert" className="text-sm text-error">Falha ao carregar os indicadores.</p>}
           {orgRequests && (
-            <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {indicators.map(({ label, value }) => (
                 <div key={label} className="rounded-lg bg-surface-muted p-3">
                   <dt className="text-sm text-muted">{label}</dt>

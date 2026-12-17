@@ -382,46 +382,45 @@ def test_org_admin_with_legacy_gestor_links_keeps_only_administrative_scope(clie
     }
 
 
-def test_author_and_manager_can_cancel_open_requests(client, monkeypatch):
+def test_only_pendente_and_feito_transitions_are_allowed(client, monkeypatch):
     org = _create_catalog(client)
     owner = "solicitante@prefeitura.rio"
     manager = "admin-org@prefeitura.rio"
     assert client.post(f"/admin/orgs/{org[0]}/administradores", json={"email": manager}).status_code == 200
     with _client_as(monkeypatch, owner) as author:
         own, managed = [author.post("/requests", json=_payload(*org)).json() for _ in range(2)]
-        assert own["pode_cancelar"] and not own["pode_concluir"]
-    own_path = f"/requests/{own['id']}/status"
-    with _client_as(monkeypatch, "outra@prefeitura.rio") as other:
-        assert other.patch(own_path, json={"status": "CANCELADO"}).status_code == 403
-    with _client_as(monkeypatch, owner) as author:
-        assert author.patch(own_path, json={"status": "FEITO"}).status_code == 403
-        for _ in range(2):
-            cancelled = author.patch(own_path, json={"status": "CANCELADO"})
-            assert cancelled.status_code == 200
-            assert cancelled.json()["pode_cancelar"] is False
-            assert cancelled.json()["feito_por"] is None
+        assert not own["pode_cancelar"] and not own["pode_concluir"]
+        for status in ("FEITO", "CANCELADO", "EM_ANDAMENTO", "JA_EXISTENTE"):
+            assert author.patch(f"/requests/{own['id']}/status", json={"status": status}).status_code == 403
     with _client_as(monkeypatch, manager) as gestor:
-        assert gestor.patch(f"/requests/{managed['id']}/status", json={"status": "CANCELADO"}).status_code == 200
-    with closing(connect()) as db:
-        assert db.execute("SELECT COUNT(*) FROM request_events WHERE tipo = 'status'").fetchone()[0] == 2
-        assert db.execute("SELECT COUNT(*) FROM request_completion_mail").fetchone()[0] == 0
+        for rejected in ("EM_ANDAMENTO", "JA_EXISTENTE", "CANCELADO"):
+            assert gestor.patch(f"/requests/{managed['id']}/status", json={"status": rejected}).status_code == 422
+        done = gestor.patch(f"/requests/{managed['id']}/status", json={"status": "FEITO"})
+        assert done.status_code == 200
+        assert done.json()["status"] == "FEITO"
+        assert done.json()["pode_concluir"] is False
+        assert done.json()["pode_cancelar"] is False
+        assert gestor.patch(f"/requests/{managed['id']}/status", json={"status": "PENDENTE"}).status_code == 409
+    # Registros legados EM_ANDAMENTO ainda podem ser concluídos como FEITO
+    with closing(connect()) as db, db:
+        db.execute("UPDATE requests SET status = 'EM_ANDAMENTO' WHERE id = ?", (own["id"],))
+    with _client_as(monkeypatch, manager) as gestor:
+        legacy_done = gestor.patch(f"/requests/{own['id']}/status", json={"status": "FEITO"})
+        assert legacy_done.status_code == 200 and legacy_done.json()["status"] == "FEITO"
 
 
-def test_completion_and_cancellation_are_serialized(client):
+def test_concurrent_completion_is_serialized(client):
     org = _create_catalog(client)
     request = client.post("/requests", json=_payload(*org)).json()
     path = f"/requests/{request['id']}/status"
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(lambda status: client.patch(path, json={"status": status}), ("FEITO", "CANCELADO")))
-    assert sorted(result.status_code for result in results) == [200, 409]
-    winner = next(result.json()["status"] for result in results if result.status_code == 200)
-    assert client.patch(path, json={"status": winner}).status_code == 200
+        results = list(pool.map(lambda _: client.patch(path, json={"status": "FEITO"}), range(2)))
+    assert all(result.status_code == 200 for result in results)
+    assert client.patch(path, json={"status": "PENDENTE"}).status_code == 409
     with closing(connect()) as db:
         assert db.execute("SELECT COUNT(*) FROM request_events WHERE tipo = 'status'").fetchone()[0] == 1
         recipients = db.execute("SELECT recipient FROM request_completion_mail ORDER BY recipient").fetchall()
-        assert [row["recipient"] for row in recipients] == (
-            ["admin@prefeitura.rio", "maria@example.com"] if winner == "FEITO" else []
-        )
+        assert [row["recipient"] for row in recipients] == ["admin@prefeitura.rio", "maria@example.com"]
 
 
 def test_saving_observation_after_completion_keeps_mail_queue(client, monkeypatch):

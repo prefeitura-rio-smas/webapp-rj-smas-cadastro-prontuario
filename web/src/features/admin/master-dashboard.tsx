@@ -26,10 +26,6 @@ export function MasterDashboard({ token }: { token: string | null }) {
       value: statusTotals ? (statusTotals.PENDENTE ?? 0) : requests.data?.filter((request) => request.status === 'PENDENTE').length,
     },
     {
-      label: 'Em andamento',
-      value: statusTotals ? (statusTotals.EM_ANDAMENTO ?? 0) : requests.data?.filter((request) => request.status === 'EM_ANDAMENTO').length,
-    },
-    {
       label: 'Concluídas',
       value: statusTotals ? (statusTotals.FEITO ?? 0) : requests.data?.filter((request) => request.status === 'FEITO').length,
     },
@@ -64,7 +60,7 @@ export function MasterDashboard({ token }: { token: string | null }) {
         {requests.isLoading && <Spinner label="Carregando indicadores…" />}
         {requests.isError && <p role="alert" className="text-sm text-error">Falha ao carregar os indicadores da fila.</p>}
         {requests.data && (
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {indicators.map(({ label, value }) => (
               <div key={label} className="rounded-lg bg-surface-muted p-3">
                 <dt className="text-sm text-muted">{label}</dt>

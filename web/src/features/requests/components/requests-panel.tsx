@@ -11,23 +11,19 @@ import { Spinner } from '@/components/ui/spinner';
 import { exportRequestsFile } from '@/features/requests/api/queries';
 import { matchesRequestType, readRequestTypeFilter, type RequestTypeFilter } from '@/features/requests/request-type';
 import { cn, normalizeSearch } from '@/lib/utils';
-import type { RequestStatus } from '@/types/api';
 import { RequestsTable } from './requests-table';
 
-type RequestFilter = 'ALL' | RequestStatus;
+type RequestFilter = 'ALL' | 'PENDENTE' | 'FEITO';
 
 const statusFilters = [
   ['ALL', 'Todos os status'],
   ['PENDENTE', 'Pendentes'],
-  ['EM_ANDAMENTO', 'Em andamento'],
   ['FEITO', 'Concluídas'],
-  ['JA_EXISTENTE', 'Já existentes'],
-  ['CANCELADO', 'Canceladas'],
 ] as const;
 
 const pendingCard = ['PENDENTE', 'Pendentes'] as const;
 const totalCard = ['ALL', 'Total de solicitações'] as const;
-const dashboardCards = [pendingCard, ['EM_ANDAMENTO', 'Em andamento'], ['FEITO', 'Concluídas'], totalCard] as const;
+const dashboardCards = [pendingCard, ['FEITO', 'Concluídas'], totalCard] as const;
 const compactCards = [pendingCard, totalCard];
 
 type RequestsPanelProps = Omit<ComponentProps<typeof RequestsTable>, 'requests'> & {
@@ -82,8 +78,11 @@ export function RequestsPanel({
 
   const counts = useMemo(() => {
     if (!requestsByType) return undefined;
-    const counts = { ALL: requestsByType.length, PENDENTE: 0, EM_ANDAMENTO: 0, FEITO: 0, JA_EXISTENTE: 0, CANCELADO: 0 };
-    for (const request of requestsByType) counts[request.status]++;
+    const counts = { ALL: requestsByType.length, PENDENTE: 0, FEITO: 0 };
+    for (const request of requestsByType) {
+      if (request.status === 'PENDENTE') counts.PENDENTE++;
+      else if (request.status === 'FEITO') counts.FEITO++;
+    }
     return counts;
   }, [requestsByType]);
 
@@ -151,7 +150,7 @@ export function RequestsPanel({
           )}
 
           {summary && (
-            <div className={cn('grid gap-3', summary === 'dashboard' ? 'grid-cols-2 sm:grid-cols-4' : 'sm:grid-cols-2')}>
+            <div className={cn('grid gap-3', summary === 'dashboard' ? 'grid-cols-1 sm:grid-cols-3' : 'sm:grid-cols-2')}>
               {cards.map(([status, label]) => (
                 <button
                   key={status}
