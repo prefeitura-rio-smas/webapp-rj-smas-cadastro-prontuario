@@ -392,48 +392,13 @@ def test_email_login_disabled_by_default(tmp_path, monkeypatch):
         assert auth_client.post("/auth/email", json={"email": "a@prefeitura.rio"}).status_code == 404
 
 
-def test_public_catalog_and_workspace_ticket_auth(tmp_path, monkeypatch):
-    import base64
-    import hashlib
-    import hmac
-    import time
-
-    secret = "segredo-super-forte-ponte-apps-script"
-
-    def make_ticket(payload: dict, key: str = secret) -> str:
-        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        body = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
-        sig = (
-            base64.urlsafe_b64encode(hmac.new(key.encode("utf-8"), body.encode("ascii"), hashlib.sha256).digest())
-            .rstrip(b"=")
-            .decode("ascii")
-        )
-        return f"{body}.{sig}"
-
-    with _make_app_client(
-        tmp_path, monkeypatch, CADASTRO_WORKSPACE_TICKET_SECRET=secret,
-    ) as auth_client:
+def test_public_catalog_and_workspace_ticket_removed(tmp_path, monkeypatch):
+    with _make_app_client(tmp_path, monkeypatch) as auth_client:
         # Catálogo público carrega sem token (para /cadastro abrir direto no formulário)
         assert auth_client.get("/orgs").status_code == 200
-        # Escrita de solicitações continua protegida
+        # Escrita de solicitações continua protegida e rota legada de ticket não existe mais
         assert auth_client.post("/requests", json={}).status_code == 401
-
-        now = int(time.time())
-        bad_sig = make_ticket({"email": "servidora@prefeitura.rio", "exp": now + 60}, key="errado")
-        assert auth_client.post("/auth/workspace-ticket", json={"ticket": bad_sig}).status_code == 401
-
-        expired = make_ticket({"email": "servidora@prefeitura.rio", "exp": now - 10})
-        assert auth_client.post("/auth/workspace-ticket", json={"ticket": expired}).status_code == 401
-
-        gmail = make_ticket({"email": "externo@gmail.com", "exp": now + 60})
-        r_gmail = auth_client.post("/auth/workspace-ticket", json={"ticket": gmail})
-        assert r_gmail.status_code == 403 and r_gmail.json()["detail"] == "dominio nao autorizado"
-
-        valid = make_ticket({"email": "servidora@prefeitura.rio", "exp": now + 60})
-        ok = auth_client.post("/auth/workspace-ticket", json={"ticket": valid})
-        assert ok.status_code == 200
-        me = auth_client.get("/me", headers={"Authorization": f"Bearer {ok.json()['token']}"})
-        assert me.status_code == 200 and me.json()["email"] == "servidora@prefeitura.rio"
+        assert auth_client.post("/auth/workspace-ticket", json={"ticket": "x" * 20}).status_code == 404
 
 
 def test_cached_google_request_caches_certs_by_max_age():
@@ -732,7 +697,8 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch, le
         )
         assert first_user.status_code == 201, first_user.text
         assert first_user.json()["painel_autorizado"] is True
-        assert first_user.json()["must_change_password"] is False
+        assert "must_change_password" not in first_user.json()
+        assert "tem_senha" not in first_user.json()
         with connect() as db:
             row = db.execute("SELECT password_hash, cpf FROM users WHERE email = ?", (emails["3"],)).fetchone()
             assert tuple(row) == (None, None)
@@ -759,10 +725,9 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch, le
         assert "tour pelo painel" not in welcome[0][3]
         first_headers = login("3")
         first_me = api_client.get("/me", headers=first_headers).json()
-        assert first_me["must_change_password"] is False
-        assert first_me["onboarding_completed"] is False
-        assert api_client.post("/me/onboarding", headers=first_headers).status_code == 204
-        assert api_client.get("/me", headers=first_headers).json()["onboarding_completed"] is True
+        assert "must_change_password" not in first_me
+        assert "onboarding_completed" not in first_me
+        assert api_client.post("/me/onboarding", headers=first_headers).status_code == 404
 
         # Master desativa (revoga sessão) e depois exclui o usuário
         deactivated = api_client.patch(

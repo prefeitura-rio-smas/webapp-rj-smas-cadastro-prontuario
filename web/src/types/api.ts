@@ -33,7 +33,6 @@ export interface Me {
   perfil?: Profile;
   orgaos_administrados?: OrgMembership[];
   pode_solicitar_para_qualquer_orgao?: boolean;
-  onboarding_completed?: boolean;
   orgs: OrgMembership[];
 }
 

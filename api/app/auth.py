@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import base64
 import hashlib
-import hmac
-import json
 import logging
 import re
 import secrets
@@ -133,43 +130,6 @@ def verify_google_credential(credential: str) -> dict[str, Any]:
         _validate_email(email)
     info["email"] = email
     return info
-
-
-def verify_workspace_ticket(ticket: str) -> dict[str, Any]:
-    """Valida ticket curto assinado com HMAC-SHA256 pela ponte Apps Script no Workspace."""
-    settings = get_settings()
-    if not settings.workspace_ticket_secret:
-        raise HTTPException(status_code=404, detail="ticket workspace desabilitado")
-    if len(ticket) > _MAX_TOKEN_LENGTH or ticket.count(".") != 1:
-        raise HTTPException(status_code=401, detail="ticket invalido")
-    payload_b64, sig_b64 = ticket.split(".", 1)
-    expected = (
-        base64.urlsafe_b64encode(
-            hmac.new(
-                settings.workspace_ticket_secret.encode("utf-8"),
-                payload_b64.encode("ascii"),
-                hashlib.sha256,
-            ).digest()
-        )
-        .rstrip(b"=")
-        .decode("ascii")
-    )
-    if not hmac.compare_digest(sig_b64.rstrip("="), expected):
-        raise HTTPException(status_code=401, detail="ticket invalido")
-    try:
-        padded = payload_b64 + "=" * ((4 - len(payload_b64) % 4) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=401, detail="ticket invalido") from exc
-    if not isinstance(payload, dict):
-        raise HTTPException(status_code=401, detail="ticket invalido")
-    exp = payload.get("exp")
-    now = int(time.time())
-    if not isinstance(exp, int) or isinstance(exp, bool) or exp < now or exp > now + 300:
-        raise HTTPException(status_code=401, detail="ticket expirado")
-    email = _validate_email(payload.get("email"))
-    name = payload.get("name") if isinstance(payload.get("name"), str) else None
-    return {"email": email, "name": name}
 
 
 def _hash_token(token: str) -> str:
@@ -317,24 +277,12 @@ def get_current_user(
         "orgaos_administrados": administered,
         "pode_solicitar_para_qualquer_orgao": True,
         "perfil": effective_profile(db_role, administrates=bool(administered), manages=False),
-        "onboarding_completed": bool(user["onboarding_completed"]) if "onboarding_completed" in user.keys() else True,
     }
 
 
 def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="acesso restrito ao administrador")
-    return user
-
-
-def require_gestor(
-    org_id: int,
-    user: dict[str, Any] = Depends(get_current_user),
-) -> dict[str, Any]:
-    if user["role"] == "admin":
-        return user
-    if not any(org["id"] == org_id for org in user["orgs"]):
-        raise HTTPException(status_code=403, detail="acesso restrito ao gestor do orgao")
     return user
 
 
@@ -361,8 +309,8 @@ def request_org_ids(user: dict[str, Any]) -> set[int]:
 
 
 def can_access_request(user: dict[str, Any], request_row: dict[str, Any]) -> bool:
-    if user["role"] == "admin":
-        return True
-    if user["pode_solicitar_para_qualquer_orgao"] and request_row["created_by_email"] == user["email"]:
-        return True
-    return request_row["org_id"] in request_org_ids(user)
+    return (
+        user["role"] == "admin"
+        or request_row["created_by_email"] == user["email"]
+        or request_row["org_id"] in request_org_ids(user)
+    )

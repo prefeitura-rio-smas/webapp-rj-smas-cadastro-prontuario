@@ -16,8 +16,6 @@ import {
 } from '@/features/admin/api/queries';
 import { useAuth } from '@/features/auth/auth-provider';
 import {
-  useAdminProfessionalTypes,
-  useAdminUnits,
   useCreateProfessionalType,
   useCreateUnit,
   useUpdateProfessionalType,
@@ -47,8 +45,6 @@ function AdminOrgDetailPage() {
   const orgId = Number(rawOrgId);
   const { token, me } = useAuth();
   const detail = useAdminOrg(token, orgId);
-  const units = useAdminUnits(token, orgId);
-  const types = useAdminProfessionalTypes(token, orgId);
 
   const updateOrg = useUpdateOrg(token, orgId);
   const createUnit = useCreateUnit(token, orgId);
@@ -67,10 +63,12 @@ function AdminOrgDetailPage() {
   if (!detail.data) return null;
 
   const org = detail.data.org;
+  const units = detail.data.units;
+  const types = detail.data.professional_types;
   const isMaster = me?.role === 'admin';
   const counts: Partial<Record<AdminOrgTab, number>> = {
-    unidades: units.data?.filter((unit) => unit.ativo).length,
-    profissoes: types.data?.filter((type) => type.ativo).length,
+    unidades: units.filter((unit) => unit.ativo).length,
+    profissoes: types.filter((type) => type.ativo).length,
   };
   const tabs = orgSections.filter(({ masterOnly }) => isMaster || !masterOnly);
   const tab = tabs.find((item) => item.id === secao)?.id ?? 'unidades';
@@ -109,13 +107,11 @@ function AdminOrgDetailPage() {
         ))}
       </div>
 
-      {tab === 'unidades' && units.isError && <p role="alert" className="text-sm text-error">Falha ao carregar as unidades.</p>}
-      {tab === 'unidades' && (!units.isError || units.data) ? (
+      {tab === 'unidades' ? (
         <CatalogSection
           title="Unidades"
           description="Lista usada no formulário deste órgão."
-          items={units.data ?? []}
-          isLoading={units.isLoading}
+          items={units}
           emptyMessage="Nenhuma unidade cadastrada."
           searchPlaceholder="Buscar unidade…"
           addLabel="Nova unidade"
@@ -129,13 +125,11 @@ function AdminOrgDetailPage() {
         />
       ) : null}
 
-      {tab === 'profissoes' && types.isError && <p role="alert" className="text-sm text-error">Falha ao carregar os tipos de profissional.</p>}
-      {tab === 'profissoes' && (!types.isError || types.data) ? (
+      {tab === 'profissoes' ? (
         <CatalogSection
           title="Tipos de profissional (profissões)"
           description="Profissões exibidas no formulário deste órgão."
-          items={types.data ?? []}
-          isLoading={types.isLoading}
+          items={types}
           emptyMessage="Nenhuma profissão cadastrada."
           searchPlaceholder="Buscar profissão…"
           addLabel="Nova profissão"

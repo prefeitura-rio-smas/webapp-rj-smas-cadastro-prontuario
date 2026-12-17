@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { statusLabels } from '@/features/requests/status-labels';
+import { formatDateTime } from '@/lib/utils';
 import type { RequestRecord, RequestStatus } from '@/types/api';
 import { RequestDetails } from './request-details';
 
@@ -105,7 +106,7 @@ export function RequestsTable({
               <td role="cell" className="col-start-1 row-start-1 wrap-anywhere lg:px-3 lg:py-4">
                 <span className="font-semibold text-brand">{request.protocolo}</span>
                 {tracking && (
-                  <p className="text-xs text-muted">{formatDate(request.created_at)}</p>
+                  <p className="text-xs text-muted">{formatDateTime(request.created_at)}</p>
                 )}
               </td>
               <td role="cell" className="col-span-2 row-start-2 wrap-anywhere lg:px-3 lg:py-4">
@@ -187,11 +188,4 @@ export function RequestsTable({
     </table>
     </>
   );
-}
-
-const dateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
 }

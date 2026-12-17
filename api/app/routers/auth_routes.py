@@ -12,7 +12,6 @@ from ..auth import (
     google_panel_user,
     revoke_session,
     verify_google_credential,
-    verify_workspace_ticket,
 )
 from ..config import get_settings
 from ..db import get_db
@@ -69,24 +68,6 @@ def login_email(body: EmailLogin, connection: sqlite3.Connection = Depends(get_d
     if not user["ativo"]:
         raise HTTPException(status_code=403, detail="usuario inativo")
     token, ttl = create_session(connection, user["id"], verified=False)
-    return SessionOut(token=token, expires_in=ttl, email=user["email"])
-
-
-class WorkspaceTicketLogin(BaseModel):
-    ticket: str = Field(min_length=10, max_length=4096)
-
-
-@router.post("/workspace-ticket", response_model=SessionOut)
-def login_workspace_ticket(
-    body: WorkspaceTicketLogin,
-    connection: sqlite3.Connection = Depends(get_db),
-) -> SessionOut:
-    """Troca um ticket curto assinado pela ponte Apps Script (@prefeitura.rio) por sessão SQLite."""
-    info = verify_workspace_ticket(body.ticket)
-    user = _ensure_user(connection, info["email"], info.get("name"))
-    if not user["ativo"]:
-        raise HTTPException(status_code=403, detail="usuario inativo")
-    token, ttl = create_session(connection, user["id"], verified=True)
     return SessionOut(token=token, expires_in=ttl, email=user["email"])
 
 

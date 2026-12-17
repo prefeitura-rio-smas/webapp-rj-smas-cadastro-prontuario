@@ -95,6 +95,117 @@ def _claim(db: sqlite3.Connection, now: int) -> sqlite3.Row | None:
         return item
 
 
+def _render_email_html(
+    *,
+    header_title: str,
+    headline: str,
+    intro_html: str,
+    callout_title: str,
+    callout_text: str,
+    summary_title: str,
+    rows: list[tuple[str, str, bool]],
+    badge: str | None = None,
+    cta: tuple[str, str] | None = None,
+    footer_note: str | None = None,
+) -> str:
+    badge_html = (
+        f'<p style="margin:0 0 16px;">'
+        f'<span style="display:inline-block;padding:6px 12px;border-radius:999px;background-color:#dcf5e7;'
+        f'border:1px solid #83c9a0;color:#166534;font-size:12px;font-weight:700;">'
+        f'&#10003;&nbsp; {html.escape(badge, quote=True)}</span></p>'
+        if badge
+        else ""
+    )
+    rows_html = "".join(
+        f'<tr><td style="padding:4px 0;color:#53647b;width:36%;">{html.escape(label, quote=True)}</td>'
+        f'<td style="padding:4px 0;{"font-weight:700;color:#193257;" if highlight else "color:#142239;"}">'
+        f'{html.escape(value, quote=True)}</td></tr>'
+        for label, value, highlight in rows
+    )
+    cta_html = (
+        f'<p style="margin:22px 0 0;"><a href="{html.escape(cta[1], quote=True)}" '
+        f'style="display:inline-block;padding:12px 20px;border-radius:10px;background-color:#193257;'
+        f'color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;">'
+        f'{html.escape(cta[0], quote=True)}</a></p>'
+        if cta
+        else ""
+    )
+    footer_note_html = (
+        f'<p style="margin:0 0 6px;font-size:12px;line-height:1.5;color:#53647b;">'
+        f'{html.escape(footer_note, quote=True)}</p>'
+        if footer_note
+        else ""
+    )
+    return f"""<!doctype html>
+<html lang="pt-BR">
+  <body style="margin:0;padding:24px 12px;background-color:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#142239;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f4f6f9;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background-color:#ffffff;border:1px solid #d7e0eb;border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="background-color:#193257;background-image:linear-gradient(135deg,#193257,#122541);padding:24px 28px;color:#ffffff;">
+                <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#cfe2ff;">
+                  SMAS · Prefeitura do Rio
+                </p>
+                <h1 style="margin:0;font-size:20px;line-height:1.25;font-weight:700;color:#ffffff;">
+                  {html.escape(header_title, quote=True)}
+                </h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:28px;">
+                {badge_html}
+                <h2 style="margin:0 0 10px;font-size:22px;line-height:1.25;color:#193257;">
+                  {html.escape(headline, quote=True)}
+                </h2>
+                <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#334155;">
+                  {intro_html}
+                </p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;background-color:#e9f0f8;border-left:4px solid #193257;border-radius:10px;">
+                  <tr>
+                    <td style="padding:16px 18px;">
+                      <p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#193257;">
+                        {html.escape(callout_title, quote=True)}
+                      </p>
+                      <p style="margin:0;font-size:14px;line-height:1.55;color:#1e3a5f;">
+                        {html.escape(callout_text, quote=True)}
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #d7e0eb;border-radius:12px;">
+                  <tr>
+                    <td style="padding:16px 18px;">
+                      <p style="margin:0 0 12px;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#53647b;">
+                        {html.escape(summary_title, quote=True)}
+                      </p>
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:1.5;">
+                        {rows_html}
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+                {cta_html}
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 28px 22px;border-top:1px solid #e2e8f0;background-color:#fbfcfe;">
+                {footer_note_html}
+                <p style="margin:0;font-size:11px;color:#78879b;">
+                  Cadastro Prontuário Social · SMAS / Gerência de Dados e Sistemas · Mensagem automática
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+"""
+
+
 def _compose_content(item: sqlite3.Row) -> tuple[str, str, str]:
     protocolo = item["protocolo"]
     nome = (item["nome_social"] or item["nome_completo"]).strip()
@@ -154,114 +265,23 @@ def _compose_content(item: sqlite3.Row) -> tuple[str, str, str]:
         "Cadastro Prontuário Social.\n\n"
         "Cadastro Prontuário Social · SMAS / Prefeitura do Rio\n"
     )
-
-    e_protocolo = html.escape(protocolo, quote=True)
-    e_nome = html.escape(nome, quote=True)
-    e_email = html.escape(profissional_email, quote=True)
-    e_org = html.escape(org_nome, quote=True)
-    e_unit = html.escape(unit_nome, quote=True)
-    e_badge = html.escape(badge, quote=True)
-    e_headline = html.escape(headline, quote=True)
-    e_intro = html.escape(intro, quote=True)
-    e_greeting = html.escape(greeting, quote=True)
-    e_next_title = html.escape(next_step_title, quote=True)
-    e_next_text = html.escape(next_step_text, quote=True)
-
-    html_body = f"""<!doctype html>
-<html lang="pt-BR">
-  <body style="margin:0;padding:24px 12px;background-color:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#142239;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f4f6f9;">
-      <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background-color:#ffffff;border:1px solid #d7e0eb;border-radius:16px;overflow:hidden;">
-            <tr>
-              <td style="background-color:#193257;background-image:linear-gradient(135deg,#193257,#122541);padding:24px 28px;color:#ffffff;">
-                <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#cfe2ff;">
-                  SMAS · Prefeitura do Rio
-                </p>
-                <h1 style="margin:0;font-size:20px;line-height:1.25;font-weight:700;color:#ffffff;">
-                  Prontuário Carioca de Proteção Social
-                </h1>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:28px;">
-                <p style="margin:0 0 16px;">
-                  <span style="display:inline-block;padding:6px 12px;border-radius:999px;background-color:#dcf5e7;border:1px solid #83c9a0;color:#166534;font-size:12px;font-weight:700;">
-                    &#10003;&nbsp; {e_badge}
-                  </span>
-                </p>
-                <h2 style="margin:0 0 10px;font-size:22px;line-height:1.25;color:#193257;">
-                  {e_headline}
-                </h2>
-                <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#334155;">
-                  <strong style="color:#142239;">{e_greeting}</strong><br />
-                  {e_intro}
-                </p>
-
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;background-color:#e9f0f8;border-left:4px solid #193257;border-radius:10px;">
-                  <tr>
-                    <td style="padding:16px 18px;">
-                      <p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#193257;">
-                        {e_next_title}
-                      </p>
-                      <p style="margin:0;font-size:14px;line-height:1.55;color:#1e3a5f;">
-                        {e_next_text}
-                      </p>
-                    </td>
-                  </tr>
-                </table>
-
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #d7e0eb;border-radius:12px;">
-                  <tr>
-                    <td style="padding:16px 18px;">
-                      <p style="margin:0 0 12px;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#53647b;">
-                        Resumo da solicitação
-                      </p>
-                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:1.5;">
-                        <tr>
-                          <td style="padding:4px 0;color:#53647b;width:36%;">Protocolo</td>
-                          <td style="padding:4px 0;font-weight:700;color:#193257;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">{e_protocolo}</td>
-                        </tr>
-                        <tr>
-                          <td style="padding:4px 0;color:#53647b;">Profissional</td>
-                          <td style="padding:4px 0;font-weight:600;color:#142239;">{e_nome}</td>
-                        </tr>
-                        <tr>
-                          <td style="padding:4px 0;color:#53647b;">E-mail da conta</td>
-                          <td style="padding:4px 0;color:#142239;">{e_email}</td>
-                        </tr>
-                        <tr>
-                          <td style="padding:4px 0;color:#53647b;">Órgão</td>
-                          <td style="padding:4px 0;color:#142239;">{e_org}</td>
-                        </tr>
-                        <tr>
-                          <td style="padding:4px 0;color:#53647b;">Unidade</td>
-                          <td style="padding:4px 0;color:#142239;">{e_unit}</td>
-                        </tr>
-                      </table>
-                    </td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:16px 28px 22px;border-top:1px solid #e2e8f0;background-color:#fbfcfe;">
-                <p style="margin:0 0 6px;font-size:12px;line-height:1.5;color:#53647b;">
-                  Em caso de dúvidas sobre o acesso, procure o administrador do seu órgão ou acompanhe pelo portal Cadastro Prontuário Social.
-                </p>
-                <p style="margin:0;font-size:11px;color:#78879b;">
-                  Cadastro Prontuário Social · SMAS / Gerência de Dados e Sistemas · Mensagem automática
-                </p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>
-"""
+    html_body = _render_email_html(
+        header_title="Prontuário Carioca de Proteção Social",
+        badge=badge,
+        headline=headline,
+        intro_html=f'<strong style="color:#142239;">{html.escape(greeting, quote=True)}</strong><br />{html.escape(intro, quote=True)}',
+        callout_title=next_step_title,
+        callout_text=next_step_text,
+        summary_title="Resumo da solicitação",
+        rows=[
+            ("Protocolo", protocolo, True),
+            ("Profissional", nome, False),
+            ("E-mail da conta", profissional_email, False),
+            ("Órgão", org_nome, False),
+            ("Unidade", unit_nome, False),
+        ],
+        footer_note="Em caso de dúvidas sobre o acesso, procure o administrador do seu órgão ou acompanhe pelo portal Cadastro Prontuário Social.",
+    )
     return subject, text_body, html_body
 
 
@@ -304,101 +324,19 @@ def _compose_welcome_content(settings: Settings, item: sqlite3.Row) -> tuple[str
         f"Primeiro acesso:\n{sign_in_hint}\n\n"
         "Cadastro Prontuário Social · SMAS / Prefeitura do Rio\n"
     )
-
-    e_nome = html.escape(nome, quote=True)
-    e_email = html.escape(recipient, quote=True)
-    e_perfil = html.escape(perfil_label, quote=True)
-    e_org = html.escape(org_nome, quote=True)
-    e_url = html.escape(panel_url, quote=True)
-    e_hint = html.escape(sign_in_hint, quote=True)
-    org_row_html = (
-        f'<tr><td style="padding:4px 0;color:#53647b;">Órgão vinculado</td>'
-        f'<td style="padding:4px 0;color:#142239;">{e_org}</td></tr>'
-        if org_nome
-        else ""
+    rows = [("E-mail de login", recipient, False), ("Perfil", perfil_label, True)]
+    if org_nome:
+        rows.append(("Órgão vinculado", org_nome, False))
+    html_body = _render_email_html(
+        header_title="Cadastro Prontuário Social — Painel",
+        headline=f"Bem-vindo(a), {nome}!",
+        intro_html="Sua conta de acesso ao painel administrativo do <strong>Cadastro Prontuário Social</strong> foi criada.",
+        callout_title="Instruções de primeiro acesso",
+        callout_text=sign_in_hint,
+        summary_title="Dados da conta",
+        rows=rows,
+        cta=("Acessar o painel", panel_url),
     )
-
-    html_body = f"""<!doctype html>
-<html lang="pt-BR">
-  <body style="margin:0;padding:24px 12px;background-color:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#142239;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f4f6f9;">
-      <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background-color:#ffffff;border:1px solid #d7e0eb;border-radius:16px;overflow:hidden;">
-            <tr>
-              <td style="background-color:#193257;background-image:linear-gradient(135deg,#193257,#122541);padding:24px 28px;color:#ffffff;">
-                <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#cfe2ff;">
-                  SMAS · Prefeitura do Rio
-                </p>
-                <h1 style="margin:0;font-size:20px;line-height:1.25;font-weight:700;color:#ffffff;">
-                  Cadastro Prontuário Social — Painel
-                </h1>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:28px;">
-                <h2 style="margin:0 0 10px;font-size:22px;line-height:1.25;color:#193257;">
-                  Bem-vindo(a), {e_nome}!
-                </h2>
-                <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#334155;">
-                  Sua conta de acesso ao painel administrativo do <strong>Cadastro Prontuário Social</strong> foi criada.
-                </p>
-
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;background-color:#e9f0f8;border-left:4px solid #193257;border-radius:10px;">
-                  <tr>
-                    <td style="padding:16px 18px;">
-                      <p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#193257;">
-                        Instruções de primeiro acesso
-                      </p>
-                      <p style="margin:0;font-size:14px;line-height:1.55;color:#1e3a5f;">
-                        {e_hint}
-                      </p>
-                    </td>
-                  </tr>
-                </table>
-
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;background-color:#f8fafc;border:1px solid #d7e0eb;border-radius:12px;">
-                  <tr>
-                    <td style="padding:16px 18px;">
-                      <p style="margin:0 0 12px;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#53647b;">
-                        Dados da conta
-                      </p>
-                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:1.5;">
-                        <tr>
-                          <td style="padding:4px 0;color:#53647b;width:36%;">E-mail de login</td>
-                          <td style="padding:4px 0;font-weight:600;color:#142239;">{e_email}</td>
-                        </tr>
-                        <tr>
-                          <td style="padding:4px 0;color:#53647b;">Perfil</td>
-                          <td style="padding:4px 0;font-weight:600;color:#193257;">{e_perfil}</td>
-                        </tr>
-                        {org_row_html}
-                      </table>
-                    </td>
-                  </tr>
-                </table>
-
-                <p style="margin:0;">
-                  <a href="{e_url}" style="display:inline-block;padding:12px 20px;border-radius:10px;background-color:#193257;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;">
-                    Acessar o painel
-                  </a>
-                </p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:16px 28px 22px;border-top:1px solid #e2e8f0;background-color:#fbfcfe;">
-                <p style="margin:0;font-size:11px;color:#78879b;">
-                  Cadastro Prontuário Social · SMAS / Gerência de Dados e Sistemas · Mensagem automática
-                </p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>
-"""
     return subject, text_body, html_body
 
 
@@ -606,6 +544,14 @@ def _claim_welcome(db: sqlite3.Connection, now: int) -> sqlite3.Row | None:
         return item
 
 
+def _resolve_retry(status: str, attempts: int) -> tuple[str, int]:
+    if status != "pending":
+        return status, 0
+    if attempts < len(RETRY_DELAYS):
+        return "pending", int(time.time()) + RETRY_DELAYS[attempts]
+    return "review", 0
+
+
 def send_next_welcome(settings: Settings) -> bool:
     now = int(time.time())
     with closing(connect()) as db:
@@ -614,16 +560,10 @@ def send_next_welcome(settings: Settings) -> bool:
             return False
         subject, text_body, html_body = _compose_welcome_content(settings, item)
         try:
-            status = _deliver(settings, item["recipient"], subject, text_body, html_body)
+            raw_status = _deliver(settings, item["recipient"], subject, text_body, html_body)
         except ValueError:
-            status = "review"
-        next_attempt = 0
-        if status == "pending":
-            retries = item["attempts"]
-            if retries < len(RETRY_DELAYS):
-                next_attempt = int(time.time()) + RETRY_DELAYS[retries]
-            else:
-                status = "review"
+            raw_status = "review"
+        status, next_attempt = _resolve_retry(raw_status, item["attempts"])
         with db:
             db.execute(
                 """UPDATE user_welcome_mail SET status = ?, available_at = ?, claimed_at = NULL
@@ -642,19 +582,10 @@ def send_next(settings: Settings) -> bool:
         if item is None:
             return send_next_welcome(settings)
         try:
-            if settings.mail_webhook_url:
-                status = _webhook_result(settings, item)
-            else:
-                status = _smtp_result(settings, item)
+            raw_status = _webhook_result(settings, item) if settings.mail_webhook_url else _smtp_result(settings, item)
         except ValueError:
-            status = "review"
-        next_attempt = 0
-        if status == "pending":
-            retries = item["attempts"]
-            if retries < len(RETRY_DELAYS):
-                next_attempt = int(time.time()) + RETRY_DELAYS[retries]
-            else:
-                status = "review"
+            raw_status = "review"
+        status, next_attempt = _resolve_retry(raw_status, item["attempts"])
         with db:
             db.execute(
                 """UPDATE request_completion_mail SET status = ?, available_at = ?, claimed_at = NULL

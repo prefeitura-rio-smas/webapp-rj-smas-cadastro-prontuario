@@ -10,7 +10,7 @@ import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { exportRequestsFile } from '@/features/requests/api/queries';
 import { matchesRequestType, readRequestTypeFilter, type RequestTypeFilter } from '@/features/requests/request-type';
-import { cn } from '@/lib/utils';
+import { cn, normalizeSearch } from '@/lib/utils';
 import type { RequestStatus } from '@/types/api';
 import { RequestsTable } from './requests-table';
 
@@ -88,7 +88,7 @@ export function RequestsPanel({
   }, [requestsByType]);
 
   const filteredRequests = useMemo(() => {
-    const normalized = requestQuery.trim().toLocaleLowerCase('pt-BR');
+    const normalized = normalizeSearch(requestQuery);
     return (requestsByType ?? []).filter((request) => {
       if (statusFilter !== 'ALL' && request.status !== statusFilter) return false;
       const createdDay = request.created_at ? request.created_at.slice(0, 10) : '';
@@ -96,7 +96,7 @@ export function RequestsPanel({
       if (untilDate && (!createdDay || createdDay > untilDate)) return false;
       if (!normalized) return true;
       return [request.protocolo, request.nome_completo, request.email, request.unit_nome]
-        .some((value) => value.toLocaleLowerCase('pt-BR').includes(normalized));
+        .some((value) => normalizeSearch(value).includes(normalized));
     });
   }, [requestsByType, statusFilter, requestQuery, sinceDate, untilDate]);
 

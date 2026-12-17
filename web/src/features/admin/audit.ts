@@ -1,4 +1,5 @@
 import { statusLabels } from '@/features/requests/status-labels';
+import { formatDateTime } from '@/lib/utils';
 import type { AuditEventRecord, RequestStatus } from '@/types/api';
 
 export const auditEventTypes = {
@@ -9,14 +10,8 @@ export const auditEventTypes = {
 
 export type AuditField = [label: string, value: string | null];
 
-const dateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
-
 export function formatAuditDate(value: string) {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return value.split('-').reverse().join('/');
-  }
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
+  return formatDateTime(value, 'medium');
 }
 
 export function auditStatusLabel(value: string | null) {

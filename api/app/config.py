@@ -23,7 +23,6 @@ class Settings:
     db_path: str
     google_client_id: str
     email_login: bool
-    workspace_ticket_secret: str
     cors_origins: tuple[str, ...]
     noauth: bool
     dev_email: str
@@ -77,7 +76,6 @@ def get_settings() -> Settings:
         db_path=os.getenv("CADASTRO_DB", "./data/cadastro.sqlite"),
         google_client_id=os.getenv("CADASTRO_GOOGLE_CLIENT_ID", "").strip(),
         email_login=os.getenv("CADASTRO_EMAIL_LOGIN", "0") == "1",
-        workspace_ticket_secret=os.getenv("CADASTRO_WORKSPACE_TICKET_SECRET", "").strip(),
         cors_origins=_cors_origins(),
         noauth=os.getenv("CADASTRO_NOAUTH", "0") == "1",
         dev_email=os.getenv("CADASTRO_DEV_EMAIL", "dev@prefeitura.rio").strip().lower(),

@@ -4,7 +4,7 @@ import type { Me } from '@/types/api';
 
 interface ProfileDestination {
   to: '/admin' | '/admin/usuarios' | '/admin/solicitacoes' | '/admin/auditoria' | '/minhas-solicitacoes';
-  sections?: ('/admin/orgaos/$orgId' | '/gestor/orgaos/$orgId' | '/gestor/solicitacoes')[];
+  sections?: '/admin/orgaos/$orgId'[];
   label: string;
   icon: LucideIcon;
 }
@@ -34,7 +34,6 @@ export function profileNavigation({ role, perfil }: Me) {
   if (master || orgAdmin) {
     destinations.push({
       to: '/admin/solicitacoes',
-      sections: ['/gestor/solicitacoes', '/gestor/orgaos/$orgId'],
       label: 'Solicitações',
       icon: ClipboardList,
     });
