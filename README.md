@@ -81,6 +81,12 @@ O `.env.example` da API habilita `CADASTRO_EMAIL_LOGIN=1` para testar o formulá
 
 Em pushes para `main` ou `staging`, o CI executa os checks de Web, API e Gitleaks antes de publicar em staging. O smoke test verifica a saúde da API, as rotas do app e os arquivos da PWA após a publicação. [Workflow de CI](.github/workflows/ci.yml) · [Workflow de staging](.github/workflows/deploy-staging.yml)
 
+Para restringir staging pelo Cloudflare Access, proteja `smas.enzostana.space` e `api-cadastro-pcps.enzostana.space` em todos os caminhos. Permita apenas `gdados.smas@prefeitura.rio` e `enzosa1601@gmail.com` na política de acesso humano. Configure a validação do JWT do Access no túnel e mantenha o login e os perfis Google da aplicação. [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) · [Validação no túnel](https://developers.cloudflare.com/tunnel/reference/origin-parameters/#access)
+
+Antes de ativar a política, cadastre um token de serviço na política **Service Auth** da aplicação e grave `CF_ACCESS_CLIENT_ID` e `CF_ACCESS_CLIENT_SECRET` nos segredos do ambiente `staging` do GitHub. Defina `STAGING_ACCESS_REQUIRED=1` nesse ambiente e valide o smoke com o token. [Tokens de serviço do Cloudflare](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
+
+Os backups locais e de pré-deploy exigem destinatários age. Instale o binário e configure a chave pública em `/etc/cadastro/backup-age.pub` ou em `CADASTRO_BACKUP_AGE_PUBKEY_FILE` no arquivo de backup do ambiente. Guarde a chave privada no cofre da equipe. A política da `main` deve exigir PR revisado e os checks `web`, `api` e `secrets`.
+
 Produção roda em uma VPS separada. O deploy é disparado manualmente na `main` e exige que o mesmo commit tenha passado no CI e no smoke test de staging. O backup incremental é executado diariamente às 02h no horário de Brasília. [Workflow de produção](.github/workflows/deploy-production.yml) · [Instalação e validação de produção](deploy/production.md)
 
 ## Referências

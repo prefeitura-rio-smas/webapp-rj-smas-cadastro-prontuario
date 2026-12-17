@@ -52,6 +52,9 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          CF_ACCESS_REQUIRED: ${{ vars.STAGING_ACCESS_REQUIRED }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           missing=0
           for name in STAGING_URL VPS_HOST VPS_PORT VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
@@ -60,6 +63,18 @@ jobs:
               missing=1
             fi
           done
+          if [[ "$CF_ACCESS_REQUIRED" == 1 || -n "$CF_ACCESS_CLIENT_ID" || -n "$CF_ACCESS_CLIENT_SECRET" ]]; then
+            if [[ "$STAGING_URL" != https://* ]]; then
+              echo "::error::Cloudflare Access exige uma URL HTTPS para o smoke de staging."
+              missing=1
+            fi
+            for name in CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET; do
+              if [[ -z "${!name}" ]]; then
+                echo "::error::Configuração de Cloudflare Access ausente: $name"
+                missing=1
+              fi
+            done
+          fi
           exit "$missing"
 
   deploy:
@@ -97,18 +112,30 @@ jobs:
       - name: Verificar API, links de cadastro/painel e arquivos PWA
         env:
           BASE_URL: ${{ vars.STAGING_URL || 'https://smas.enzostana.space' }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           BASE_URL="${BASE_URL%/}"
-          curl -fsS --max-time 20 "$BASE_URL/api/health" | jq -e '.status == "ok"'
-          curl -fsS --max-time 20 "$BASE_URL/api/orgs" | jq -e 'type == "array"'
+          access_headers=()
+          if [[ -n "$CF_ACCESS_CLIENT_ID" && -n "$CF_ACCESS_CLIENT_SECRET" ]]; then
+            access_headers=(
+              -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID"
+              -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"
+            )
+          fi
+          get() {
+            curl -fsS --max-time 20 "${access_headers[@]}" "$@"
+          }
+          get "$BASE_URL/api/health" | jq -e '.status == "ok"'
+          get "$BASE_URL/api/orgs" | jq -e 'type == "array"'
           for path in / /painel /cadastro /solicitar /minhas-solicitacoes /admin /gestor; do
-            code=$(curl -fsS --max-time 20 -o /dev/null -w "%{http_code}" "$BASE_URL$path")
+            code=$(get -o /dev/null -w "%{http_code}" "$BASE_URL$path")
             echo "$path -> $code"
             test "$code" = "200"
           done
-          manifest=$(curl -fsS --max-time 20 "$BASE_URL/manifest.webmanifest")
+          manifest=$(get "$BASE_URL/manifest.webmanifest")
           jq -e '(.name | type == "string") and (.short_name == "Cadastro PCSS") and (.icons | type == "array")' <<< "$manifest"
-          worker_type=$(curl -fsS --max-time 20 -o /dev/null -w "%{content_type}" "$BASE_URL/sw.js")
+          worker_type=$(get -o /dev/null -w "%{content_type}" "$BASE_URL/sw.js")
           case "$worker_type" in
             application/javascript*|text/javascript*) ;;
             *) echo "::error::Content-Type inesperado para /sw.js: $worker_type"; exit 1 ;;

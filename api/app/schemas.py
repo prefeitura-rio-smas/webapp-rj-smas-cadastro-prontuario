@@ -5,7 +5,7 @@ from datetime import date
 from math import isfinite
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, TypeAdapter, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, PositiveInt, TypeAdapter, field_validator, model_validator
 
 from .forms import ACCOUNT_TYPES
 
@@ -350,6 +350,16 @@ class StatusUpdate(BaseModel):
     obs: str | None = Field(default=None, max_length=2000)
     feito_por: str | None = Field(default=None, max_length=200)
     email_enviado: str | None = Field(default=None, max_length=50)
+
+
+class RequestExportSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_ids: list[PositiveInt] = Field(max_length=5000)
+    org_id: PositiveInt | None = None
+    status: RequestStatus | None = None
+    since: str | None = None
+    until: str | None = None
 
 
 class OrgCreate(BaseModel):

@@ -41,6 +41,7 @@ type RequestsPanelProps = Omit<ComponentProps<typeof RequestsTable>, 'requests'>
     value?: RequestTypeFilter;
     onChange: (value: RequestTypeFilter | undefined) => void;
   };
+  orgId?: number;
   orgFilter?: ReactNode;
   loadedLimit?: number;
   children?: ReactNode;
@@ -54,6 +55,7 @@ export function RequestsPanel({
   error,
   summary,
   typeFilter,
+  orgId,
   orgFilter,
   loadedLimit,
   children,
@@ -66,6 +68,7 @@ export function RequestsPanel({
   const [untilDate, setUntilDate] = useState('');
   const [exporting, setExporting] = useState<'csv' | 'json' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const exportDisabled = loading || error !== null || requests === undefined || exporting !== null;
   const typeSelectId = useId();
   const searchId = useId();
   const sinceId = useId();
@@ -103,6 +106,8 @@ export function RequestsPanel({
     try {
       await exportRequestsFile(tableProps.token ?? null, {
         format,
+        requestIds: filteredRequests.map((request) => request.id),
+        orgId,
         status: statusFilter === 'ALL' ? undefined : statusFilter,
         since: sinceDate || undefined,
         until: untilDate ? `${untilDate}T23:59:59Z` : undefined,
@@ -178,11 +183,11 @@ export function RequestsPanel({
           </div>
           {tableProps.token && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" size="sm" disabled={exporting !== null} onClick={() => void handleExport('csv')}>
+              <Button type="button" variant="outline" size="sm" disabled={exportDisabled} onClick={() => void handleExport('csv')}>
                 <Download className="size-4" aria-hidden="true" />
                 {exporting === 'csv' ? 'Exportando…' : 'Exportar CSV'}
               </Button>
-              <Button type="button" variant="outline" size="sm" disabled={exporting !== null} onClick={() => void handleExport('json')}>
+              <Button type="button" variant="outline" size="sm" disabled={exportDisabled} onClick={() => void handleExport('json')}>
                 <Download className="size-4" aria-hidden="true" />
                 {exporting === 'json' ? 'Exportando…' : 'Exportar JSON'}
               </Button>

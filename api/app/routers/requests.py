@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from ..auth import can_access_request, get_current_user, request_org_ids, require_admin, user_can_administer_org
 from ..completion_mail import enqueue_completion_mail
 from ..db import get_db
-from ..schemas import RequestCreate, RequestEventOut, RequestOut, StatusUpdate
+from ..schemas import RequestCreate, RequestEventOut, RequestExportSelection, RequestOut, StatusUpdate
 from ..forms import validate_submission
 
 router = APIRouter(tags=["requests"])
@@ -45,6 +45,7 @@ LEFT JOIN form_versions v ON v.id = a.version_id
 
 _OPEN_STATUSES = {"PENDENTE", "EM_ANDAMENTO"}
 _VALID_STATUSES = {"PENDENTE", "EM_ANDAMENTO", "FEITO", "JA_EXISTENTE", "CANCELADO"}
+_ANONYMIZED_EMAIL = "anonimizado@lgpd.local"
 
 _EXPORT_COLUMNS: tuple[tuple[str, str], ...] = (
     ("protocolo", "Protocolo"),
@@ -298,11 +299,35 @@ def export_requests(
     user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ) -> Response:
+    return _export_requests(db, user, export_format, org_id=org_id, status=status, since=since, until=until)
+
+
+@router.post("/requests/export")
+def export_selected_requests(
+    selection: RequestExportSelection,
+    export_format: Literal["csv", "json"] = Query(default="csv", alias="format"),
+    user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+) -> Response:
+    return _export_requests(
+        db, user, export_format, org_id=selection.org_id, status=selection.status,
+        since=selection.since, until=selection.until, request_ids=selection.request_ids,
+    )
+
+
+def _export_requests(
+    db, user: dict, export_format: str, *, org_id: int | None, status: str | None,
+    since: str | None, until: str | None, request_ids: list[int] | None = None,
+) -> Response:
     scope = _build_requests_scope(user, org_id=org_id, status=status, since=since, until=until)
     if scope is None:
         records: list[RequestOut] = []
     else:
         where_sql, params = scope
+        if request_ids is not None:
+            where_sql = f"{where_sql} AND" if where_sql else " WHERE"
+            where_sql += " r.id IN (SELECT value FROM json_each(?))"
+            params.append(json.dumps(request_ids))
         rows = db.execute(
             f"{_SELECT}{where_sql} ORDER BY r.created_at DESC, r.id DESC",
             params,
@@ -453,7 +478,7 @@ def update_request_status(
                 request_id,
             ),
         )
-        if payload.status == "FEITO" and row["status"] != "FEITO":
+        if payload.status == "FEITO" and row["status"] != "FEITO" and row["email"] != _ANONYMIZED_EMAIL:
             enqueue_completion_mail(db, row)
         db.execute(
             """
@@ -479,6 +504,19 @@ def update_request_status(
     return _fetch(db, request_id, user)
 
 
+def _event_status_only(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    status = data.get("status") if isinstance(data, dict) else None
+    if isinstance(status, str) and status in _VALID_STATUSES:
+        return json.dumps({"status": status})
+    return None
+
+
 @router.post("/requests/{request_id}/anonymize", response_model=RequestOut)
 def anonymize_request(
     request_id: int,
@@ -491,12 +529,18 @@ def anonymize_request(
         row = db.execute("SELECT id, status FROM requests WHERE id = ?", (request_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="solicitacao nao encontrada")
+        # A notificação já reservada pode estar em trânsito fora da transação do SQLite.
+        if db.execute(
+            "SELECT 1 FROM request_completion_mail WHERE request_id = ? AND status = 'sending' LIMIT 1",
+            (request_id,),
+        ).fetchone():
+            raise HTTPException(status_code=409, detail="Há um envio em andamento. Tente anonimizar novamente após o envio.")
         db.execute(
             """
             UPDATE requests
             SET nome_completo = '[ANONIMIZADO]',
                 nome_social = NULL,
-                email = 'anonimizado@lgpd.local',
+                email = ?,
                 cpf = NULL,
                 data_nascimento = NULL,
                 matricula = NULL,
@@ -513,16 +557,23 @@ def anonymize_request(
                 nome_responsavel_preenchimento = NULL,
                 email_institucional_responsavel = NULL,
                 obs = NULL,
+                feito_por = NULL,
                 email_enviado = NULL,
+                created_by_email = '',
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
             WHERE id = ?
             """,
-            (request_id,),
+            (_ANONYMIZED_EMAIL, request_id),
         )
         db.execute("DELETE FROM request_form_answers WHERE request_id = ?", (request_id,))
-        db.execute(
-            "DELETE FROM request_completion_mail WHERE request_id = ? AND status = 'pending'",
+        db.execute("DELETE FROM request_completion_mail WHERE request_id = ?", (request_id,))
+        history = db.execute(
+            "SELECT id, antes, depois FROM request_events WHERE request_id = ? AND tipo <> 'lgpd_anonymize'",
             (request_id,),
+        ).fetchall()
+        db.executemany(
+            "UPDATE request_events SET actor_email = NULL, antes = ?, depois = ? WHERE id = ?",
+            [(_event_status_only(event["antes"]), _event_status_only(event["depois"]), event["id"]) for event in history],
         )
         db.execute(
             """

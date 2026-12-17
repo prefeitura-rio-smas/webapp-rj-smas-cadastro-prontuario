@@ -43,6 +43,7 @@ function GestorOrgDetailPage() {
       <RequestsPanel
         {...actions}
         key={orgId}
+        orgId={orgId}
         title={org?.nome ?? `Órgão #${orgId}`}
         listTitle="Solicitações do órgão"
         requests={orgRequests}

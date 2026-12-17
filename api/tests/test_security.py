@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextlib import closing
+
 import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -41,9 +43,11 @@ def _make_app_client(tmp_path, monkeypatch, **env_overrides):
     return TestClient(create_app())
 
 
-def test_startup_blocks_noauth_in_production(tmp_path, monkeypatch):
-    with pytest.raises(RuntimeError, match="nao e permitido em producao"):
-        _make_app_client(tmp_path, monkeypatch, CADASTRO_ENV="production", CADASTRO_NOAUTH="1")
+@pytest.mark.parametrize("env", ["prod", "production"])
+@pytest.mark.parametrize("flag", ["CADASTRO_NOAUTH", "CADASTRO_EMAIL_LOGIN"])
+def test_startup_blocks_insecure_login_modes_in_production(tmp_path, monkeypatch, env, flag):
+    with pytest.raises(RuntimeError, match=f"{flag}=1 nao e permitido em producao"):
+        _make_app_client(tmp_path, monkeypatch, CADASTRO_ENV=env, **{flag: "1"})
 
 
 def test_startup_requires_google_client_id_when_auth_enabled(tmp_path, monkeypatch):
@@ -192,6 +196,9 @@ def test_google_panel_requires_master_authorization(tmp_path, monkeypatch, legac
         org = auth_client.post("/admin/orgs", json={"nome": "Secretaria Teste", "slug": "teste"}, headers=master)
         assert org.status_code == 201, org.text
         org_id = org.json()["id"]
+        details = auth_client.get(f"/admin/orgs/{org_id}", headers=master)
+        assert details.status_code == 200, details.text
+        assert details.json()["org"] == org.json()
 
         gestor_route = f"/admin/orgs/{org_id}/gestores"
         gestor = auth_client.post(gestor_route, json={"email": emails["2"]}, headers=master)
@@ -756,6 +763,15 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch, le
         assert audit.json()[0]["export_format"] == "csv"
         assert audit.json()[0]["record_count"] >= 1
 
+        with closing(connect()) as db, db:
+            db.execute(
+                "INSERT INTO request_completion_mail (request_id, recipient, status) VALUES (?, ?, 'sending')",
+                (rid, "eventos@prefeitura.rio"),
+            )
+        assert api_client.post(f"/requests/{rid}/anonymize", headers=master_headers).status_code == 409
+        with closing(connect()) as db, db:
+            db.execute("UPDATE request_completion_mail SET status = 'accepted' WHERE request_id = ?", (rid,))
+
         # Anonimização LGPD (Master) remove PII e preserva protocolo
         anon = api_client.post(f"/requests/{rid}/anonymize", headers=master_headers)
         assert anon.status_code == 200, anon.text
@@ -763,8 +779,18 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch, le
         assert anon.json()["email"] == "anonimizado@lgpd.local"
         assert anon.json()["cpf"] is None
         assert anon.json()["obs"] is None
+        assert anon.json()["created_by_email"] == ""
+        assert anon.json()["feito_por"] is None
         anon_events = api_client.get(f"/requests/{rid}/events", headers=master_headers).json()
         assert any(ev["tipo"] == "lgpd_anonymize" for ev in anon_events)
+        assert "eventos@prefeitura.rio" not in str(anon_events)
+        assert "Teste Eventos" not in str(anon_events)
+        assert "Verificando dados" not in str(anon_events)
+        assert any(ev["tipo"] == "status" and '"EM_ANDAMENTO"' in ev["depois"] for ev in anon_events)
+        concluded = api_client.patch(f"/requests/{rid}/status", json={"status": "FEITO"}, headers=master_headers)
+        assert concluded.status_code == 200, concluded.text
+        with closing(connect()) as db:
+            assert db.execute("SELECT 1 FROM request_completion_mail WHERE request_id = ?", (rid,)).fetchone() is None
 
         # Auditoria global de eventos (Master)
         global_events = api_client.get("/admin/audit/events?tipo=lgpd_anonymize", headers=master_headers)

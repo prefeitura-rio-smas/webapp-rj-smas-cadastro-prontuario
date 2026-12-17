@@ -35,11 +35,14 @@ export RCLONE_CONFIG="${CADASTRO_BACKUP_RCLONE_CONFIG:-/etc/cadastro/rclone.conf
 RESTIC_REPOSITORY="${CADASTRO_BACKUP_RESTIC_REPOSITORY:-}"
 RESTIC_PASSWORD_FILE="${CADASTRO_BACKUP_RESTIC_PASSWORD_FILE:-}"
 LOCAL_KEEP="${CADASTRO_BACKUP_LOCAL_KEEP:-28}"
-REQUIRE_ENCRYPTION="${CADASTRO_BACKUP_REQUIRE_ENCRYPTION:-1}"
 
 if [[ ! "$LOCAL_KEEP" =~ ^[1-9][0-9]*$ ]]; then
   echo "ERRO: CADASTRO_BACKUP_LOCAL_KEEP deve ser um inteiro positivo." >&2
   exit 2
+fi
+if [[ ! -s "$AGE_PUBKEY_FILE" ]] || ! command -v age >/dev/null 2>&1; then
+  echo "ERRO: backup local exige o binario age e os destinatarios em $AGE_PUBKEY_FILE." >&2
+  exit 1
 fi
 
 umask 077
@@ -57,14 +60,17 @@ if [[ ! -f "$DB_FILE" ]]; then
 fi
 
 TMP_DIR="$(mktemp -d "/tmp/cadastro-backup-$ENV_NAME.XXXXXX")"
+LOCAL_TEMP=""
 cleanup() {
+  if [[ -n "$LOCAL_TEMP" ]]; then
+    rm -f -- "$LOCAL_TEMP"
+  fi
   rm -rf "$TMP_DIR"
 }
 trap cleanup EXIT
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RAW_SNAPSHOT="$TMP_DIR/cadastro-$ENV_NAME-$STAMP.sqlite"
-GZ_SNAPSHOT="$RAW_SNAPSHOT.gz"
 
 echo "==> Gerando snapshot consistente de $DB_FILE"
 python3 - "$DB_FILE" "$RAW_SNAPSHOT" <<'PY'
@@ -94,35 +100,11 @@ finally:
     check.close()
 PY
 
-gzip -9 -c "$RAW_SNAPSHOT" > "$GZ_SNAPSHOT"
-chmod 600 "$GZ_SNAPSHOT"
-
-FINAL_NAME=""
-IS_ENCRYPTED=0
-
-if [[ -f "$AGE_PUBKEY_FILE" ]]; then
-  if ! command -v age >/dev/null 2>&1; then
-    echo "ERRO: $AGE_PUBKEY_FILE existe, mas o binario 'age' nao esta instalado." >&2
-    exit 1
-  fi
-  PUBKEY="$(grep -E '^age1[0-9a-z]+$' "$AGE_PUBKEY_FILE" | head -n 1 || true)"
-  if [[ -z "$PUBKEY" ]]; then
-    echo "ERRO: nenhuma chave publica 'age1...' valida encontrada em $AGE_PUBKEY_FILE" >&2
-    exit 1
-  fi
-  FINAL_NAME="cadastro-$ENV_NAME-$STAMP.sqlite.gz.age"
-  age -r "$PUBKEY" -o "$BACKUP_ROOT/$FINAL_NAME" "$GZ_SNAPSHOT"
-  IS_ENCRYPTED=1
-else
-  if [[ "$ENV_NAME" == staging && -z "$RESTIC_REPOSITORY" && -n "$RCLONE_REMOTE" && "$REQUIRE_ENCRYPTION" == "1" ]]; then
-    echo "ERRO: envio offsite exige criptografia. Crie $AGE_PUBKEY_FILE ou defina CADASTRO_BACKUP_AGE_PUBKEY_FILE." >&2
-    exit 1
-  fi
-  FINAL_NAME="cadastro-$ENV_NAME-$STAMP.sqlite.gz"
-  cp "$GZ_SNAPSHOT" "$BACKUP_ROOT/$FINAL_NAME"
-fi
-
-chmod 600 "$BACKUP_ROOT/$FINAL_NAME"
+FINAL_NAME="cadastro-$ENV_NAME-$STAMP.sqlite.gz.age"
+LOCAL_TEMP="$(mktemp "$BACKUP_ROOT/.cadastro-$ENV_NAME.XXXXXX")"
+gzip -9 -c "$RAW_SNAPSHOT" | age -R "$AGE_PUBKEY_FILE" > "$LOCAL_TEMP"
+mv -T -- "$LOCAL_TEMP" "$BACKUP_ROOT/$FINAL_NAME"
+LOCAL_TEMP=""
 echo "==> Backup local gravado em $BACKUP_ROOT/$FINAL_NAME"
 
 # Retencao local
@@ -148,10 +130,6 @@ if [[ "$ENV_NAME" == prod || -n "$RESTIC_REPOSITORY" ]]; then
     backup --stdin --stdin-filename cadastro.sqlite --tag "cadastro-$ENV_NAME" < "$RAW_SNAPSHOT"
   echo "==> Envio Restic concluido"
 elif [[ -n "$RCLONE_REMOTE" ]]; then
-  if [[ "$IS_ENCRYPTED" -ne 1 && "$REQUIRE_ENCRYPTION" == "1" ]]; then
-    echo "ERRO: bloqueado envio offsite sem criptografia." >&2
-    exit 1
-  fi
   if ! command -v rclone >/dev/null 2>&1; then
     echo "ERRO: CADASTRO_BACKUP_RCLONE_REMOTE definido, mas 'rclone' nao esta instalado." >&2
     exit 1

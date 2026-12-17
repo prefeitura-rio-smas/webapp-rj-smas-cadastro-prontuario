@@ -52,6 +52,7 @@ function AdminRequestsPage() {
     <RequestsPanel
       title={orgId === undefined ? (isMaster ? 'Fila global de solicitações' : 'Solicitações') : `Solicitações de ${orgNames.get(orgId)}`}
       listTitle="Fila de solicitações"
+      orgId={orgId}
       requests={scopedRequests}
       loading={requests.isLoading}
       error={requests.error}
@@ -77,6 +78,8 @@ function AdminRequestsPage() {
       )}
       {...tableProps}
       onAnonymize={isMaster ? (id) => anonymize.mutate(id) : undefined}
-    />
+    >
+      {anonymize.error && <p role="alert" className="text-sm text-error">{anonymize.error.message}</p>}
+    </RequestsPanel>
   );
 }

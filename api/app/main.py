@@ -231,6 +231,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 def _validate_security_settings() -> None:
     settings = get_settings()
+    is_production = settings.env in {"prod", "production"}
     if settings.smtp_security not in {"auto", "starttls", "ssl", "none"}:
         raise RuntimeError("CADASTRO_SMTP_SECURITY deve ser auto, starttls, ssl ou none")
     if bool(settings.smtp_user) != bool(settings.smtp_password):
@@ -250,13 +251,15 @@ def _validate_security_settings() -> None:
     if settings.mail_webhook_url and not (
         settings.mail_webhook_url.startswith("https://")
         or (
-            settings.env not in {"prod", "production"}
+            not is_production
             and settings.mail_webhook_url.startswith(("http://127.0.0.1", "http://localhost"))
         )
     ):
         raise RuntimeError("CADASTRO_MAIL_WEBHOOK_URL deve usar HTTPS")
+    if is_production and settings.email_login:
+        raise RuntimeError("CADASTRO_EMAIL_LOGIN=1 nao e permitido em producao")
     if settings.noauth:
-        if settings.env in {"prod", "production"}:
+        if is_production:
             raise RuntimeError("CADASTRO_NOAUTH=1 nao e permitido em producao")
         logger.warning("CADASTRO_NOAUTH=1 ativo; autenticacao desabilitada (somente dev/testes)")
     elif not settings.google_client_id and not settings.email_login:

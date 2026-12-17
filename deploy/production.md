@@ -41,7 +41,9 @@ O deploy prepara Web e API em um diretório próprio para cada tentativa. Após 
 troca de `current`, falhas no reinício ou no smoke local reativam a versão
 anterior e verificam sua saúde. O rollback troca o código e conserva o SQLite
 compartilhado, por isso novas migrações precisam permitir a reativação da versão
-anterior. O deploy guarda até 14 cópias locais do banco feitas antes da troca.
+anterior. O deploy guarda até 14 cópias locais criptografadas do banco feitas
+antes da troca. Configure o age e a chave pública na VPS antes de publicar uma
+nova versão com o banco já criado.
 
 ## Repositório Restic
 

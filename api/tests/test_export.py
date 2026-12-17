@@ -104,7 +104,7 @@ def test_export_csv_sanitizes_formulas_and_enforces_rbac(tmp_path, monkeypatch):
         org1, u1, p1 = _setup_org_catalog(client, nome="Secretaria A", sigla="SECA", headers=master_headers)
         org2, u2, p2 = _setup_org_catalog(client, nome="Secretaria B", sigla="SECB", headers=master_headers)
 
-        _create_request(
+        maria_request = _create_request(
             client,
             org_id=org1,
             unit_id=u1,
@@ -113,7 +113,7 @@ def test_export_csv_sanitizes_formulas_and_enforces_rbac(tmp_path, monkeypatch):
             obs="=CMD|' /C calc'!A0",
             headers=master_headers,
         )
-        _create_request(
+        joao_request = _create_request(
             client,
             org_id=org2,
             unit_id=u2,
@@ -155,6 +155,24 @@ def test_export_csv_sanitizes_formulas_and_enforces_rbac(tmp_path, monkeypatch):
         outside_scope = client.get(f"/requests/export?format=json&org_id={org2}", headers=org_admin_headers)
         assert outside_scope.status_code == 200
         assert outside_scope.json() == []
+
+        selected = client.post(
+            "/requests/export?format=csv",
+            json={"request_ids": [maria_request["id"]], "org_id": org1},
+            headers=master_headers,
+        )
+        assert selected.status_code == 200
+        assert list(csv.DictReader(io.StringIO(selected.content.decode("utf-8-sig")))) == [maria]
+        selected_json = client.post(
+            "/requests/export?format=json",
+            json={"request_ids": [maria_request["id"], joao_request["id"]]},
+            headers=org_admin_headers,
+        )
+        assert selected_json.status_code == 200
+        assert [item["id"] for item in selected_json.json()] == [maria_request["id"]]
+        empty_selection = client.post("/requests/export?format=json", json={"request_ids": []}, headers=master_headers)
+        assert empty_selection.status_code == 200
+        assert empty_selection.json() == []
 
 
 def test_cors_preflight_allows_configured_origin_and_blocks_unknown_origin(tmp_path, monkeypatch):

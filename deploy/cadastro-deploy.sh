@@ -97,10 +97,30 @@ if [[ -L "$CURRENT_LINK" ]]; then
 fi
 
 # Backup consistente do SQLite imediatamente antes da troca de release.
-if [[ -f "$DB_FILE" ]]; then
-  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-  BACKUP_FILE="$(mktemp --suffix=.sqlite "$BACKUP_DIR/$ENV_NAME-$STAMP-$SHA.XXXXXX")"
-  if ! python3 - "$DB_FILE" "$BACKUP_FILE" <<'PY'
+backup_before_deploy() (
+  local backup_env age_recipients stamp temporary backup_file
+  local -a old_backups
+  backup_env=/etc/cadastro/backup.env
+  if [[ "$ENV_NAME" == prod ]]; then
+    backup_env=/etc/cadastro/backup-prod.env
+  fi
+  backup_env="${CADASTRO_BACKUP_ENV:-$backup_env}"
+  if [[ -f "$backup_env" ]]; then
+    # shellcheck disable=SC1090
+    source "$backup_env"
+  fi
+  age_recipients="${CADASTRO_BACKUP_AGE_PUBKEY_FILE:-/etc/cadastro/backup-age.pub}"
+  if [[ ! -s "$age_recipients" ]] || ! command -v age >/dev/null 2>&1; then
+    echo "ERRO: backup de pre-deploy exige o binario age e os destinatarios em $age_recipients." >&2
+    exit 1
+  fi
+  umask 077
+  temporary="$(mktemp -d /tmp/cadastro-pre-deploy.XXXXXX)"
+  backup_file=""
+  trap 'rm -rf -- "$temporary"; if [[ -n "$backup_file" ]]; then rm -f -- "$backup_file"; fi' EXIT
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  backup_file="$(mktemp "$BACKUP_DIR/.cadastro-$ENV_NAME.XXXXXX")"
+  python3 - "$DB_FILE" "$temporary/cadastro.sqlite" <<'PY'
 import sqlite3, sys
 from contextlib import closing
 from pathlib import Path
@@ -109,15 +129,18 @@ with closing(sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True))
     with closing(sqlite3.connect(sys.argv[2])) as dst:
         src.backup(dst)
 PY
-  then
-    rm -f "$BACKUP_FILE"
-    exit 1
-  fi
+  gzip -c "$temporary/cadastro.sqlite" | age -R "$age_recipients" > "$backup_file"
+  mv -T -- "$backup_file" "$BACKUP_DIR/$ENV_NAME-$stamp-$SHA.${backup_file##*.}.sqlite.gz.age"
+  backup_file=""
   # shellcheck disable=SC2012
-  mapfile -t OLD_BACKUPS < <(ls -1t "$BACKUP_DIR/$ENV_NAME"-*.sqlite | tail -n +15)
-  for backup in "${OLD_BACKUPS[@]}"; do
+  mapfile -t old_backups < <(ls -1t "$BACKUP_DIR/$ENV_NAME"-*.sqlite.gz.age | tail -n +15)
+  for backup in "${old_backups[@]}"; do
     rm -f -- "$backup"
   done
+)
+
+if [[ -f "$DB_FILE" ]]; then
+  backup_before_deploy
 fi
 
 activate_release() {

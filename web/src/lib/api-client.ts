@@ -19,6 +19,15 @@ type RequestOptions = {
   signal?: AbortSignal;
 };
 
+const unauthorizedListeners = new Set<(token: string) => void>();
+
+export function subscribeToUnauthorized(listener: (token: string) => void) {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
@@ -63,6 +72,9 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   const data = text ? parseJson(text) : null;
 
   if (!response.ok) {
+    if (response.status === 401 && options.token) {
+      for (const listener of unauthorizedListeners) listener(options.token);
+    }
     throw new ApiError(response.status, extractDetail(data, `Falha na requisição (HTTP ${response.status}).`));
   }
 

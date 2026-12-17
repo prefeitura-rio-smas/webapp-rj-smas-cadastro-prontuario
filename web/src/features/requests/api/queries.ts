@@ -96,16 +96,29 @@ export function useRequestStatusActions(token: string | null) {
 
 export async function exportRequestsFile(
   token: string | null,
-  options: { format: 'csv' | 'json'; orgId?: number; status?: RequestStatus; since?: string; until?: string },
+  options: {
+    format: 'csv' | 'json';
+    requestIds: number[];
+    orgId?: number;
+    status?: RequestStatus;
+    since?: string;
+    until?: string;
+  },
 ) {
   const params = new URLSearchParams({ format: options.format });
-  if (options.orgId) params.set('org_id', String(options.orgId));
-  if (options.status) params.set('status', options.status);
-  if (options.since) params.set('since', options.since);
-  if (options.until) params.set('until', options.until);
-
   const response = await fetch(`${env.apiUrl}/requests/export?${params.toString()}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({
+      request_ids: options.requestIds,
+      org_id: options.orgId,
+      status: options.status,
+      since: options.since,
+      until: options.until,
+    }),
   });
   if (!response.ok) {
     throw new Error('Não foi possível exportar as solicitações.');

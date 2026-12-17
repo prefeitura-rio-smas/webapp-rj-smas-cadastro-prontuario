@@ -912,10 +912,10 @@ def test_mail_webhook_settings_validation(monkeypatch):
     from app.config import get_settings
     from app.main import _validate_security_settings
 
-    monkeypatch.setenv("CADASTRO_NOAUTH", "1")
     monkeypatch.setenv("CADASTRO_ENV", "production")
     monkeypatch.setenv("CADASTRO_NOAUTH", "0")
-    monkeypatch.setenv("CADASTRO_EMAIL_LOGIN", "1")
+    monkeypatch.setenv("CADASTRO_EMAIL_LOGIN", "0")
+    monkeypatch.setenv("CADASTRO_GOOGLE_CLIENT_ID", "test-client")
     monkeypatch.setenv("CADASTRO_MAIL_WEBHOOK_URL", "https://script.google.com/macros/s/demo/exec")
     monkeypatch.delenv("CADASTRO_MAIL_WEBHOOK_SECRET", raising=False)
     get_settings.cache_clear()

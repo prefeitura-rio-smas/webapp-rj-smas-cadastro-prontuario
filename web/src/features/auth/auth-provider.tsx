@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { cancelOneTap, initializeGoogleSignIn, isOneTapConfigured, renderGoogleButton, signOutGoogle } from '@/features/auth/one-tap';
-import { ApiError, apiFetch } from '@/lib/api-client';
+import { ApiError, apiFetch, subscribeToUnauthorized } from '@/lib/api-client';
 import type { Me } from '@/types/api';
 
 const STORAGE_KEY = 'cadastro.session';
@@ -121,7 +121,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
-    if (meError instanceof ApiError && (meError.status === 401 || meError.status === 403)) clearSession();
+    if (!token) return;
+    return subscribeToUnauthorized((requestToken) => {
+      if (requestToken !== token) return;
+      const storedSession = loadSession();
+      if (storedSession && storedSession.token !== requestToken) {
+        setSession(storedSession);
+        return;
+      }
+      clearSession();
+      setError('Sua sessão foi encerrada. Entre novamente.');
+    });
+  }, [token, clearSession]);
+
+  useEffect(() => {
+    if (meError instanceof ApiError && meError.status === 403) clearSession();
   }, [meError, clearSession]);
 
   const exchangeWorkspaceTicket = useCallback(async (ticket: string) => {
