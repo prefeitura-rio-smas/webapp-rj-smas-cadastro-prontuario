@@ -180,3 +180,221 @@ CREATE TABLE IF NOT EXISTS form_optional_versions (
   version_id INTEGER PRIMARY KEY REFERENCES form_versions(id) ON DELETE CASCADE,
   hidden_fields TEXT NOT NULL
 );
+
+-- Revisoes historicas. Preserve os bytes entre marcadores para manter os checksums.
+-- migration: 0001_sheet_sync_queue
+-- Migra a fila sheet_sync para suportar claim atômico, backoff e status intermediários.
+
+CREATE TABLE sheet_sync_new (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  request_id INTEGER REFERENCES requests(id) ON DELETE CASCADE,
+  action TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'sending', 'done', 'error', 'skipped')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  available_at INTEGER NOT NULL DEFAULT 0,
+  claimed_at INTEGER,
+  last_error TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+INSERT INTO sheet_sync_new (
+  id, org_id, request_id, action, status, attempts, last_error, created_at, updated_at
+)
+SELECT
+  id, org_id, request_id, action, status, attempts, last_error, created_at, updated_at
+FROM sheet_sync;
+
+DROP TABLE sheet_sync;
+ALTER TABLE sheet_sync_new RENAME TO sheet_sync;
+
+CREATE INDEX IF NOT EXISTS idx_sheet_sync_status ON sheet_sync(status);
+CREATE INDEX IF NOT EXISTS idx_sheet_sync_queue ON sheet_sync(status, available_at, id);
+CREATE INDEX IF NOT EXISTS idx_sheet_sync_org ON sheet_sync(org_id, status);
+-- migration: 0002_readonly_views
+-- Views somente leitura para consulta operacional, gerencial (sem PII) e resumo por órgão.
+
+DROP VIEW IF EXISTS v_requests_consulta;
+CREATE VIEW v_requests_consulta AS
+SELECT
+  r.id,
+  r.protocolo,
+  r.status,
+  r.created_at,
+  r.updated_at,
+  r.carimbo_data_hora,
+  r.org_id,
+  o.slug AS org_slug,
+  o.nome AS org_nome,
+  o.sigla AS org_sigla,
+  r.unit_id,
+  u.nome AS unit_nome,
+  r.professional_type_id,
+  p.nome AS professional_type_nome,
+  r.tipo_conta,
+  r.tipo_solicitacao,
+  r.nome_completo,
+  r.nome_social,
+  r.email,
+  r.cpf,
+  r.data_nascimento,
+  r.matricula,
+  r.cargo,
+  r.funcao_efetiva,
+  r.telefone,
+  r.cbo,
+  r.inscricao_orgao_classe,
+  r.sexo_biologico,
+  r.identidade_genero,
+  r.responsavel_unidade_nome,
+  r.responsavel_email,
+  r.responsavel_preenchimento,
+  r.nome_responsavel_preenchimento,
+  r.email_institucional_responsavel,
+  r.declaracao_consentimento,
+  r.obs,
+  r.feito_por,
+  r.email_enviado,
+  r.created_by_email,
+  a.version_id AS form_version_id,
+  a.answers AS form_answers,
+  v.questions AS form_questions,
+  (
+    SELECT CASE MAX(CASE m.status WHEN 'review' THEN 3 WHEN 'accepted' THEN 1 ELSE 2 END)
+      WHEN 3 THEN 'verificar'
+      WHEN 2 THEN 'pendente'
+      WHEN 1 THEN 'aceita'
+    END
+    FROM request_completion_mail m
+    WHERE m.request_id = r.id
+  ) AS notificacao_conclusao,
+  (
+    SELECT COUNT(*)
+    FROM request_events e
+    WHERE e.request_id = r.id
+  ) AS total_eventos
+FROM requests r
+JOIN orgs o ON o.id = r.org_id
+JOIN units u ON u.id = r.unit_id
+JOIN professional_types p ON p.id = r.professional_type_id
+LEFT JOIN request_form_answers a ON a.request_id = r.id
+LEFT JOIN form_versions v ON v.id = a.version_id;
+
+DROP VIEW IF EXISTS v_requests_consulta_sem_pii;
+CREATE VIEW v_requests_consulta_sem_pii AS
+SELECT
+  id,
+  protocolo,
+  status,
+  created_at,
+  updated_at,
+  org_id,
+  org_slug,
+  org_nome,
+  org_sigla,
+  unit_id,
+  unit_nome,
+  professional_type_id,
+  professional_type_nome,
+  tipo_conta,
+  tipo_solicitacao,
+  cargo,
+  funcao_efetiva,
+  cbo,
+  feito_por,
+  notificacao_conclusao,
+  total_eventos
+FROM v_requests_consulta;
+
+DROP VIEW IF EXISTS v_org_summary;
+CREATE VIEW v_org_summary AS
+SELECT
+  o.id AS org_id,
+  o.slug AS org_slug,
+  o.nome AS org_nome,
+  o.sigla AS org_sigla,
+  o.ativo AS org_ativo,
+  COUNT(r.id) AS total_solicitacoes,
+  SUM(CASE WHEN r.status = 'PENDENTE' THEN 1 ELSE 0 END) AS pendentes,
+  SUM(CASE WHEN r.status = 'EM_ANDAMENTO' THEN 1 ELSE 0 END) AS em_andamento,
+  SUM(CASE WHEN r.status = 'FEITO' THEN 1 ELSE 0 END) AS feitas,
+  SUM(CASE WHEN r.status = 'JA_EXISTENTE' THEN 1 ELSE 0 END) AS ja_existentes,
+  SUM(CASE WHEN r.status = 'CANCELADO' THEN 1 ELSE 0 END) AS canceladas,
+  MAX(r.created_at) AS ultima_solicitacao_em
+FROM orgs o
+LEFT JOIN requests r ON r.org_id = o.id
+GROUP BY o.id, o.slug, o.nome, o.sigla, o.ativo;
+-- migration: 0003_requests_query_indexes
+-- Índices compostos para listagem, filtros por órgão/status e exportação acima de 1.000 cadastros.
+
+CREATE INDEX IF NOT EXISTS idx_requests_created_order
+  ON requests(created_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_requests_org_created_order
+  ON requests(org_id, created_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_requests_status_created_order
+  ON requests(status, created_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_requests_org_status_created_order
+  ON requests(org_id, status, created_at DESC, id DESC);
+-- migration: 0004_drop_sheet_sync
+-- Remove a fila legada de sincronização com Google Sheets.
+-- Mantém 0001..0003 intactas para preservar a validação de checksum em bancos já migrados.
+
+DROP TABLE IF EXISTS sheet_sync;
+-- migration: 0005_user_passwords
+-- Suporte a senha criptografada (scrypt) para login com e-mail e senha no painel.
+ALTER TABLE users ADD COLUMN password_hash TEXT;
+-- migration: 0006_lgpd_audit
+-- Trilha de auditoria LGPD para exportações de solicitações (CSV/JSON).
+CREATE TABLE IF NOT EXISTS export_audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_email TEXT NOT NULL,
+  export_format TEXT NOT NULL CHECK (export_format IN ('csv', 'json')),
+  org_id INTEGER,
+  status_filter TEXT,
+  since_filter TEXT,
+  until_filter TEXT,
+  record_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_export_audit_created ON export_audit_logs(created_at DESC);
+-- migration: 0007_first_access_and_tour
+-- Suporte a CPF, troca obrigatória de senha no primeiro login e tour de boas-vindas.
+ALTER TABLE users ADD COLUMN cpf TEXT;
+ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN onboarding_completed INTEGER NOT NULL DEFAULT 1;
+-- migration: 0008_user_welcome_mail
+-- Fila persistente de e-mails de boas-vindas para novos usuários do painel.
+CREATE TABLE IF NOT EXISTS user_welcome_mail (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient TEXT NOT NULL,
+  nome TEXT,
+  perfil TEXT NOT NULL,
+  org_nome TEXT,
+  uses_cpf_temp_password INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sending', 'accepted', 'review')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  available_at INTEGER NOT NULL DEFAULT 0,
+  claimed_at INTEGER,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_welcome_mail_pending ON user_welcome_mail(status, available_at);
+-- migration: 0009_panel_authorization
+ALTER TABLE users ADD COLUMN painel_autorizado INTEGER NOT NULL DEFAULT 0 CHECK (painel_autorizado IN (0, 1));
+
+-- Preserva as autorizações concedidas quando o Master definia uma senha.
+UPDATE users SET painel_autorizado = 1 WHERE password_hash IS NOT NULL;
+
+-- As sessões antigas não identificam o método de entrada.
+DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE password_hash IS NOT NULL);
+-- migration: 0010_corrige_sigla_semesqv
+UPDATE orgs
+SET sigla = 'SEMESQV'
+WHERE slug = 'semesqv' AND sigla = 'SMESQV';

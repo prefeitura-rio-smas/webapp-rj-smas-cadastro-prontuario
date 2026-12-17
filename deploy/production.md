@@ -27,8 +27,9 @@ O proxy HTTPS encaminha o tráfego para `127.0.0.1:3107`. Mantenha acesso restri
 à equipe e ao runner do smoke durante a validação.
 
 Dispare **Deploy production** na `main` após o CI e o smoke de staging.
-No primeiro boot o FastAPI cria `/var/lib/cadastro/prod/cadastro.sqlite` e
-aplica as migrações. Antes de cadastrar órgãos ou autenticar usuários, confira o
+No primeiro boot o FastAPI cria `/var/lib/cadastro/prod/cadastro.sqlite` a partir
+de `db/schema.sql`. Em bancos existentes ou restaurados, o mesmo arquivo fornece
+as revisões pendentes. Antes de cadastrar órgãos ou autenticar usuários, confira o
 schema em `/api/health` e confirme que `orgs`, `users` e `requests` têm zero
 registros.
 
