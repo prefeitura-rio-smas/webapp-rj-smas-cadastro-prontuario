@@ -1,5 +1,5 @@
 import { Link, useMatchRoute, useRouter } from '@tanstack/react-router';
-import { Compass, Home, LogOut, Menu, Plus, X } from 'lucide-react';
+import { Home, LogOut, Menu, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { InstitutionalLogo } from '@/components/institutional-logo';
@@ -7,7 +7,6 @@ import { profileNavigation } from '@/components/profile-navigation';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/auth-provider';
-import { GuidedTourDialog } from '@/features/onboarding/guided-tour';
 import { InstallAppButton } from '@/features/pwa/install-app-button';
 import type { Me, Role } from '@/types/api';
 
@@ -45,12 +44,10 @@ function NavItem({ to, sectionActive, children, onClick }: {
 }
 
 export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
-  const { user, token, signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const matchRoute = useMatchRoute();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
-  const [tourDismissed, setTourDismissed] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
   // Para solicitante comum não há atalhos para o painel: só acompanhamento e formulário.
@@ -75,11 +72,9 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
     </div>
   );
 
-  const showTour = tourOpen || (me.onboarding_completed === false && !tourDismissed);
-
   return (
     <div className="flex min-h-dvh flex-col" onKeyDown={(event) => {
-      if (event.key === 'Escape' && menuOpen && !showTour) {
+      if (event.key === 'Escape' && menuOpen) {
         event.preventDefault();
         setMenuOpen(false);
         menuButton.current?.focus();
@@ -138,23 +133,10 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               </Link>
               <div className="px-2 pt-2 lg:hidden">{account}</div>
               {user && (
-                <>
-                  {token && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="justify-start px-2 lg:justify-center"
-                      onClick={() => setTourOpen(true)}
-                    >
-                      <Compass className="size-4" aria-hidden="true" />
-                      Tour
-                    </Button>
-                  )}
-                  <Button variant="ghost" size="sm" className="justify-start px-2 lg:justify-center" onClick={() => void signOut()}>
-                    <LogOut className="size-4" aria-hidden="true" />
-                    Trocar de conta
-                  </Button>
-                </>
+                <Button variant="ghost" size="sm" className="justify-start px-2 lg:justify-center" onClick={() => void signOut()}>
+                  <LogOut className="size-4" aria-hidden="true" />
+                  Trocar de conta
+                </Button>
               )}
             </div>
           </nav>
@@ -164,17 +146,6 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
       <footer className="border-t border-line px-4 py-4 text-center text-xs text-muted">
         Cadastro Prontuário Social · Administração Multiórgão · Prefeitura do Rio
       </footer>
-      {showTour && (
-        <GuidedTourDialog
-          me={me}
-          token={token}
-          showInvite={!tourOpen}
-          onClose={() => {
-            setTourOpen(false);
-            setTourDismissed(true);
-          }}
-        />
-      )}
     </div>
   );
 }

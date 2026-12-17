@@ -21,7 +21,7 @@ function createTestQueryClient() {
 }
 
 function renderSession(
-  profile: Pick<Me, 'role' | 'perfil'> & Partial<Pick<Me, 'orgs' | 'orgaos_administrados' | 'pode_solicitar_para_qualquer_orgao'>>,
+  profile: Pick<Me, 'role' | 'perfil'> & Partial<Pick<Me, 'orgs' | 'orgaos_administrados' | 'pode_solicitar_para_qualquer_orgao' | 'onboarding_completed'>>,
   path = '/',
   queryClient = createTestQueryClient(),
   token: string | null = null,
@@ -161,7 +161,11 @@ it('busca e filtra órgãos, mantém a criação na lista e oferece os quatro li
     expect(orgNav.getByRole('link', { name: label })).toHaveAttribute('href', `/admin/orgaos/1?secao=${section}`);
   }
   expect(screen.getByRole('heading', { name: 'Órgão inativo' })).toBeVisible();
+  expect(screen.queryByText(/arquivado/i)).not.toBeInTheDocument();
   const search = screen.getByRole('searchbox', { name: 'Buscar órgão' });
+  await user.type(search, 'arquivado');
+  expect(screen.getByText('Nenhum órgão encontrado para os filtros atuais.')).toBeVisible();
+  await user.clear(search);
   await user.type(search, 'orgao a');
   expect(screen.queryByRole('heading', { name: 'Órgão inativo' })).not.toBeInTheDocument();
   await user.clear(search);
@@ -171,7 +175,7 @@ it('busca e filtra órgãos, mantém a criação na lista e oferece os quatro li
   await user.selectOptions(situation, 'inativo');
   expect(screen.getByText('Nenhum órgão encontrado para os filtros atuais.')).toBeVisible();
   await user.clear(search);
-  await user.type(search, 'arquivado');
+  await user.type(search, 'INA');
   expect(screen.getByRole('heading', { name: 'Órgão inativo' })).toBeVisible();
   await user.clear(search);
   await user.selectOptions(situation, '');
@@ -886,28 +890,18 @@ it('redireciona /painel para o Painel Master quando autenticado e mantém Iníci
   expect(nav.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/cadastro');
 });
 
-it('oferece o tour no primeiro login pelo Google', async () => {
-  const user = userEvent.setup();
+it('abre o painel diretamente no primeiro login pelo Google', async () => {
   const queryClient = createTestQueryClient();
-  const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
-  vi.stubGlobal('fetch', fetchMock);
-  queryClient.setQueryData(['requests', 'token-admin-orgao'], []);
 
   renderSession(
-    { role: 'gestor', perfil: 'admin_orgao', orgaos_administrados: [administeredOrg], onboarding_completed: false } as Parameters<typeof renderSession>[0],
+    { role: 'gestor', perfil: 'admin_orgao', onboarding_completed: false },
     '/',
     queryClient,
     'token-admin-orgao',
   );
-  const dialog = within(await screen.findByRole('dialog', { name: 'Tour do painel' }));
-  await user.click(dialog.getByRole('button', { name: 'Agora não' }));
+  expect(await screen.findByRole('heading', { name: 'Painel de administração' })).toBeVisible();
   expect(screen.queryByRole('dialog', { name: 'Tour do painel' })).not.toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledWith(
-    expect.stringMatching(/\/me\/onboarding$/),
-    expect.objectContaining({ method: 'POST' }),
-  );
-  await user.click(screen.getByRole('button', { name: 'Tour' }));
-  expect(await screen.findByRole('heading', { name: 'Acompanhar o painel do órgão' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Tour' })).not.toBeInTheDocument();
 });
 
 it('exibe a nova logo institucional sem ícone auxiliar na tela inicial e na navbar', async () => {

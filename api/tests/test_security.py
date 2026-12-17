@@ -703,6 +703,8 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch, le
         assert "Bem-vindo" in welcome[0][1]
         assert "Continuar com Google" in welcome[0][2]
         assert "Continuar com Google" in welcome[0][3]
+        assert "tour pelo painel" not in welcome[0][2]
+        assert "tour pelo painel" not in welcome[0][3]
         first_headers = login("3")
         first_me = api_client.get("/me", headers=first_headers).json()
         assert first_me["must_change_password"] is False

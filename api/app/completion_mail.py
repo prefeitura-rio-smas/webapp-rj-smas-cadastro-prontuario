@@ -290,10 +290,7 @@ def _compose_welcome_content(settings: Settings, item: sqlite3.Row) -> tuple[str
     panel_url = _panel_url(settings)
 
     subject = "Bem-vindo(a) ao Painel — Cadastro Prontuário Social"
-    sign_in_hint = (
-        "No painel, clique em Continuar com Google e escolha a conta institucional indicada neste e-mail. "
-        "No primeiro acesso, você pode fazer um tour pelo painel."
-    )
+    sign_in_hint = "No painel, clique em Continuar com Google e escolha a conta institucional indicada neste e-mail."
 
     org_line_text = f"- Órgão vinculado: {org_nome}\n" if org_nome else ""
     text_body = (

@@ -78,7 +78,7 @@ function MasterOrgsPage() {
   const search = normalizeSearch(query);
   const visibleOrgs = orgs.data?.filter((org) => (
     (!situation || org.ativo === (situation === 'ativo'))
-    && [org.nome, org.sigla ?? '', org.slug].some((value) => normalizeSearch(value).includes(search))
+    && [org.nome, org.sigla ?? ''].some((value) => normalizeSearch(value).includes(search))
   ));
 
   useEffect(() => {
@@ -109,7 +109,7 @@ function MasterOrgsPage() {
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
             <div className="space-y-1">
               <Label htmlFor="org-search">Buscar órgão</Label>
-              <Input id="org-search" type="search" placeholder="Nome, sigla ou slug"
+              <Input id="org-search" type="search" placeholder="Nome ou sigla"
                 value={query} onChange={(event) => setQuery(event.target.value)} />
             </div>
             <div className="space-y-1">
@@ -131,7 +131,7 @@ function MasterOrgsPage() {
                     <Building2 className="size-9 shrink-0 rounded-lg bg-brand-soft p-2 text-brand" aria-hidden="true" />
                     <div className="min-w-0">
                       <h3 className="font-semibold wrap-anywhere text-ink">{org.nome}</h3>
-                      <p className="text-xs wrap-anywhere text-muted">{[org.sigla, org.slug].filter(Boolean).join(' · ')}</p>
+                      {org.sigla && <p className="text-xs wrap-anywhere text-muted">{org.sigla}</p>}
                     </div>
                   </div>
                   <span className={org.ativo ? 'text-sm text-success' : 'text-sm text-muted'}>
