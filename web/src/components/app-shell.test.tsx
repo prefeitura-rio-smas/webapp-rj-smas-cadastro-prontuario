@@ -124,10 +124,11 @@ it('mostra os totais de órgãos e da fila no início do Master', async () => {
   const main = within(await screen.findByRole('main'));
   expect(main.getByRole('heading', { name: 'Painel Master' })).toBeVisible();
   for (const [label, value] of [
-    ['Ativos', '1'], ['Inativos', '1'], ['Pendentes', '1'], ['Em andamento', '1'], ['Concluídas', '1'], ['Total carregado', '4'],
+    ['Ativos', '1'], ['Inativos', '1'], ['Pendentes', '1'], ['Concluídas', '1'], ['Total carregado', '4'],
   ]) {
     expect(main.getByText(label).nextElementSibling).toHaveTextContent(value);
   }
+  expect(main.queryByText('Em andamento')).not.toBeInTheDocument();
 
   await user.click(main.getByRole('link', { name: 'Cadastro de órgãos' }));
   expect((await main.findByRole('heading', { name: 'Novo órgão' })).closest('#novo-orgao')).toHaveFocus();
@@ -426,7 +427,7 @@ it('abre um painel próprio com catálogos e indicadores do órgão selecionado'
   expect(catalog.getByRole('link', { name: 'Gerenciar unidades' })).toHaveAttribute('href', '/admin/orgaos/2?secao=unidades');
   expect(catalog.getByRole('link', { name: 'Gerenciar tipos de profissional' })).toHaveAttribute('href', '/admin/orgaos/2?secao=profissoes');
   expect(catalog.getByRole('link', { name: 'Configurar formulário' })).toHaveAttribute('href', '/admin/orgaos/2?secao=formulario');
-  expect(overview.getAllByRole('definition').map((item) => item.textContent)).toEqual(['1', '1', '0', '2']);
+  expect(overview.getAllByRole('definition').map((item) => item.textContent)).toEqual(['1', '0', '2']);
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'Buscar solicitação' })).not.toBeInTheDocument();
 
@@ -434,7 +435,7 @@ it('abre um painel próprio com catálogos e indicadores do órgão selecionado'
   expect(router.history.location.search).toBe('?orgId=3');
   expect(catalog.getByRole('link', { name: 'Configurar formulário' })).toHaveAttribute('href', '/admin/orgaos/3?secao=formulario');
   expect(catalog.getAllByRole('definition').map((item) => item.textContent)).toEqual(['2', '3', '0', '0']);
-  expect(overview.getAllByRole('definition').map((item) => item.textContent)).toEqual(['0', '0', '1', '1']);
+  expect(overview.getAllByRole('definition').map((item) => item.textContent)).toEqual(['0', '1', '1']);
   expect(overview.getByRole('link', { name: 'Abrir fila de solicitações' })).toHaveAttribute('href', '/admin/solicitacoes?orgId=3');
 
   await user.selectOptions(select, '2');
@@ -519,7 +520,7 @@ it('filtra a fila pelo órgão da URL e mantém consulta e status conforme o ví
   const token = 'token-ficticio';
   const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   const recordToUpdate: RequestRecord = {
-    ...request, id: 2, protocolo: 'PRT-2', org_id: 2, org_nome: 'Órgão B',
+    ...request, id: 2, protocolo: 'PRT-2', org_id: 2, org_nome: 'Órgão B', pode_concluir: true,
     nome_completo: 'Profissional Lima', email: 'lima@example.com', unit_nome: 'CRAS Centro',
   };
   let records = [
@@ -531,7 +532,7 @@ it('filtra a fila pelo órgão da URL e mantém consulta e status conforme o ví
   const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method !== 'PATCH') return Response.json(records);
     if (denyUpdate) return Response.json({ detail: 'acesso negado' }, { status: 403 });
-    const updated = { ...recordToUpdate, status: 'EM_ANDAMENTO' as const };
+    const updated = { ...recordToUpdate, status: 'FEITO' as const, pode_concluir: false };
     records = records.map((record) => record.id === updated.id ? updated : record);
     return Response.json(updated);
   });
@@ -562,26 +563,24 @@ it('filtra a fila pelo órgão da URL e mantém consulta e status conforme o ví
   await user.click(screen.getByRole('button', { name: 'Limpar busca' }));
   expect(screen.getByRole('button', { name: 'Ver detalhes de PRT-3' })).toBeVisible();
   await user.click(total);
-  const edit = screen.getByRole('combobox', { name: 'Status de PRT-2' });
-  await user.selectOptions(edit, 'EM_ANDAMENTO');
+  const complete = screen.getByRole('button', { name: 'Marcar PRT-2 como feita' });
+  await user.click(complete);
   expect(await screen.findByRole('alert')).toHaveTextContent('acesso negado');
-  expect(edit).toHaveValue('PENDENTE');
+  expect(complete).toBeVisible();
   denyUpdate = false;
-  await user.selectOptions(edit, 'EM_ANDAMENTO');
+  await user.click(complete);
   expect(await screen.findByRole('button', { name: 'Pendentes 0' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Em andamento 1' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Concluídas 1' })).toBeVisible();
-  expect(edit).toHaveValue('EM_ANDAMENTO');
+  expect(screen.getByRole('button', { name: 'Concluídas 2' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Marcar PRT-2 como feita' })).not.toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/requests\/2\/status$/),
-    expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status: 'EM_ANDAMENTO' }) }),
+    expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status: 'FEITO' }) }),
   );
 
   await user.selectOptions(screen.getByRole('combobox', { name: 'Órgão' }), '');
   expect(await screen.findByRole('button', { name: 'Total de solicitações 3' })).toBeVisible();
-  expect(await screen.findByRole('combobox', { name: 'Status de PRT-2' })).toBeVisible();
   const details = screen.getByRole('button', { name: 'Ver detalhes de PRT-1' });
   expect(details).toBeVisible();
-  expect(screen.queryByRole('combobox', { name: 'Status de PRT-1' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Marcar PRT-1 como feita' })).not.toBeInTheDocument();
   await user.click(details);
   expect(details).toHaveAttribute('aria-expanded', 'true');
 });
@@ -699,8 +698,9 @@ it('combina órgão e tipo na URL e mantém os indicadores antes da busca e do f
   expect(router.history.location.search).toContain('orgId=2');
   expect(router.history.location.search).toContain('tipo=alteracao');
   expect(screen.getByRole('button', { name: 'Concluídas 0' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Já existentes' }));
-  expect(screen.getByRole('button', { name: 'Ver detalhes de PRT-3' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Já existentes' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Em andamento' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Canceladas' })).not.toBeInTheDocument();
 });
 
 it('avisa sobre o limite da API mesmo com o recorte por tipo vazio', async () => {

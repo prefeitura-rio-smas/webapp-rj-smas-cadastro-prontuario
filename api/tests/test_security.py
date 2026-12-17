@@ -763,13 +763,13 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch, le
         rid = req.json()["id"]
         assert api_client.patch(
             f"/requests/{rid}/status",
-            json={"status": "EM_ANDAMENTO", "obs": "Verificando dados"},
+            json={"status": "PENDENTE", "obs": "Verificando dados"},
             headers=master_headers,
         ).status_code == 200
         events = api_client.get(f"/requests/{rid}/events", headers=master_headers)
         assert events.status_code == 200
         assert any(
-            ev["antes"] and '"PENDENTE"' in ev["antes"] and ev["depois"] and '"EM_ANDAMENTO"' in ev["depois"]
+            ev["antes"] and '"PENDENTE"' in ev["antes"] and ev["depois"] and '"Verificando dados"' in ev["depois"]
             for ev in events.json()
         )
 
@@ -805,7 +805,7 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch, le
         assert "eventos@prefeitura.rio" not in str(anon_events)
         assert "Teste Eventos" not in str(anon_events)
         assert "Verificando dados" not in str(anon_events)
-        assert any(ev["tipo"] == "status" and '"EM_ANDAMENTO"' in ev["depois"] for ev in anon_events)
+        assert any(ev["tipo"] == "status" and '"PENDENTE"' in ev["depois"] for ev in anon_events)
         concluded = api_client.patch(f"/requests/{rid}/status", json={"status": "FEITO"}, headers=master_headers)
         assert concluded.status_code == 200, concluded.text
         with closing(connect()) as db:
