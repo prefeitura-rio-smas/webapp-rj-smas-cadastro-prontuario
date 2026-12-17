@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/utils';
+import { cn, normalizeSearch } from '@/lib/utils';
 
 export interface CatalogItem {
   id: number;
@@ -56,11 +56,11 @@ export function CatalogSection({
   const inactiveCount = items.length - activeCount;
 
   const filtered = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase('pt-BR');
+    const normalized = normalizeSearch(query);
     return items.filter((item) => {
       if (filter === 'active' && !item.ativo) return false;
       if (filter === 'inactive' && item.ativo) return false;
-      if (normalized && !item.nome.toLocaleLowerCase('pt-BR').includes(normalized)) return false;
+      if (normalized && !normalizeSearch(item.nome).includes(normalized)) return false;
       return true;
     });
   }, [items, query, filter]);

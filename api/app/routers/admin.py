@@ -4,6 +4,8 @@ import re
 import sqlite3
 import unicodedata
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import _validate_email, effective_profile, require_admin, require_administration, require_org_admin
@@ -277,64 +279,59 @@ def remove_gestor(
     return {"ok": True}
 
 
-@router.get("/admin/orgs/{org_id}/units", response_model=list[Unit])
-def list_admin_units(
-    org_id: int,
-    user: dict = Depends(require_org_admin),
-    db=Depends(get_db),
-) -> list[dict]:
+_CATALOG_META: dict[Literal["units", "professional_types"], tuple[str, str]] = {
+    "units": ("unidade", "a"),
+    "professional_types": ("tipo", "o"),
+}
+
+
+def _list_catalog_items(db, org_id: int, table: Literal["units", "professional_types"]) -> list[dict]:
     _org_or_404(db, org_id)
     rows = db.execute(
-        "SELECT id, org_id, nome, ativo, ordem FROM units WHERE org_id = ? ORDER BY ordem, nome",
+        f"SELECT id, org_id, nome, ativo, ordem FROM {table} WHERE org_id = ? ORDER BY ordem, nome",
         (org_id,),
     ).fetchall()
     return [dict(row) for row in rows]
 
 
-@router.post("/admin/orgs/{org_id}/units", response_model=Unit, status_code=201)
-def create_unit(
-    org_id: int,
-    payload: UnitCreate,
-    user: dict = Depends(require_org_admin),
-    db=Depends(get_db),
+def _create_catalog_item(
+    db, org_id: int, table: Literal["units", "professional_types"], payload: UnitCreate | ProfessionalTypeCreate,
 ) -> dict:
     _org_or_404(db, org_id)
-
+    label, _ = _CATALOG_META[table]
     try:
         with db:
             cursor = db.execute(
-                "INSERT INTO units (org_id, nome, ordem) VALUES (?, ?, ?)",
+                f"INSERT INTO {table} (org_id, nome, ordem) VALUES (?, ?, ?)",
                 (org_id, payload.nome, payload.ordem),
             )
     except sqlite3.IntegrityError as exc:
-        raise HTTPException(status_code=409, detail="unidade ja existe no orgao") from exc
-
+        raise HTTPException(status_code=409, detail=f"{label} ja existe no orgao") from exc
     row = db.execute(
-        "SELECT id, org_id, nome, ativo, ordem FROM units WHERE id = ?", (cursor.lastrowid,)
+        f"SELECT id, org_id, nome, ativo, ordem FROM {table} WHERE id = ?", (cursor.lastrowid,)
     ).fetchone()
     return dict(row)
 
 
-@router.patch("/admin/orgs/{org_id}/units/{unit_id}", response_model=Unit)
-def update_unit(
+def _update_catalog_item(
+    db,
     org_id: int,
-    unit_id: int,
-    payload: UnitUpdate,
-    user: dict = Depends(require_org_admin),
-    db=Depends(get_db),
+    item_id: int,
+    table: Literal["units", "professional_types"],
+    payload: UnitUpdate | ProfessionalTypeUpdate,
 ) -> dict:
     _org_or_404(db, org_id)
+    label, gender = _CATALOG_META[table]
     existing = db.execute(
-        "SELECT id FROM units WHERE id = ? AND org_id = ?", (unit_id, org_id)
+        f"SELECT id FROM {table} WHERE id = ? AND org_id = ?", (item_id, org_id)
     ).fetchone()
     if existing is None:
-        raise HTTPException(status_code=404, detail="unidade nao encontrada")
-
+        raise HTTPException(status_code=404, detail=f"{label} nao encontrad{gender}")
     try:
         with db:
             db.execute(
-                """
-                UPDATE units
+                f"""
+                UPDATE {table}
                 SET nome = COALESCE(?, nome),
                     ativo = COALESCE(?, ativo),
                     ordem = COALESCE(?, ordem)
@@ -344,73 +341,56 @@ def update_unit(
                     payload.nome,
                     None if payload.ativo is None else int(payload.ativo),
                     payload.ordem,
-                    unit_id,
+                    item_id,
                 ),
             )
     except sqlite3.IntegrityError as exc:
-        raise HTTPException(status_code=409, detail="unidade ja existe no orgao") from exc
-
+        raise HTTPException(status_code=409, detail=f"{label} ja existe no orgao") from exc
     row = db.execute(
-        "SELECT id, org_id, nome, ativo, ordem FROM units WHERE id = ?", (unit_id,)
+        f"SELECT id, org_id, nome, ativo, ordem FROM {table} WHERE id = ?", (item_id,)
     ).fetchone()
     return dict(row)
 
 
-@router.get(
-    "/admin/orgs/{org_id}/professional-types",
-    response_model=list[ProfessionalType],
-)
-def list_admin_professional_types(
-    org_id: int,
-    user: dict = Depends(require_org_admin),
-    db=Depends(get_db),
+@router.get("/admin/orgs/{org_id}/units", response_model=list[Unit])
+def list_admin_units(
+    org_id: int, user: dict = Depends(require_org_admin), db=Depends(get_db),
 ) -> list[dict]:
-    _org_or_404(db, org_id)
-    rows = db.execute(
-        """
-        SELECT id, org_id, nome, ativo, ordem
-        FROM professional_types
-        WHERE org_id = ?
-        ORDER BY ordem, nome
-        """,
-        (org_id,),
-    ).fetchall()
-    return [dict(row) for row in rows]
+    return _list_catalog_items(db, org_id, "units")
 
 
-@router.post(
-    "/admin/orgs/{org_id}/professional-types",
-    response_model=ProfessionalType,
-    status_code=201,
-)
+@router.post("/admin/orgs/{org_id}/units", response_model=Unit, status_code=201)
+def create_unit(
+    org_id: int, payload: UnitCreate, user: dict = Depends(require_org_admin), db=Depends(get_db),
+) -> dict:
+    return _create_catalog_item(db, org_id, "units", payload)
+
+
+@router.patch("/admin/orgs/{org_id}/units/{unit_id}", response_model=Unit)
+def update_unit(
+    org_id: int, unit_id: int, payload: UnitUpdate, user: dict = Depends(require_org_admin), db=Depends(get_db),
+) -> dict:
+    return _update_catalog_item(db, org_id, unit_id, "units", payload)
+
+
+@router.get("/admin/orgs/{org_id}/professional-types", response_model=list[ProfessionalType])
+def list_admin_professional_types(
+    org_id: int, user: dict = Depends(require_org_admin), db=Depends(get_db),
+) -> list[dict]:
+    return _list_catalog_items(db, org_id, "professional_types")
+
+
+@router.post("/admin/orgs/{org_id}/professional-types", response_model=ProfessionalType, status_code=201)
 def create_professional_type(
     org_id: int,
     payload: ProfessionalTypeCreate,
     user: dict = Depends(require_org_admin),
     db=Depends(get_db),
 ) -> dict:
-    _org_or_404(db, org_id)
-
-    try:
-        with db:
-            cursor = db.execute(
-                "INSERT INTO professional_types (org_id, nome, ordem) VALUES (?, ?, ?)",
-                (org_id, payload.nome, payload.ordem),
-            )
-    except sqlite3.IntegrityError as exc:
-        raise HTTPException(status_code=409, detail="tipo ja existe no orgao") from exc
-
-    row = db.execute(
-        "SELECT id, org_id, nome, ativo, ordem FROM professional_types WHERE id = ?",
-        (cursor.lastrowid,),
-    ).fetchone()
-    return dict(row)
+    return _create_catalog_item(db, org_id, "professional_types", payload)
 
 
-@router.patch(
-    "/admin/orgs/{org_id}/professional-types/{type_id}",
-    response_model=ProfessionalType,
-)
+@router.patch("/admin/orgs/{org_id}/professional-types/{type_id}", response_model=ProfessionalType)
 def update_professional_type(
     org_id: int,
     type_id: int,
@@ -418,39 +398,7 @@ def update_professional_type(
     user: dict = Depends(require_org_admin),
     db=Depends(get_db),
 ) -> dict:
-    _org_or_404(db, org_id)
-    existing = db.execute(
-        "SELECT id FROM professional_types WHERE id = ? AND org_id = ?",
-        (type_id, org_id),
-    ).fetchone()
-    if existing is None:
-        raise HTTPException(status_code=404, detail="tipo nao encontrado")
-
-    try:
-        with db:
-            db.execute(
-                """
-                UPDATE professional_types
-                SET nome = COALESCE(?, nome),
-                    ativo = COALESCE(?, ativo),
-                    ordem = COALESCE(?, ordem)
-                WHERE id = ?
-                """,
-                (
-                    payload.nome,
-                    None if payload.ativo is None else int(payload.ativo),
-                    payload.ordem,
-                    type_id,
-                ),
-            )
-    except sqlite3.IntegrityError as exc:
-        raise HTTPException(status_code=409, detail="tipo ja existe no orgao") from exc
-
-    row = db.execute(
-        "SELECT id, org_id, nome, ativo, ordem FROM professional_types WHERE id = ?",
-        (type_id,),
-    ).fetchone()
-    return dict(row)
+    return _update_catalog_item(db, org_id, type_id, "professional_types", payload)
 
 
 _USER_ADMIN_COLUMNS = "id, email, nome, role, ativo, painel_autorizado"
@@ -562,8 +510,8 @@ def create_user(
             db_role = "admin" if perfil == "master" else "preenchedor"
             cursor = db.execute(
                 """
-                INSERT INTO users (email, nome, role, ativo, cpf, painel_autorizado, onboarding_completed)
-                VALUES (?, ?, ?, 1, ?, 1, 0)
+                INSERT INTO users (email, nome, role, ativo, cpf, painel_autorizado)
+                VALUES (?, ?, ?, 1, ?, 1)
                 """,
                 (email, nome, db_role, payload.cpf),
             )
@@ -694,8 +642,8 @@ def add_org_admin(org_id: int, payload: GestorCreate, user: dict = Depends(requi
         if existing is None:
             cursor = db.execute(
                 """
-                INSERT INTO users (email, role, ativo, painel_autorizado, onboarding_completed)
-                VALUES (?, 'preenchedor', 1, 1, 0)
+                INSERT INTO users (email, role, ativo, painel_autorizado)
+                VALUES (?, 'preenchedor', 1, 1)
                 """,
                 (email,),
             )

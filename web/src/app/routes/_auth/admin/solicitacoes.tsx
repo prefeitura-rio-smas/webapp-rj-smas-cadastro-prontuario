@@ -8,16 +8,14 @@ import { useAuth } from '@/features/auth/auth-provider';
 import { REQUESTS_PAGE_LIMIT, useAnonymizeRequest, useRequests, useRequestStatusActions } from '@/features/requests/api/queries';
 import { RequestsPanel } from '@/features/requests/components/requests-panel';
 import { readRequestTypeFilter, type RequestTypeFilter } from '@/features/requests/request-type';
+import { parsePositiveIntParam } from '@/lib/utils';
 import type { RequestRecord } from '@/types/api';
 
 export const Route = createFileRoute('/_auth/admin/solicitacoes')({
-  validateSearch: (search: Record<string, unknown>): { orgId?: number; tipo?: RequestTypeFilter } => {
-    const orgId = search.orgId;
-    return {
-      orgId: typeof orgId === 'number' && Number.isSafeInteger(orgId) && orgId > 0 ? orgId : undefined,
-      tipo: readRequestTypeFilter(search.tipo),
-    };
-  },
+  validateSearch: (search: Record<string, unknown>): { orgId?: number; tipo?: RequestTypeFilter } => ({
+    orgId: parsePositiveIntParam(search.orgId),
+    tipo: readRequestTypeFilter(search.tipo),
+  }),
   component: AdminRequestsPage,
 });
 

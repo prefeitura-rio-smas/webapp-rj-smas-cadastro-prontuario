@@ -43,8 +43,6 @@ class Me(BaseModel):
     perfil: Profile
     orgaos_administrados: list[OrgMembership]
     pode_solicitar_para_qualquer_orgao: bool
-    must_change_password: bool = False
-    onboarding_completed: bool = True
 
 
 class Org(BaseModel):
@@ -55,7 +53,7 @@ class Org(BaseModel):
     ativo: bool
 
 
-class Unit(BaseModel):
+class CatalogItem(BaseModel):
     id: int
     org_id: int
     nome: str
@@ -63,12 +61,8 @@ class Unit(BaseModel):
     ordem: int = 0
 
 
-class ProfessionalType(BaseModel):
-    id: int
-    org_id: int
-    nome: str
-    ativo: bool
-    ordem: int = 0
+Unit = CatalogItem
+ProfessionalType = CatalogItem
 
 
 class Gestor(BaseModel):
@@ -91,8 +85,6 @@ class AdminUser(BaseModel):
     nome: str | None = None
     role: DbRole
     ativo: bool
-    tem_senha: bool = False
-    must_change_password: bool = False
     painel_autorizado: bool = False
     orgs: list[OrgMembership]
     perfil: Profile
@@ -168,19 +160,8 @@ class RequestCreate(BaseModel):
     def validate_cpf(cls, value: str | None) -> str | None:
         if value is None or not value.strip():
             return None
-
         cpf = value.strip()
-        if not re.fullmatch(r"(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})", cpf):
-            raise ValueError("CPF inválido.")
-
-        digits = [int(digit) for digit in cpf if digit not in ".-"]
-        if len(set(digits)) == 1:
-            raise ValueError("CPF inválido.")
-
-        for length in (9, 10):
-            total = sum(digit * (length + 1 - index) for index, digit in enumerate(digits[:length]))
-            if (total * 10 % 11) % 10 != digits[length]:
-                raise ValueError("CPF inválido.")
+        _validate_cpf_digits(cpf)
         return cpf
 
     @field_validator("data_nascimento")
@@ -400,14 +381,14 @@ class UserRoleUpdate(BaseModel):
         return self
 
 
-class UnitCreate(BaseModel):
+class CatalogItemCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     nome: str = Field(min_length=2, max_length=200)
     ordem: int = 0
 
 
-class UnitUpdate(BaseModel):
+class CatalogItemUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     nome: str | None = Field(default=None, min_length=2, max_length=200)
@@ -415,16 +396,7 @@ class UnitUpdate(BaseModel):
     ordem: int | None = None
 
 
-class ProfessionalTypeCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-    nome: str = Field(min_length=2, max_length=200)
-    ordem: int = 0
-
-
-class ProfessionalTypeUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-    nome: str | None = Field(default=None, min_length=2, max_length=200)
-    ativo: bool | None = None
-    ordem: int | None = None
+UnitCreate = CatalogItemCreate
+UnitUpdate = CatalogItemUpdate
+ProfessionalTypeCreate = CatalogItemCreate
+ProfessionalTypeUpdate = CatalogItemUpdate

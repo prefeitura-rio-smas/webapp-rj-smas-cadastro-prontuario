@@ -13,7 +13,6 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 const promptGoogle = vi.fn();
-const exchangeWorkspaceTicket = vi.fn();
 const loginWithEmail = vi.fn();
 
 function mockAuth(overrides: Partial<ReturnType<typeof useAuth>>) {
@@ -28,7 +27,6 @@ function mockAuth(overrides: Partial<ReturnType<typeof useAuth>>) {
     oneTapFallback: false,
     rejectedEmail: null,
     loginWithEmail,
-    exchangeWorkspaceTicket,
     clearRejection: vi.fn(),
     promptGoogle,
     signOut: vi.fn(),
@@ -38,7 +36,6 @@ function mockAuth(overrides: Partial<ReturnType<typeof useAuth>>) {
 
 beforeEach(() => {
   promptGoogle.mockReset();
-  exchangeWorkspaceTicket.mockReset();
   loginWithEmail.mockReset();
 });
 afterEach(cleanup);

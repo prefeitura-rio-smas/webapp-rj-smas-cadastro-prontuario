@@ -44,6 +44,7 @@ export function FormEditor({ orgId, token, master, active = true }: { orgId: num
         client.invalidateQueries({ queryKey: ['form-draft', orgId] }),
         client.invalidateQueries({ queryKey: ['published-form', orgId] }),
         ...(command === 'activate' ? [
+          client.invalidateQueries({ queryKey: ['admin-org', orgId] }),
           client.invalidateQueries({ queryKey: ['admin-units', orgId] }),
           client.invalidateQueries({ queryKey: ['units', orgId] }),
           client.invalidateQueries({ queryKey: ['admin-types', orgId] }),

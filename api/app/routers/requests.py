@@ -29,19 +29,7 @@ def sanitize_csv_cell(value: Any) -> Any:
         return f"'{value}"
     return value
 
-_SELECT = """
-SELECT r.*, o.nome AS org_nome, u.nome AS unit_nome, p.nome AS professional_type_nome, a.version_id AS form_version_id,
-       a.answers AS form_answers, v.questions AS form_questions,
-       (SELECT CASE MAX(CASE m.status WHEN 'review' THEN 3 WHEN 'accepted' THEN 1 ELSE 2 END)
-               WHEN 3 THEN 'verificar' WHEN 2 THEN 'pendente' WHEN 1 THEN 'aceita' END
-        FROM request_completion_mail m WHERE m.request_id = r.id) AS notificacao_conclusao
-FROM requests r
-JOIN orgs o ON o.id = r.org_id
-JOIN units u ON u.id = r.unit_id
-JOIN professional_types p ON p.id = r.professional_type_id
-LEFT JOIN request_form_answers a ON a.request_id = r.id
-LEFT JOIN form_versions v ON v.id = a.version_id
-"""
+_SELECT = "SELECT * FROM v_requests_consulta r"
 
 _OPEN_STATUSES = {"PENDENTE", "EM_ANDAMENTO"}
 _VALID_STATUSES = {"PENDENTE", "EM_ANDAMENTO", "FEITO", "JA_EXISTENTE", "CANCELADO"}
@@ -120,22 +108,16 @@ def _build_requests_scope(
             if org_id in org_ids:
                 clauses.append("r.org_id = ?")
                 params.append(org_id)
-            elif user["pode_solicitar_para_qualquer_orgao"]:
+            else:
                 clauses.append("r.org_id = ? AND r.created_by_email = ?")
                 params.extend((org_id, user["email"]))
-            else:
-                raise HTTPException(status_code=403, detail="acesso negado")
         else:
-            scope_parts: list[str] = []
-            if user["pode_solicitar_para_qualquer_orgao"]:
-                scope_parts.append("r.created_by_email = ?")
-                params.append(user["email"])
+            scope_parts: list[str] = ["r.created_by_email = ?"]
+            params.append(user["email"])
             if org_ids:
                 placeholders = ", ".join("?" for _ in org_ids)
                 scope_parts.append(f"r.org_id IN ({placeholders})")
                 params.extend(org_ids)
-            if not scope_parts:
-                return None
             clauses.append(f"({' OR '.join(scope_parts)})")
 
     where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
@@ -178,9 +160,6 @@ def create_request(
     user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ) -> RequestOut:
-    if not user["pode_solicitar_para_qualquer_orgao"] and payload.org_id not in request_org_ids(user):
-        raise HTTPException(status_code=403, detail="acesso negado")
-
     org = db.execute("SELECT id FROM orgs WHERE id = ? AND ativo = 1", (payload.org_id,)).fetchone()
     if org is None:
         raise HTTPException(status_code=400, detail="orgao invalido")

@@ -23,7 +23,6 @@ type AuthContextValue = {
   oneTapFallback: boolean;
   rejectedEmail: string | null;
   promptGoogle: (button?: HTMLElement | null, options?: GoogleSignInOptions) => Promise<void>;
-  exchangeWorkspaceTicket: (ticket: string) => Promise<void>;
   loginWithEmail: (email: string) => Promise<void>;
   clearRejection: () => void;
   signOut: () => Promise<void>;
@@ -138,34 +137,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (meError instanceof ApiError && meError.status === 403) clearSession();
   }, [meError, clearSession]);
 
-  const exchangeWorkspaceTicket = useCallback(async (ticket: string) => {
-    setExchanging(true);
-    setError(null);
-    try {
-      const response = await apiFetch<SessionResponse>('/auth/workspace-ticket', {
-        method: 'POST',
-        body: { ticket },
-      });
-      const next: Session = {
-        token: response.token,
-        email: response.email,
-        expiresAt: Date.now() + response.expires_in * 1000,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      setRejectedEmail(null);
-      setOneTapFallback(false);
-      setSession(next);
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 403 && cause.detail === 'dominio nao autorizado') {
-        setRejectedEmail('');
-        return;
-      }
-      setError(cause instanceof Error ? cause.message : 'Falha ao validar sua conta.');
-    } finally {
-      setExchanging(false);
-    }
-  }, []);
-
   const loginWithEmail = useCallback(async (raw: string) => {
     const email = raw.trim().toLowerCase();
     setError(null);
@@ -255,12 +226,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       oneTapFallback,
       rejectedEmail,
       promptGoogle,
-      exchangeWorkspaceTicket,
       loginWithEmail,
       clearRejection,
       signOut,
     }),
-    [session, token, me, exchanging, meLoading, error, meError, oneTapFallback, rejectedEmail, promptGoogle, exchangeWorkspaceTicket, loginWithEmail, clearRejection, signOut],
+    [session, token, me, exchanging, meLoading, error, meError, oneTapFallback, rejectedEmail, promptGoogle, loginWithEmail, clearRejection, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

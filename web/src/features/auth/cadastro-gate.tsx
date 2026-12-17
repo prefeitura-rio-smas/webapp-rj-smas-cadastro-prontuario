@@ -21,26 +21,11 @@ export function CadastroGate({ children }: { children: ReactNode }) {
     rejectedEmail,
     error,
     promptGoogle,
-    exchangeWorkspaceTicket,
     signOut,
   } = useAuth();
   const barButtonRef = useRef<HTMLDivElement>(null);
   const dialogButtonRef = useRef<HTMLDivElement>(null);
-  const ticketConsumedRef = useRef(false);
   const needsGoogle = isGoogleConfigured && !isLoading && !user;
-
-  useEffect(() => {
-    if (ticketConsumedRef.current) return;
-    const params = new URLSearchParams(window.location.search);
-    const ticket = params.get('ticket');
-    if (!ticket) return;
-    ticketConsumedRef.current = true;
-    params.delete('ticket');
-    const cleanSearch = params.toString();
-    const cleanUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`;
-    window.history.replaceState({}, '', cleanUrl);
-    void exchangeWorkspaceTicket(ticket);
-  }, [exchangeWorkspaceTicket]);
 
   useEffect(() => {
     if (!needsGoogle) return;

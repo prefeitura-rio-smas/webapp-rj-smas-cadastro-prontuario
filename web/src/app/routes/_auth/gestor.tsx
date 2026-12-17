@@ -1,13 +1,15 @@
-import { createFileRoute, Outlet } from '@tanstack/react-router';
+import { createFileRoute, Navigate } from '@tanstack/react-router';
 
-import { AccessDenied } from '@/features/auth/require-role';
 import { useAuth } from '@/features/auth/auth-provider';
+import { AccessDenied } from '@/features/auth/require-role';
 
 export const Route = createFileRoute('/_auth/gestor')({
-  component: GestorLayout,
+  component: GestorRedirect,
 });
 
-function GestorLayout() {
+function GestorRedirect() {
   const { me } = useAuth();
-  return me?.role === 'admin' || me?.perfil === 'admin_orgao' ? <Outlet /> : <AccessDenied />;
+  return me?.role === 'admin' || me?.perfil === 'admin_orgao'
+    ? <Navigate to="/admin" replace />
+    : <AccessDenied />;
 }

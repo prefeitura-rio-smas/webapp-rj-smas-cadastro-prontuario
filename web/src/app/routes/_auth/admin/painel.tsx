@@ -11,13 +11,12 @@ import { useAuth } from '@/features/auth/auth-provider';
 import { AccessDenied } from '@/features/auth/require-role';
 import { useAdminProfessionalTypes, useAdminUnits } from '@/features/catalog/api/queries';
 import { REQUESTS_PAGE_LIMIT, useRequests } from '@/features/requests/api/queries';
+import { parsePositiveIntParam } from '@/lib/utils';
 import type { OrgMembership } from '@/types/api';
 
 export const Route = createFileRoute('/_auth/admin/painel')({
   validateSearch: (search: Record<string, unknown>): { orgId?: number } => ({
-    orgId: typeof search.orgId === 'number' && Number.isSafeInteger(search.orgId) && search.orgId > 0
-      ? search.orgId
-      : undefined,
+    orgId: parsePositiveIntParam(search.orgId),
   }),
   component: AdminDashboardPage,
 });

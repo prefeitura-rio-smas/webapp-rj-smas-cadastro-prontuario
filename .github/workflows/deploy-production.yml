@@ -107,22 +107,11 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy/smoke.sh
+          persist-credentials: false
       - name: Verificar API, links de cadastro/painel e arquivos PWA
         env:
           BASE_URL: ${{ vars.PROD_URL }}
-        run: |
-          BASE_URL="${BASE_URL%/}"
-          curl -fsS --max-time 20 "$BASE_URL/api/health" | jq -e '.status == "ok"'
-          curl -fsS --max-time 20 "$BASE_URL/api/orgs" | jq -e 'type == "array"'
-          for path in / /painel /cadastro /solicitar /minhas-solicitacoes /admin /gestor; do
-            code=$(curl -fsS --max-time 20 -o /dev/null -w "%{http_code}" "$BASE_URL$path")
-            echo "$path -> $code"
-            test "$code" = "200"
-          done
-          manifest=$(curl -fsS --max-time 20 "$BASE_URL/manifest.webmanifest")
-          jq -e '(.name | type == "string") and (.short_name == "Cadastro PCSS") and (.icons | type == "array")' <<< "$manifest"
-          worker_type=$(curl -fsS --max-time 20 -o /dev/null -w "%{content_type}" "$BASE_URL/sw.js")
-          case "$worker_type" in
-            application/javascript*|text/javascript*) ;;
-            *) echo "::error::Content-Type inesperado para /sw.js: $worker_type"; exit 1 ;;
-          esac
+        run: bash deploy/smoke.sh "$BASE_URL"

@@ -8,7 +8,7 @@ import { isValidPhone, phoneDigits } from '@/features/requests/contact';
 import { cpfDigits } from '@/features/requests/cpf';
 import { statusLabels } from '@/features/requests/status-labels';
 import { apiFetch } from '@/lib/api-client';
-import { cn } from '@/lib/utils';
+import { cn, formatDateTime } from '@/lib/utils';
 import type { RequestEvent, RequestRecord, RequestStatus } from '@/types/api';
 
 type DetailField = [label: string, value: string | null | undefined];
@@ -282,7 +282,7 @@ export function RequestDetails({ request, tracking, expanded, id, onClose, token
                             <li key={event.id} className="border-l-2 border-control pl-3">
                               <p className="wrap-anywhere font-medium text-ink">{formatEventSummary(event)}</p>
                               <p className="mt-1 wrap-anywhere text-xs text-muted">
-                                {formatEventDate(event.created_at)}{event.actor_email && ` · ${event.actor_email}`}
+                                {formatDateTime(event.created_at)}{event.actor_email && ` · ${event.actor_email}`}
                               </p>
                             </li>
                           ))}
@@ -314,13 +314,6 @@ export function RequestDetails({ request, tracking, expanded, id, onClose, token
       </td>
     </tr>
   );
-}
-
-const eventDateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
-function formatEventDate(value: string) {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : eventDateFormatter.format(parsed);
 }
 
 function parseEventJson(raw: string | null): { status?: string; obs?: string | null } | null {

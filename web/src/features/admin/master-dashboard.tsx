@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { useAdminOrgs, useDbStatus, useExportAudit } from '@/features/admin/api/queries';
 import { REQUESTS_PAGE_LIMIT, useRequests } from '@/features/requests/api/queries';
+import { formatDateTime } from '@/lib/utils';
 
 const iconClass = 'size-9 shrink-0 rounded-lg bg-brand-soft p-2 text-brand';
 const metricClass = 'mt-1 text-2xl font-bold tabular-nums text-ink';
@@ -153,7 +154,7 @@ export function MasterDashboard({ token }: { token: string | null }) {
                   <li key={item.id} className="flex flex-wrap gap-x-2">
                     <span className="font-medium text-ink">{item.actor_email}</span>
                     <span>exportou {item.record_count} registro(s) em {item.export_format.toUpperCase()}</span>
-                    <span>· {formatAuditDate(item.created_at)}</span>
+                    <span>· {formatDateTime(item.created_at)}</span>
                   </li>
                 ))}
               </ul>
@@ -163,13 +164,6 @@ export function MasterDashboard({ token }: { token: string | null }) {
       )}
     </div>
   );
-}
-
-const auditDateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-
-function formatAuditDate(value: string) {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : auditDateFormatter.format(parsed);
 }
 
 function formatBytes(bytes: number) {
