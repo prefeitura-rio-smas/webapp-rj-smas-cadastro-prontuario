@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearSession = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
     setSession(null);
-    queryClient.removeQueries({ queryKey: ['me'] });
+    queryClient.clear();
   }, [queryClient]);
 
   const exchangeCredential = useCallback(async (credential: string, panel: boolean) => {

@@ -50,6 +50,36 @@ def test_startup_blocks_insecure_login_modes_in_production(tmp_path, monkeypatch
         _make_app_client(tmp_path, monkeypatch, CADASTRO_ENV=env, **{flag: "1"})
 
 
+@pytest.mark.parametrize(
+    "origins",
+    [
+        "",
+        "http://localhost:5173",
+        "http://cadastro-pcps.prefeitura.rio",
+        "https://smas.enzostana.space",
+        "https://cadastro-pcps.prefeitura.rio,http://localhost:5173",
+    ],
+)
+def test_startup_validates_cors_origins_in_production(tmp_path, monkeypatch, origins):
+    with pytest.raises(RuntimeError, match="CADASTRO_CORS_ORIGINS"):
+        _make_app_client(
+            tmp_path,
+            monkeypatch,
+            CADASTRO_ENV="production",
+            CADASTRO_CORS_ORIGINS=origins,
+        )
+
+
+def test_startup_accepts_https_production_cors_origin(tmp_path, monkeypatch):
+    with _make_app_client(
+        tmp_path,
+        monkeypatch,
+        CADASTRO_ENV="production",
+        CADASTRO_CORS_ORIGINS="https://cadastro-pcps.prefeitura.rio",
+    ) as prod_client:
+        assert prod_client.get("/health").status_code == 200
+
+
 def test_startup_requires_google_client_id_when_auth_enabled(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="CADASTRO_GOOGLE_CLIENT_ID"):
         _make_app_client(tmp_path, monkeypatch, CADASTRO_NOAUTH="0", CADASTRO_GOOGLE_CLIENT_ID="")
@@ -212,6 +242,28 @@ def test_google_panel_requires_master_authorization(tmp_path, monkeypatch, legac
             f"/admin/orgs/{org_id}/administradores", json={"email": emails["4"]}, headers=master,
         )
         assert org_admin.status_code == 200
+        assert auth_client.post(
+            f"/admin/orgs/{org_id}/administradores",
+            json={"email": "externo@gmail.com"},
+            headers=master,
+        ).status_code == 403
+        with connect() as db:
+            welcome = db.execute(
+                "SELECT recipient, perfil FROM user_welcome_mail WHERE recipient = ?",
+                (emails["4"],),
+            ).fetchone()
+            assert welcome is not None and tuple(welcome) == (emails["4"], "admin_orgao")
+        inactive_org = auth_client.post(
+            "/admin/orgs", json={"nome": "Secretaria Inativa", "slug": "inativa"}, headers=master,
+        ).json()
+        assert auth_client.patch(
+            f"/admin/orgs/{inactive_org['id']}", json={"ativo": False}, headers=master,
+        ).status_code == 200
+        assert auth_client.post(
+            f"/admin/orgs/{inactive_org['id']}/administradores",
+            json={"email": emails["4"]},
+            headers=master,
+        ).status_code == 400
         org_admin_session = session_headers(login("4"))
         assert auth_client.get("/me", headers=org_admin_session).json()["perfil"] == "admin_orgao"
 

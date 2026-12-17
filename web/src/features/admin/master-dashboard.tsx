@@ -17,11 +17,25 @@ export function MasterDashboard({ token }: { token: string | null }) {
   const dbStatus = useDbStatus(token);
   const exportAudit = useExportAudit(token);
   const active = orgs.data?.filter((org) => org.ativo).length ?? 0;
+  const statusTotals = dbStatus.data?.requests_by_status;
+  const usingDbTotals = Boolean(statusTotals);
   const indicators = [
-    { label: 'Pendentes', value: requests.data?.filter((request) => request.status === 'PENDENTE').length },
-    { label: 'Em andamento', value: requests.data?.filter((request) => request.status === 'EM_ANDAMENTO').length },
-    { label: 'Concluídas', value: requests.data?.filter((request) => request.status === 'FEITO').length },
-    { label: 'Total carregado', value: requests.data?.length },
+    {
+      label: 'Pendentes',
+      value: statusTotals ? (statusTotals.PENDENTE ?? 0) : requests.data?.filter((request) => request.status === 'PENDENTE').length,
+    },
+    {
+      label: 'Em andamento',
+      value: statusTotals ? (statusTotals.EM_ANDAMENTO ?? 0) : requests.data?.filter((request) => request.status === 'EM_ANDAMENTO').length,
+    },
+    {
+      label: 'Concluídas',
+      value: statusTotals ? (statusTotals.FEITO ?? 0) : requests.data?.filter((request) => request.status === 'FEITO').length,
+    },
+    {
+      label: usingDbTotals ? 'Total' : 'Total carregado',
+      value: usingDbTotals ? dbStatus.data?.requests_total : requests.data?.length,
+    },
   ];
 
   return (
@@ -58,7 +72,7 @@ export function MasterDashboard({ token }: { token: string | null }) {
             ))}
           </dl>
         )}
-        {requests.data && requests.data.length >= REQUESTS_PAGE_LIMIT && (
+        {!usingDbTotals && requests.data && requests.data.length >= REQUESTS_PAGE_LIMIT && (
           <p className="text-sm text-muted">
             Os indicadores consideram os {REQUESTS_PAGE_LIMIT} registros carregados mais recentes.
           </p>

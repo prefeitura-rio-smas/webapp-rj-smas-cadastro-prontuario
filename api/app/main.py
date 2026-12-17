@@ -9,6 +9,7 @@ from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -266,6 +267,16 @@ def _validate_security_settings() -> None:
         raise RuntimeError(
             "CADASTRO_GOOGLE_CLIENT_ID ou CADASTRO_EMAIL_LOGIN=1 obrigatorio"
         )
+    if is_production:
+        if not settings.cors_origins:
+            raise RuntimeError("CADASTRO_CORS_ORIGINS obrigatorio em producao")
+        for origin in settings.cors_origins:
+            parsed = urlparse(origin)
+            host = (parsed.hostname or "").lower()
+            if parsed.scheme != "https" or not host or host in {"localhost", "127.0.0.1", "::1", "smas.enzostana.space"}:
+                raise RuntimeError(
+                    "CADASTRO_CORS_ORIGINS em producao exige origens HTTPS proprias (sem localhost ou staging)"
+                )
 
 
 def create_app() -> FastAPI:

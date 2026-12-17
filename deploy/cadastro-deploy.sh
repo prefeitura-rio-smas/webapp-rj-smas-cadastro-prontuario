@@ -125,9 +125,14 @@ import sqlite3, sys
 from contextlib import closing
 from pathlib import Path
 
-with closing(sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True)) as src:
+with closing(sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as src:
     with closing(sqlite3.connect(sys.argv[2])) as dst:
         src.backup(dst)
+
+with closing(sqlite3.connect(sys.argv[2])) as check:
+    integrity = check.execute("PRAGMA integrity_check").fetchall()
+    if integrity != [("ok",)]:
+        raise SystemExit(f"Falha no PRAGMA integrity_check do backup pre-deploy: {integrity}")
 PY
   gzip -c "$temporary/cadastro.sqlite" | age -R "$age_recipients" > "$backup_file"
   mv -T -- "$backup_file" "$BACKUP_DIR/$ENV_NAME-$stamp-$SHA.${backup_file##*.}.sqlite.gz.age"

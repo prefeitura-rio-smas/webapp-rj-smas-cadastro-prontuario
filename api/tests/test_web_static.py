@@ -50,6 +50,10 @@ def test_unified_web_static_serves_api_spa_and_pwa_with_safe_cache_headers(tmp_p
             assert page.headers["x-content-type-options"] == "nosniff"
             assert page.headers["x-frame-options"] == "DENY"
             assert page.headers["cross-origin-opener-policy"] == "same-origin-allow-popups"
+            csp = page.headers["content-security-policy"]
+            assert "script-src 'self' https://accounts.google.com/gsi/client" in csp
+            assert "frame-ancestors 'none'" in csp
+            assert "object-src 'none'" in csp
 
         manifest = client.get("/manifest.webmanifest")
         assert manifest.status_code == 200

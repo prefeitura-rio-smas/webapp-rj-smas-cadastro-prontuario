@@ -53,6 +53,7 @@ it('pede novo login quando a API rejeita a sessão do Master ao abrir um órgão
   expect(await screen.findByText('Sua sessão foi encerrada. Entre novamente.')).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Acesso ao painel' })).toBeVisible();
   expect(localStorage.getItem('cadastro.session')).toBeNull();
+  expect(client.getQueryData(['admin-org', 1, token])).toBeUndefined();
   expect(fetchMock).toHaveBeenCalledWith(
     expect.stringMatching(/\/admin\/orgs\/2$/),
     expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer token-master' }) }),

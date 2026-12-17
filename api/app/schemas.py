@@ -355,7 +355,7 @@ class StatusUpdate(BaseModel):
 class RequestExportSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    request_ids: list[PositiveInt] = Field(max_length=5000)
+    request_ids: list[PositiveInt] | None = Field(default=None, max_length=5000)
     org_id: PositiveInt | None = None
     status: RequestStatus | None = None
     since: str | None = None

@@ -879,6 +879,8 @@ it('redireciona /painel para o Painel Master quando autenticado e mantém Iníci
   const queryClient = createTestQueryClient();
   queryClient.setQueryData(['admin-orgs', 'token-master'], [activeOrg]);
   queryClient.setQueryData(['requests', 'token-master'], [request]);
+  queryClient.setQueryData(['admin-db-status', 'token-master'], null);
+  queryClient.setQueryData(['admin-export-audit', 'token-master', 10], []);
 
   const { router } = renderSession({ role: 'admin', perfil: 'master' }, '/painel', queryClient, 'token-master');
   expect(await screen.findByRole('heading', { name: 'Painel Master', level: 1 })).toBeVisible();
@@ -915,6 +917,8 @@ it('exibe a nova logo institucional sem ícone auxiliar na tela inicial e na nav
   const queryClient = createTestQueryClient();
   queryClient.setQueryData(['admin-orgs', 'token-master'], [activeOrg]);
   queryClient.setQueryData(['requests', 'token-master'], [request]);
+  queryClient.setQueryData(['admin-db-status', 'token-master'], null);
+  queryClient.setQueryData(['admin-export-audit', 'token-master', 10], []);
   renderSession({ role: 'admin', perfil: 'master' }, '/', queryClient, 'token-master');
   expect(await screen.findByRole('heading', { name: 'Painel Master', level: 1 })).toBeVisible();
   const navLogo = screen.getByRole('img', { name: 'Prefeitura do Rio — Assistência Social' });

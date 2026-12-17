@@ -121,6 +121,7 @@ export interface DbStatusSummary {
   wal_size_bytes: number;
   orgs_ativas: number;
   requests_total: number;
+  requests_by_status?: Record<string, number>;
   mail_queue: Record<string, number>;
 }
 

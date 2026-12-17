@@ -173,6 +173,13 @@ def test_export_csv_sanitizes_formulas_and_enforces_rbac(tmp_path, monkeypatch):
         empty_selection = client.post("/requests/export?format=json", json={"request_ids": []}, headers=master_headers)
         assert empty_selection.status_code == 200
         assert empty_selection.json() == []
+        full_scoped = client.post(
+            "/requests/export?format=json",
+            json={"request_ids": None, "org_id": org1},
+            headers=master_headers,
+        )
+        assert full_scoped.status_code == 200
+        assert [item["id"] for item in full_scoped.json()] == [maria_request["id"]]
 
 
 def test_cors_preflight_allows_configured_origin_and_blocks_unknown_origin(tmp_path, monkeypatch):

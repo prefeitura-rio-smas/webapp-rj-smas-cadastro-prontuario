@@ -684,14 +684,37 @@ def list_org_admins(org_id: int, user: dict = Depends(require_admin), db=Depends
 
 @router.post("/admin/orgs/{org_id}/administradores")
 def add_org_admin(org_id: int, payload: GestorCreate, user: dict = Depends(require_admin), db=Depends(get_db)):
-    _org_or_404(db, org_id)
-    email = str(payload.email).strip().lower()
+    org = _org_or_404(db, org_id)
+    if not org["ativo"]:
+        raise HTTPException(status_code=400, detail="orgao invalido ou inativo")
+    email = _validate_email(str(payload.email))
     with db:
-        db.execute("INSERT INTO users (email) VALUES (?) ON CONFLICT(email) DO NOTHING", (email,))
+        db.execute("BEGIN IMMEDIATE")
+        existing = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        if existing is None:
+            cursor = db.execute(
+                """
+                INSERT INTO users (email, role, ativo, painel_autorizado, onboarding_completed)
+                VALUES (?, 'preenchedor', 1, 1, 0)
+                """,
+                (email,),
+            )
+            user_id = cursor.lastrowid
+            assert user_id is not None
+            enqueue_welcome_mail(
+                db,
+                user_id=user_id,
+                recipient=email,
+                nome=None,
+                perfil="admin_orgao",
+                org_nome=str(org["nome"]),
+            )
+        else:
+            user_id = existing["id"]
         db.execute(
-            """INSERT INTO org_admins (org_id, user_id) SELECT ?, id FROM users WHERE email = ?
+            """INSERT INTO org_admins (org_id, user_id) VALUES (?, ?)
                ON CONFLICT(org_id, user_id) DO NOTHING""",
-            (org_id, email),
+            (org_id, user_id),
         )
     return {"ok": True}
 
