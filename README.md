@@ -25,7 +25,7 @@ VPS (Cloudflare Tunnel / Caddy TLS → smas.enzostana.space)
        ├── /cadastro, /minhas-solicitacoes   (formulário público e acompanhamento)
        ├── /painel, /, /admin/*              (painel administrativo e gestão)
        ├── /api/*                            (/health, /auth/*, /orgs, /requests, /requests/export, /admin/*)
-       ├── Migrações versionadas (db/migrations/) + views read-only
+       ├── SQLite inicial e revisões em db/schema.sql + views read-only
        ├── Worker e-mail (request_completion_mail → Apps Script HTTPS ou SMTP)
        └── Backup SQLite (cópias locais e, em produção, Restic no GDados)
 ```
@@ -42,12 +42,18 @@ VPS (Cloudflare Tunnel / Caddy TLS → smas.enzostana.space)
 ```
 web/     React 19 + Vite + TypeScript + TanStack Router + TanStack Query + Tailwind + PWA (servido em / via FastAPI na VPS)
 api/     FastAPI + SQLite WAL + Google Identity Services + RBAC por órgão + exportação + e-mail (montado em /api)
-db/      schema.sql, migrations/*.sql e catálogo inicial SMAS
+db/      schema.sql e catálogo inicial SMAS
 deploy/  cadastro-deploy.sh, cadastro-backup.sh, cadastro-restore-test.sh, systemd services/timers, Caddyfile
 .github/ CI (lint/typecheck/build/testes/Gitleaks) e deploy automatizado 100% VPS via SSH
 ```
 
 ## Rodando localmente
+
+Na inicialização, a API lê `db/schema.sql`, que contém o schema inicial e as
+revisões numeradas. Em bancos existentes ou restaurados, ela valida o histórico
+e aplica apenas as revisões pendentes. Para evoluir o banco, acrescente um bloco
+`-- migration: NNNN_nome_da_revisao` ao final do arquivo. O checksum de cada
+bloco depende do conteúdo entre marcadores, incluindo comentários e quebras de linha.
 
 Abra um terminal para cada serviço, a partir da raiz do repositório.
 
