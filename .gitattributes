@@ -1,0 +1,2 @@
+db/schema.sql text eol=lf
+deploy/*.sh text eol=lf

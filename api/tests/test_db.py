@@ -215,4 +215,5 @@ def test_admin_db_status_endpoint(client):
     assert "0004_drop_sheet_sync" in data["migrations_applied"]
     assert data["db_size_bytes"] > 0
     assert data["requests_total"] == 0
+    assert data["requests_by_status"] == {}
     assert "sheet_sync_queue" not in data

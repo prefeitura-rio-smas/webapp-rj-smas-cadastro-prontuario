@@ -103,10 +103,14 @@ export function RequestsPanel({
   async function handleExport(format: 'csv' | 'json') {
     setExportError(null);
     setExporting(format);
+    const hasClientOnlyFilter = Boolean(requestQuery.trim() || type);
+    const requestIds = loadedLimit !== undefined && !hasClientOnlyFilter
+      ? undefined
+      : filteredRequests.map((request) => request.id);
     try {
       await exportRequestsFile(tableProps.token ?? null, {
         format,
-        requestIds: filteredRequests.map((request) => request.id),
+        requestIds,
         orgId,
         status: statusFilter === 'ALL' ? undefined : statusFilter,
         since: sinceDate || undefined,

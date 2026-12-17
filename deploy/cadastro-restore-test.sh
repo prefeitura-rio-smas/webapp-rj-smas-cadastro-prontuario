@@ -32,7 +32,11 @@ if [[ "$CURRENT" == *.age ]]; then
     echo "ERRO: binario 'age' nao encontrado." >&2
     exit 1
   fi
-  DECRYPTED="$TMP_DIR/decrypted.sqlite.gz"
+  if [[ "$CURRENT" == *.gz.age ]]; then
+    DECRYPTED="$TMP_DIR/decrypted.sqlite.gz"
+  else
+    DECRYPTED="$TMP_DIR/decrypted.sqlite"
+  fi
   age -d -i "$AGE_KEY_FILE" -o "$DECRYPTED" "$CURRENT"
   CURRENT="$DECRYPTED"
 fi

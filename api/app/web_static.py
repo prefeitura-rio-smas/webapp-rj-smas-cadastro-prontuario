@@ -10,6 +10,23 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 _HASHED_ASSET_RE = re.compile(r"-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2)$")
+_WEB_CSP = "; ".join(
+    (
+        "default-src 'self'",
+        "script-src 'self' https://accounts.google.com/gsi/client",
+        "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+        "frame-src https://accounts.google.com/gsi/",
+        "connect-src 'self' https://accounts.google.com/gsi/",
+        "img-src 'self' data: blob: https://*.googleusercontent.com",
+        "font-src 'self'",
+        "manifest-src 'self'",
+        "worker-src 'self'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+    )
+)
 
 
 def mount_web_app(api: FastAPI, dist_dir: str) -> FastAPI:
@@ -43,6 +60,7 @@ def mount_web_app(api: FastAPI, dist_dir: str) -> FastAPI:
             response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
             response.headers.setdefault("X-Frame-Options", "DENY")
             response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+            response.headers.setdefault("Content-Security-Policy", _WEB_CSP)
             if "Cache-Control" not in response.headers:
                 if path.startswith("/assets/") and _HASHED_ASSET_RE.search(path):
                     response.headers["Cache-Control"] = "public, max-age=31536000, immutable"

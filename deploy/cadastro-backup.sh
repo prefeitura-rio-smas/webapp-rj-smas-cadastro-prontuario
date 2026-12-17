@@ -117,6 +117,10 @@ done
 
 # O Restic recebe o SQLite bruto para deduplicar antes de comprimir e criptografar.
 if [[ "$ENV_NAME" == prod || -n "$RESTIC_REPOSITORY" ]]; then
+  if ! command -v restic >/dev/null 2>&1 || ! command -v rclone >/dev/null 2>&1; then
+    echo "ERRO: backup offsite exige os binarios 'restic' e 'rclone' instalados." >&2
+    exit 1
+  fi
   if [[ "$RESTIC_REPOSITORY" != rclone:?*:?* || ! -s "$RESTIC_PASSWORD_FILE" || ! -r "$RCLONE_CONFIG" ]]; then
     echo "ERRO: configure o repositorio Restic via rclone, o arquivo de senha e o rclone.conf em $BACKUP_ENV_FILE." >&2
     exit 1

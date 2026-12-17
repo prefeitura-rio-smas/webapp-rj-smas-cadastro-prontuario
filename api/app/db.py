@@ -185,7 +185,13 @@ def db_status_summary(connection: sqlite3.Connection) -> dict[str, object]:
         str(row["version"])
         for row in connection.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()
     ]
-    requests_total = int(connection.execute("SELECT COUNT(*) AS total FROM requests").fetchone()["total"])
+    requests_by_status = {
+        str(row["status"]): int(row["total"])
+        for row in connection.execute(
+            "SELECT status, COUNT(*) AS total FROM requests GROUP BY status"
+        ).fetchall()
+    }
+    requests_total = sum(requests_by_status.values())
     orgs_total = int(connection.execute("SELECT COUNT(*) AS total FROM orgs WHERE ativo = 1").fetchone()["total"])
 
     mail_queue = {
@@ -203,5 +209,6 @@ def db_status_summary(connection: sqlite3.Connection) -> dict[str, object]:
         "wal_size_bytes": wal_path.stat().st_size if wal_path.exists() else 0,
         "orgs_ativas": orgs_total,
         "requests_total": requests_total,
+        "requests_by_status": requests_by_status,
         "mail_queue": mail_queue,
     }

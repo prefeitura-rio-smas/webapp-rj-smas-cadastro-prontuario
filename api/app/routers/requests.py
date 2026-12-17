@@ -455,17 +455,22 @@ def update_request_status(
             value is not None for value in (payload.obs, payload.feito_por, payload.email_enviado)
         )):
             raise HTTPException(status_code=403, detail="acesso negado")
-        if row["status"] == payload.status and payload.obs is None:
+        if row["status"] == payload.status and payload.obs is None and payload.email_enviado is None:
             return _fetch(db, request_id, user)
         if row["status"] not in _OPEN_STATUSES and row["status"] != payload.status:
             raise HTTPException(status_code=409, detail="A solicitação já foi finalizada.")
 
+        next_feito_por = (
+            user["email"]
+            if can_complete and row["status"] != payload.status
+            else row["feito_por"]
+        )
         db.execute(
             """
             UPDATE requests
             SET status = ?,
                 obs = COALESCE(?, obs),
-                feito_por = COALESCE(?, feito_por),
+                feito_por = ?,
                 email_enviado = COALESCE(?, email_enviado),
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
             WHERE id = ?
@@ -473,7 +478,7 @@ def update_request_status(
             (
                 payload.status,
                 payload.obs,
-                user["email"],
+                next_feito_por,
                 payload.email_enviado,
                 request_id,
             ),

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { env } from '@/config/env';
-import { ApiError, apiFetch } from '@/lib/api-client';
+import { ApiError, apiFetch, notifyUnauthorized } from '@/lib/api-client';
 import type { RequestCreate, RequestRecord, RequestStatus } from '@/types/api';
 
 // Default page size of GET /requests.
@@ -98,7 +98,7 @@ export async function exportRequestsFile(
   token: string | null,
   options: {
     format: 'csv' | 'json';
-    requestIds: number[];
+    requestIds?: number[];
     orgId?: number;
     status?: RequestStatus;
     since?: string;
@@ -113,7 +113,7 @@ export async function exportRequestsFile(
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({
-      request_ids: options.requestIds,
+      request_ids: options.requestIds ?? null,
       org_id: options.orgId,
       status: options.status,
       since: options.since,
@@ -121,7 +121,10 @@ export async function exportRequestsFile(
     }),
   });
   if (!response.ok) {
-    throw new Error('Não foi possível exportar as solicitações.');
+    if (response.status === 401 && token) {
+      notifyUnauthorized(token);
+    }
+    throw new ApiError(response.status, 'Não foi possível exportar as solicitações.');
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);

@@ -399,6 +399,7 @@ def test_author_and_manager_can_cancel_open_requests(client, monkeypatch):
             cancelled = author.patch(own_path, json={"status": "CANCELADO"})
             assert cancelled.status_code == 200
             assert cancelled.json()["pode_cancelar"] is False
+            assert cancelled.json()["feito_por"] is None
     with _client_as(monkeypatch, manager) as gestor:
         assert gestor.patch(f"/requests/{managed['id']}/status", json={"status": "CANCELADO"}).status_code == 200
     with closing(connect()) as db:
@@ -423,8 +424,10 @@ def test_completion_and_cancellation_are_serialized(client):
         )
 
 
-def test_saving_observation_after_completion_keeps_mail_queue(client):
+def test_saving_observation_after_completion_keeps_mail_queue(client, monkeypatch):
     org = _create_catalog(client)
+    reviewer = "revisor@prefeitura.rio"
+    assert client.post(f"/admin/orgs/{org[0]}/administradores", json={"email": reviewer}).status_code == 200
     created = client.post("/requests", json=_payload(*org))
     assert created.status_code == 201, created.text
     request_path = f"/requests/{created.json()['id']}"
@@ -434,13 +437,17 @@ def test_saving_observation_after_completion_keeps_mail_queue(client):
     with closing(connect()) as db, db:
         db.execute("UPDATE request_completion_mail SET status = 'accepted', attempts = 1")
 
-    updated = client.patch(f"{request_path}/status", json={"status": "FEITO", "obs": "Conta validada"})
-    assert updated.status_code == 200, updated.text
-    assert updated.json()["status"] == "FEITO"
-    assert updated.json()["notificacao_conclusao"] == "aceita"
+    with _client_as(monkeypatch, reviewer) as org_admin:
+        updated = org_admin.patch(f"{request_path}/status", json={"status": "FEITO", "obs": "Conta validada"})
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["status"] == "FEITO"
+        assert updated.json()["feito_por"] == ADMIN_EMAIL
+        assert updated.json()["notificacao_conclusao"] == "aceita"
+    _restore_admin(monkeypatch)
     assert client.get(request_path).json()["obs"] == "Conta validada"
 
     events = client.get(f"{request_path}/events").json()
+    assert events[0]["actor_email"] == reviewer
     assert json.loads(events[0]["antes"])["obs"] == "Conta criada"
     assert json.loads(events[0]["depois"])["obs"] == "Conta validada"
     with closing(connect()) as db:
@@ -916,6 +923,7 @@ def test_mail_webhook_settings_validation(monkeypatch):
     monkeypatch.setenv("CADASTRO_NOAUTH", "0")
     monkeypatch.setenv("CADASTRO_EMAIL_LOGIN", "0")
     monkeypatch.setenv("CADASTRO_GOOGLE_CLIENT_ID", "test-client")
+    monkeypatch.setenv("CADASTRO_CORS_ORIGINS", "https://cadastro-pcps.prefeitura.rio")
     monkeypatch.setenv("CADASTRO_MAIL_WEBHOOK_URL", "https://script.google.com/macros/s/demo/exec")
     monkeypatch.delenv("CADASTRO_MAIL_WEBHOOK_SECRET", raising=False)
     get_settings.cache_clear()
