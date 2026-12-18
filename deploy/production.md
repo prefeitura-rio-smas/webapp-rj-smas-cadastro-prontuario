@@ -1,4 +1,4 @@
-# Produção e backup no GDados
+# Produção e backup no Cloudflare R2
 
 ## Primeiro deploy
 
@@ -46,39 +46,44 @@ anterior. O deploy guarda até 14 cópias locais criptografadas do banco feitas
 antes da troca. Configure o age e a chave pública na VPS antes de publicar uma
 nova versão com o banco já criado.
 
-## Repositório Restic
+## Repositório Restic no Cloudflare R2
 
 Instale Restic, age e rclone 1.75.0 ou posterior, que inclui a correção de
 isolamento do diretório servido pelo backend Restic.
 [Correção no rclone](https://github.com/rclone/rclone/security/advisories/GHSA-45pq-889g-fcgh)
 
-Com a conta institucional, crie o remote `gdados`
-para a pasta compartilhada do GDados. Caso ela pertença a um Drive compartilhado,
-selecione esse Drive na configuração do remote. Reserve uma subpasta exclusiva
-para produção e outra para homologação.
-[Configuração do Google Drive no rclone](https://rclone.org/drive/)
+No painel da Cloudflare (cota gratuita Standard de 10 GB/mês, 1 milhão de
+operações Class A e egress gratuito), crie um bucket privado no **R2** e gere
+um **R2 API Token** com permissão **Object Read & Write** restrita apenas a
+esse bucket.
+[Cloudflare R2 com rclone](https://developers.cloudflare.com/r2/examples/rclone/)
 
-Na VPS, use `/var/lib/cadastro-backup/prod/rclone.conf` com permissão `0600`.
-O diretório de estado permite que o rclone atualize o token OAuth durante a
-execução do serviço. Entregue a senha Restic pelo cofre da equipe e coloque
-uma cópia em `/etc/cadastro/restic-prod.password`, acessível apenas a root
-(`0600`). Configure `/etc/cadastro/backup-prod.env` a partir do
-[exemplo](cadastro-backup.env.example) e use a chave pública age para a cópia
-local de emergência. Guarde a chave privada age no cofre.
+Na VPS, prepare os arquivos em `/etc/cadastro/` com permissão `0600` (acessíveis
+apenas a `root`):
 
-Inicialize o repositório uma vez, com os caminhos do exemplo.
+- `/etc/cadastro/rclone-r2-prod.conf` a partir de [rclone-r2.conf.example](rclone-r2.conf.example)
+- `/etc/cadastro/restic-prod.password` com a senha forte do repositório (guarde cópia no cofre da equipe)
+- `/etc/cadastro/backup-prod.env` a partir de [cadastro-backup.env.example](cadastro-backup.env.example)
+- `/etc/cadastro/backup-age.pub` apenas com a chave pública (`age1...`) para a cópia local de emergência (guarde a chave privada no cofre da equipe)
+
+Copie os modelos, preencha as credenciais e inicialize o repositório uma vez:
 
 ```bash
-sudo install -d -m 0700 /var/lib/cadastro-backup/prod /var/backups/cadastro
-sudo rclone config --config /var/lib/cadastro-backup/prod/rclone.conf
-sudo chmod 0600 /var/lib/cadastro-backup/prod/rclone.conf
-sudo env RCLONE_CONFIG=/var/lib/cadastro-backup/prod/rclone.conf \
-  restic -r rclone:gdados:Backups-Cadastro-PCSS/prod \
+sudo mkdir -p /etc/cadastro
+sudo install -d -m 0700 /var/backups/cadastro
+sudo install -m 0600 deploy/rclone-r2.conf.example /etc/cadastro/rclone-r2-prod.conf
+sudo install -m 0600 deploy/cadastro-backup.env.example /etc/cadastro/backup-prod.env
+# Edite /etc/cadastro/rclone-r2-prod.conf e /etc/cadastro/backup-prod.env com seu bucket e credenciais R2.
+# Grave a senha forte do Restic em /etc/cadastro/restic-prod.password (chmod 0600)
+# e a chave pública age em /etc/cadastro/backup-age.pub (chmod 0644).
+
+sudo env RCLONE_CONFIG=/etc/cadastro/rclone-r2-prod.conf \
+  restic -r rclone:r2:<nome-do-bucket>/prod \
   --password-file /etc/cadastro/restic-prod.password \
   -o 'rclone.args=serve restic --stdio --append-only' init
 ```
 
-Instale a rotina e execute o primeiro backup na pasta real antes de liberar o
+Instale a rotina e execute o primeiro backup no bucket real antes de liberar o
 formulário ao público. Valide também o login institucional no domínio de produção.
 
 ```bash
@@ -92,27 +97,27 @@ systemctl list-timers cadastro-backup@prod.timer
 ```
 
 O serviço envia ao Restic a cópia SQLite consistente após validar integridade
-e chaves estrangeiras. O Restic deduplica e criptografa a cópia, e o rclone
-opera em modo `append-only`. Cada envio bem-sucedido gera um ponto completo
-de restauração no GDados. Todos esses pontos são preservados. A rotação diária
-se aplica apenas às cópias de emergência em `/var/backups/cadastro/prod`, com
-28 arquivos por padrão.
+e chaves estrangeiras. O Restic deduplica e criptografa a cópia antes do envio,
+e o rclone opera em modo `append-only`. Cada envio bem-sucedido gera um ponto
+completo de restauração no Cloudflare R2. Todos esses pontos são preservados. A
+rotação diária se aplica apenas às cópias locais de emergência em
+`/var/backups/cadastro/prod`, com 28 arquivos por padrão.
 [Restic com rclone](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html#other-services-via-rclone) · [Modo append-only](https://rclone.org/commands/rclone_serve_restic/)
 
 ## Homologação e restauração por ID
 
-Use um SQLite com dados sintéticos e um repositório Restic separado. Configure
-a rotina de homologação com os caminhos próprios em `/etc/cadastro/backup.env`
-ou passe outro arquivo via `CADASTRO_BACKUP_ENV` a um serviço transitório
-do systemd. Nesse segundo caso, defina também `CADASTRO_DB_FILE` e
-`CADASTRO_BACKUP_DIR` para apontar para arquivos de teste isolados. Envie uma
-versão, faça uma alteração conhecida no SQLite e envie a segunda versão.
+Use um SQLite com dados sintéticos e um prefixo Restic separado (`/staging`)
+no R2. Configure a rotina de homologação com os caminhos próprios em
+`/etc/cadastro/backup.env` ou passe outro arquivo via `CADASTRO_BACKUP_ENV` a
+um serviço transitório do systemd. Nesse segundo caso, defina também
+`CADASTRO_DB_FILE` e `CADASTRO_BACKUP_DIR` para apontar para arquivos de teste
+isolados. Envie uma versão, faça uma alteração conhecida no SQLite e envie a
+segunda versão.
 
-Na máquina autorizada a restaurar, defina o remote e o arquivo de senha do
-repositório em `RESTIC_REPOSITORY` e `RESTIC_PASSWORD_FILE`. Aponte
-`RCLONE_CONFIG` para o arquivo da conta institucional. Liste os snapshots e
-repita a restauração abaixo para cada um dos dois IDs, usando um diretório novo
-a cada execução.
+Na máquina autorizada a restaurar, defina o repositório e o arquivo de senha em
+`RESTIC_REPOSITORY` e `RESTIC_PASSWORD_FILE`, e aponte `RCLONE_CONFIG` para o
+arquivo `rclone-r2-prod.conf`. Liste os snapshots e repita a restauração abaixo
+para cada um dos dois IDs, usando um diretório novo a cada execução.
 
 ```bash
 restic -o 'rclone.args=serve restic --stdio --append-only' snapshots
