@@ -815,3 +815,28 @@ def test_admin_user_management_and_first_google_access(tmp_path, monkeypatch, le
         global_events = api_client.get("/admin/audit/events?tipo=lgpd_anonymize", headers=master_headers)
         assert global_events.status_code == 200
         assert any(ev["request_id"] == rid and ev["tipo"] == "lgpd_anonymize" for ev in global_events.json())
+
+
+def test_rate_limit_prefers_cf_connecting_ip_behind_trusted_tunnel():
+    from app.main import _RateLimitMiddleware
+
+    trusted_scope = {
+        "client": ("127.0.0.1", 50000),
+        "headers": [
+            (b"x-forwarded-for", b"198.51.100.10, 203.0.113.5"),
+            (b"cf-connecting-ip", b"192.0.2.42"),
+        ],
+    }
+    assert _RateLimitMiddleware._client_ip(trusted_scope) == "192.0.2.42"
+
+    fallback_scope = {
+        "client": ("::1", 50000),
+        "headers": [(b"x-forwarded-for", b"198.51.100.10, 203.0.113.5")],
+    }
+    assert _RateLimitMiddleware._client_ip(fallback_scope) == "203.0.113.5"
+
+    untrusted_scope = {
+        "client": ("198.51.100.99", 50000),
+        "headers": [(b"cf-connecting-ip", b"192.0.2.42")],
+    }
+    assert _RateLimitMiddleware._client_ip(untrusted_scope) == "198.51.100.99"

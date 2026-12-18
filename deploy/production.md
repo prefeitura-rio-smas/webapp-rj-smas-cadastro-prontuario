@@ -1,32 +1,50 @@
 # Produção e backup no Cloudflare R2
 
-## Primeiro deploy
+## Primeiro deploy (VPS + Cloudflare Tunnel)
 
-Use uma VPS separada da homologação, com Git, Node.js 22, npm, uv, Python 3.13,
-curl e systemd. Crie o usuário de sistema `cadastro-api`, com grupo de mesmo nome.
-Prepare `/etc/cadastro/cadastro-prod.env` a partir do
-[exemplo](cadastro-prod.env.example). Configure o cliente OAuth institucional para o
-domínio de produção e a conta Master inicial. O frontend usa o mesmo ID público
-do cliente OAuth que a API.
+Use uma VPS dedicada para produção (sem portas HTTP/HTTPS públicas — apenas
+saída para o Cloudflare Tunnel), com **uv**, **Python 3.13**, **curl**, **age**,
+**cloudflared** e **systemd**. Não é necessário instalar Node.js, npm nem Git na
+VPS: o build do frontend e o empacotamento da release (`web/dist` + `api/` +
+`db/`) são executados no GitHub Actions.
 
-Instale o script e a unidade na VPS de produção.
+Crie o usuário de sistema `cadastro-api`, com grupo de mesmo nome. Prepare
+`/etc/cadastro/cadastro-prod.env` a partir de
+[cadastro-prod.env.example](cadastro-prod.env.example) e
+`/etc/cadastro/cloudflare-tunnel-prod.yml` a partir de
+[cloudflare-tunnel.yml.example](cloudflare-tunnel.yml.example) (apontando o
+domínio de produção para `http://127.0.0.1:3107`). Configure o cliente OAuth
+institucional para o domínio de produção e a conta Master inicial.
+
+Instale o script de deploy e as unidades systemd na VPS de produção:
 
 ```bash
 sudo install -m 0755 deploy/cadastro-deploy.sh /usr/local/bin/cadastro-deploy
-sudo install -m 0644 deploy/cadastro-api.service /etc/systemd/system/
+sudo install -m 0644 deploy/cadastro-api.service deploy/cadastro-tunnel@.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable cadastro-api.service
+sudo systemctl enable --now cadastro-tunnel@prod.service
 ```
 
-Configure o ambiente `production` no GitHub com a variável `PROD_URL` e os
-segredos `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_SSH_KEY` e
-`VPS_KNOWN_HOSTS` da VPS de produção. Restrinja a publicação à `main` no
-ambiente e conceda à conta SSH do deploy o comando
-`sudo /usr/local/bin/cadastro-deploy prod <sha>` conforme a política do servidor.
-O proxy HTTPS encaminha o tráfego para `127.0.0.1:3107`. Mantenha acesso restrito
-à equipe e ao runner do smoke durante a validação.
+No GitHub, crie o ambiente **`production`** com **Required Reviewers** (para
+aprovação antes de aplicar em produção), restrinja o deploy à branch `main` e
+configure:
 
-Dispare **Deploy production** na `main` após o CI e o smoke de staging.
+- **Variables:** `APP_URL` (ex.: `https://cadastro-pcps.prefeitura.rio`),
+  `VITE_GOOGLE_CLIENT_ID` (mesmo Client ID de `CADASTRO_GOOGLE_CLIENT_ID` na VPS)
+  e, opcionalmente, `CF_ZONE_ID` (para purge automático de cache na Cloudflare).
+- **Secrets:** `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_SSH_KEY`,
+  `VPS_KNOWN_HOSTS` e, opcionalmente, `CF_API_TOKEN` (permissão *Cache Purge*).
+
+Conceda à conta SSH de deploy permissão `sudo` restrita ao comando:
+`sudo /usr/local/bin/cadastro-deploy prod *` (e, se quiser rollback remoto,
+`sudo /usr/local/bin/cadastro-deploy rollback prod`).
+
+Ao fazer merge na `main` (ou disparar **Deploy Production** manualmente), o
+workflow pausa para aprovação no ambiente `production`, valida API + Web, gera
+o pacote imutável (`cadastro-prod-<sha>.tar.gz` + `.sha256`), envia via SCP e
+executa o deploy atômico na VPS.
+
 No primeiro boot o FastAPI cria `/var/lib/cadastro/prod/cadastro.sqlite` a partir
 de `db/schema.sql`. Em bancos existentes ou restaurados, o mesmo arquivo fornece
 as revisões pendentes. Antes de cadastrar órgãos ou autenticar usuários, confira o
@@ -38,13 +56,21 @@ curl -fsS http://127.0.0.1:3107/api/health
 sudo bash deploy/cadastro-restore-test.sh /var/lib/cadastro/prod/cadastro.sqlite
 ```
 
-O deploy prepara Web e API em um diretório próprio para cada tentativa. Após a
-troca de `current`, falhas no reinício ou no smoke local reativam a versão
-anterior e verificam sua saúde. O rollback troca o código e conserva o SQLite
-compartilhado, por isso novas migrações precisam permitir a reativação da versão
-anterior. O deploy guarda até 14 cópias locais criptografadas do banco feitas
-antes da troca. Configure o age e a chave pública na VPS antes de publicar uma
-nova versão com o banco já criado.
+O `cadastro-deploy` valida o SHA-256 e a integridade do pacote, confere se
+`VITE_GOOGLE_CLIENT_ID` bate com `CADASTRO_GOOGLE_CLIENT_ID`, instala as
+dependências Python travadas via `uv sync --frozen --no-dev` (com cache local em
+`/var/cache/cadastro-uv`) e grava um backup criptografado pré-deploy antes da
+troca atômica de `current`. Falhas no reinício ou na verificação local reativam
+a release anterior automaticamente. Para rollback manual a qualquer momento:
+
+```bash
+sudo /usr/local/bin/cadastro-deploy rollback prod
+```
+
+O deploy guarda as 5 releases mais recentes e até 14 cópias locais criptografadas
+do banco feitas antes da troca. Configure o `age` e a chave pública em
+`/etc/cadastro/backup-age.pub` na VPS antes de publicar uma nova versão com o
+banco já criado.
 
 ## Repositório Restic no Cloudflare R2
 

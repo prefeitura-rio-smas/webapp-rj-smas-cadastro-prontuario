@@ -20,7 +20,7 @@ enviadas pela ponte Google Apps Script (ou SMTP) e backups automáticos criptogr
 @prefeitura.rio (solicitante / admin de órgão / master)
    │ HTTPS
    ▼
-VPS (Cloudflare Tunnel / Caddy TLS → smas.enzostana.space)
+VPS (Cloudflare Tunnel → sem portas HTTP abertas)
    └── FastAPI + SQLite WAL (systemd, CADASTRO_WEB_DIST → web/dist)
        ├── /cadastro, /minhas-solicitacoes   (formulário público e acompanhamento)
        ├── /painel, /, /admin/*              (painel administrativo e gestão)
@@ -43,8 +43,8 @@ VPS (Cloudflare Tunnel / Caddy TLS → smas.enzostana.space)
 web/     React 19 + Vite + TypeScript + TanStack Router + TanStack Query + Tailwind + PWA (servido em / via FastAPI na VPS)
 api/     FastAPI + SQLite WAL + Google Identity Services + RBAC por órgão + exportação + e-mail (montado em /api)
 db/      schema.sql e catálogo inicial SMAS
-deploy/  cadastro-deploy.sh, cadastro-backup.sh, cadastro-restore-test.sh, systemd services/timers, Caddyfile
-.github/ CI (lint/typecheck/build/testes/Gitleaks) e deploy automatizado 100% VPS via SSH
+deploy/  cadastro-deploy.sh, cadastro-backup.sh, cadastro-restore-test.sh, smoke.sh, systemd services/timers, Cloudflare Tunnel e R2 templates
+.github/ CI (web, api, deploy-lint, Gitleaks) e CD por artefato imutável via SSH para VPS + Cloudflare
 ```
 
 ## Rodando localmente
@@ -83,17 +83,17 @@ O `.env.example` da API habilita `CADASTRO_EMAIL_LOGIN=1` para testar o formulá
 (cd api && uv run ruff check app tests && uv run pytest)
 ```
 
-## Deploy
+## CI/CD e Deploy (VPS + Cloudflare)
 
-Em pushes para `main` ou `staging`, o CI executa os checks de Web, API e Gitleaks antes de publicar em staging. O smoke test verifica a saúde da API, as rotas do app e os arquivos da PWA após a publicação. [Workflow de CI](.github/workflows/ci.yml) · [Workflow de staging](.github/workflows/deploy-staging.yml)
+O pipeline foi estruturado para hospedagem 100% na VPS atrás de **Cloudflare Tunnel** (sem Node.js nem Git na VPS):
 
-Para restringir staging pelo Cloudflare Access, proteja `smas.enzostana.space` e `api-cadastro-pcps.enzostana.space` em todos os caminhos. Permita apenas `gdados.smas@prefeitura.rio` e `enzosa1601@gmail.com` na política de acesso humano. Configure a validação do JWT do Access no túnel e mantenha o login e os perfis Google da aplicação. [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) · [Validação no túnel](https://developers.cloudflare.com/tunnel/reference/origin-parameters/#access)
+- **CI ([ci.yml](.github/workflows/ci.yml)):** em PRs e pushes para `staging` ou `main`, valida `web` (lint, typecheck, testes, build), `api` (ruff, pytest, cobertura e inicialização limpa de `db/schema.sql`), `deploy-lint` (`bash -n` e `shellcheck`) e `secrets` (Gitleaks).
+- **Staging ([deploy-staging.yml](.github/workflows/deploy-staging.yml)):** em pushes para `staging` (ou disparo manual), executa o workflow reutilizável [_deploy-vps.yml](.github/workflows/_deploy-vps.yml), gera o pacote imutável (`web/dist` + `api/` + `db/` + `RELEASE_META` + `.sha256`), envia via SCP e ativa na VPS com rollback automático e smoke test.
+- **Produção ([deploy-production.yml](.github/workflows/deploy-production.yml)):** em merges na `main` (ou disparo manual), usa o mesmo workflow reutilizável com gate de aprovação no GitHub Environment `production`, backup pré-deploy criptografado, purge opcional de cache Cloudflare e smoke test público. [Instalação e validação de produção](deploy/production.md)
 
-Antes de ativar a política, cadastre um token de serviço na política **Service Auth** da aplicação e grave `CF_ACCESS_CLIENT_ID` e `CF_ACCESS_CLIENT_SECRET` nos segredos do ambiente `staging` do GitHub. Defina `STAGING_ACCESS_REQUIRED=1` nesse ambiente e valide o smoke com o token. [Tokens de serviço do Cloudflare](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
+Para restringir staging pelo Cloudflare Access, proteja o domínio de staging (ex.: `smas.enzostana.space`) em todos os caminhos, configure a validação do JWT do Access no túnel ([cloudflare-tunnel.yml.example](deploy/cloudflare-tunnel.yml.example)) e cadastre um **Service Token** (`CF_ACCESS_CLIENT_ID` e `CF_ACCESS_CLIENT_SECRET`, com `CF_ACCESS_REQUIRED=1`) no ambiente `staging` do GitHub. [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) · [Tokens de serviço do Cloudflare](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
 
-Os backups locais e de pré-deploy exigem destinatários age. Instale o binário e configure a chave pública em `/etc/cadastro/backup-age.pub` ou em `CADASTRO_BACKUP_AGE_PUBKEY_FILE` no arquivo de backup do ambiente. Guarde a chave privada no cofre da equipe. A política da `main` deve exigir PR revisado e os checks `web`, `api` e `secrets`.
-
-Produção roda em uma VPS separada. O deploy é disparado manualmente na `main` e exige que o mesmo commit tenha passado no CI e no smoke test de staging. O backup incremental é executado diariamente às 02h no horário de Brasília. [Workflow de produção](.github/workflows/deploy-production.yml) · [Instalação e validação de produção](deploy/production.md)
+Os backups locais e de pré-deploy exigem destinatários `age` em `/etc/cadastro/backup-age.pub` (chave privada no cofre da equipe), e em produção o backup diário às 02h (horário de Brasília) envia snapshots deduplicados e criptografados ao **Cloudflare R2** via Restic. A política da `main` deve exigir PR revisado e os checks `web`, `api`, `deploy-lint` e `secrets`.
 
 ## Referências
 

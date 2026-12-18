@@ -1,0 +1,248 @@
+name: Deploy VPS (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: Nome do GitHub Environment (staging ou production)
+        required: true
+        type: string
+      deploy_env:
+        description: Ambiente na VPS passado ao cadastro-deploy (staging ou prod)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build & Package (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    outputs:
+      app_url: ${{ steps.config.outputs.app_url }}
+      artifact_name: ${{ steps.package.outputs.artifact_name }}
+      tarball_name: ${{ steps.package.outputs.tarball_name }}
+    steps:
+      - name: Validar configuração do ambiente ${{ inputs.environment }}
+        id: config
+        env:
+          APP_URL: ${{ vars.APP_URL || vars.PROD_URL || vars.STAGING_URL }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          CF_ACCESS_REQUIRED: ${{ vars.CF_ACCESS_REQUIRED || vars.STAGING_ACCESS_REQUIRED }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          missing=0
+          for name in APP_URL VITE_GOOGLE_CLIENT_ID VPS_HOST VPS_PORT VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Configuração ausente no ambiente ${{ inputs.environment }}: $name"
+              missing=1
+            fi
+          done
+          if [[ "$APP_URL" != https://* ]]; then
+            echo "::error::APP_URL deve usar HTTPS (Cloudflare Tunnel): $APP_URL"
+            missing=1
+          fi
+          if [[ "$CF_ACCESS_REQUIRED" == "1" || -n "$CF_ACCESS_CLIENT_ID" || -n "$CF_ACCESS_CLIENT_SECRET" ]]; then
+            for name in CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET; do
+              if [[ -z "${!name}" ]]; then
+                echo "::error::Configuração incompleta de Cloudflare Access: $name"
+                missing=1
+              fi
+            done
+          fi
+          if [[ "$missing" -ne 0 ]]; then
+            exit "$missing"
+          fi
+          echo "app_url=${APP_URL%/}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.11.13"
+          python-version: "3.13"
+          working-directory: api
+
+      - name: Validar API (ruff, pytest e schema SQLite)
+        working-directory: api
+        run: |
+          uv sync --frozen
+          uv run ruff check app tests
+          uv run pytest
+          TMP_DB="$(mktemp /tmp/cadastro-schema-build.XXXXXX.sqlite)"
+          trap 'rm -f "$TMP_DB" "$TMP_DB-wal" "$TMP_DB-shm"' EXIT
+          CADASTRO_DB="$TMP_DB" CADASTRO_NOAUTH=1 uv run python -c "from app.db import init_db, db_health_check; init_db(); assert db_health_check()"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Validar e compilar Web (web/dist)
+        working-directory: web
+        env:
+          VITE_API_URL: /api
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Empacotar artefato imutável de release (Web + API + DB)
+        id: package
+        env:
+          DEPLOY_ENV: ${{ inputs.deploy_env }}
+          SHA: ${{ github.sha }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+        run: |
+          STAGE_DIR="$(mktemp -d)"
+          OUT_DIR="${RUNNER_TEMP}/release"
+          mkdir -p "$OUT_DIR" "$STAGE_DIR/web" "$STAGE_DIR/api" "$STAGE_DIR/db"
+
+          cp -a web/dist "$STAGE_DIR/web/dist"
+          cp -a api/app "$STAGE_DIR/api/app"
+          cp -a api/pyproject.toml api/uv.lock "$STAGE_DIR/api/"
+          find "$STAGE_DIR/api/app" -type d -name "__pycache__" -exec rm -rf {} +
+          cp -a db/schema.sql db/smas-units.json "$STAGE_DIR/db/"
+
+          printf 'SHA=%s\nENV=%s\nBUILT_AT=%s\nGOOGLE_CLIENT_ID=%s\n' \
+            "$SHA" "$DEPLOY_ENV" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$VITE_GOOGLE_CLIENT_ID" \
+            > "$STAGE_DIR/RELEASE_META"
+
+          TARBALL="cadastro-${DEPLOY_ENV}-${SHA}.tar.gz"
+          tar -czf "$OUT_DIR/$TARBALL" -C "$STAGE_DIR" .
+          (cd "$OUT_DIR" && sha256sum "$TARBALL" > "${TARBALL}.sha256")
+          rm -rf "$STAGE_DIR"
+
+          echo "tarball_name=$TARBALL" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=release-${DEPLOY_ENV}-${SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.package.outputs.artifact_name }}
+          path: |
+            ${{ runner.temp }}/release/${{ steps.package.outputs.tarball_name }}
+            ${{ runner.temp }}/release/${{ steps.package.outputs.tarball_name }}.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy VPS (${{ inputs.environment }})
+    needs: build
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: ${{ runner.temp }}/release
+
+      - name: Verificar SHA-256 do artefato antes do envio
+        working-directory: ${{ runner.temp }}/release
+        env:
+          TARBALL: ${{ needs.build.outputs.tarball_name }}
+        run: |
+          sha256sum -c "${TARBALL}.sha256"
+
+      - name: Enviar pacote e ativar release na VPS via SSH
+        env:
+          DEPLOY_ENV: ${{ inputs.deploy_env }}
+          SHA: ${{ github.sha }}
+          TARBALL: ${{ needs.build.outputs.tarball_name }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+          SSH_OPTS=(
+            -i ~/.ssh/id_ed25519
+            -o StrictHostKeyChecking=yes
+            -o BatchMode=yes
+            -o ConnectTimeout=20
+          )
+
+          scp "${SSH_OPTS[@]}" -P "$VPS_PORT" \
+            "${RUNNER_TEMP}/release/${TARBALL}" \
+            "${RUNNER_TEMP}/release/${TARBALL}.sha256" \
+            "${VPS_USER}@${VPS_HOST}:/tmp/"
+
+          ssh "${SSH_OPTS[@]}" -p "$VPS_PORT" \
+            "${VPS_USER}@${VPS_HOST}" \
+            "sudo /usr/local/bin/cadastro-deploy ${DEPLOY_ENV} ${SHA} /tmp/${TARBALL}"
+
+      - name: Purge de cache Cloudflare (opcional)
+        env:
+          CF_ZONE_ID: ${{ vars.CF_ZONE_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          if [[ -z "$CF_ZONE_ID" || -z "$CF_API_TOKEN" ]]; then
+            echo "CF_ZONE_ID/CF_API_TOKEN não configurados; pulando purge de cache Cloudflare."
+            exit 0
+          fi
+          response="$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"purge_everything":true}')"
+          jq -e '.success == true' <<< "$response" >/dev/null
+          echo "Cache Cloudflare purgado com sucesso."
+
+  smoke:
+    name: Smoke Test (${{ inputs.environment }})
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ needs.build.outputs.app_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: deploy/smoke.sh
+          persist-credentials: false
+
+      - name: Verificar API, SPA e PWA atrás do Cloudflare Tunnel
+        env:
+          BASE_URL: ${{ needs.build.outputs.app_url }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: bash deploy/smoke.sh "$BASE_URL"
+
+      - name: Publicar resumo do deploy
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          APP_URL: ${{ needs.build.outputs.app_url }}
+          SHA: ${{ github.sha }}
+          TARBALL: ${{ needs.build.outputs.tarball_name }}
+        run: |
+          {
+            echo "### Deploy concluído (${ENVIRONMENT})"
+            echo ""
+            echo "- **URL:** ${APP_URL}"
+            echo "- **Commit:** \`${SHA}\`"
+            echo "- **Artefato:** \`${TARBALL}\`"
+            echo "- **Smoke Test:** aprovado"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,22 @@
+# Copie para /etc/cadastro/cloudflare-tunnel-prod.yml (ou cloudflare-tunnel-staging.yml)
+# com permissao 0640 root:cadastro-api e mantenha o JSON de credenciais do tunel
+# tambem em /etc/cadastro/ (0640 root:cadastro-api).
+#
+# Portas locais da aplicacao (Web + API na mesma origem):
+#   prod    -> http://127.0.0.1:3107
+#   staging -> http://127.0.0.1:3108
+
+tunnel: <CLOUDFLARE_TUNNEL_UUID>
+credentials-file: /etc/cadastro/<CLOUDFLARE_TUNNEL_UUID>.json
+
+ingress:
+  - hostname: <DOMINIO_DA_APLICACAO>
+    service: http://127.0.0.1:3107
+    # Opcional (recomendado em staging com Cloudflare Access):
+    # originRequest:
+    #   access:
+    #     required: true
+    #     teamName: <SEU_TEAM_NAME>
+    #     audTag:
+    #       - <AUD_TAG_DA_APLICACAO_NO_ACCESS>
+  - service: http_status:404

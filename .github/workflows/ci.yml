@@ -4,9 +4,14 @@ on:
   push:
     branches: [main, staging]
   pull_request:
+    branches: [main, staging]
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   web:
@@ -14,37 +19,84 @@ jobs:
     defaults:
       run:
         working-directory: web
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - run: npm run lint
-      - run: npm run build
       - run: npm run typecheck
       - run: npm test
+      - env:
+          VITE_API_URL: /api
+        run: npm run build
 
   api:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: api
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.11.13"
+          python-version: "3.13"
+          working-directory: api
       - run: uv sync --frozen
       - run: uv run ruff check app tests
       - run: uv run pytest --cov=app --cov-report=term-missing
+      - name: Validar inicialização limpa do schema SQLite
+        run: |
+          TMP_DB="$(mktemp /tmp/cadastro-schema-ci.XXXXXX.sqlite)"
+          trap 'rm -f "$TMP_DB" "$TMP_DB-wal" "$TMP_DB-shm"' EXIT
+          CADASTRO_DB="$TMP_DB" CADASTRO_NOAUTH=1 uv run python - <<'PY'
+          import sqlite3
+          from app.config import get_settings
+          from app.db import db_health_check, init_db
+
+          init_db()
+          version = db_health_check()
+          assert version, "schema_version vazio"
+          conn = sqlite3.connect(get_settings().db_path)
+          try:
+              assert conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+              assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+          finally:
+              conn.close()
+          print(f"Schema validado: {version}")
+          PY
+
+  deploy-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validar scripts de deploy e backup (bash -n e shellcheck)
+        run: |
+          bash -n deploy/*.sh
+          shellcheck -S warning deploy/*.sh
+          for script in deploy/cadastro-deploy.sh deploy/cadastro-backup.sh deploy/cadastro-restore-test.sh deploy/smoke.sh; do
+            test -x "$script" || { echo "::error::$script precisa de permissão de execução (+x)."; exit 1; }
+          done
+          for template in deploy/cadastro-tunnel@.service deploy/cloudflare-tunnel.yml.example deploy/rclone-r2.conf.example; do
+            test -f "$template" || { echo "::error::Template ausente: $template"; exit 1; }
+          done
 
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -55,12 +107,3 @@ jobs:
             --mount "type=bind,source=${GITHUB_WORKSPACE},target=/repo,readonly" \
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
             git --redact --no-banner --gitleaks-ignore-path /repo/.gitleaksignore /repo
-
-  staging:
-    if: github.event_name == 'push'
-    needs: [web, api, secrets]
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/deploy-staging.yml
-    secrets: inherit

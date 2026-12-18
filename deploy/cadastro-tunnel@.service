@@ -1,0 +1,22 @@
+[Unit]
+Description=Cadastro Prontuário Social — Cloudflare Tunnel (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cadastro-api
+Group=cadastro-api
+ExecStart=/usr/local/bin/cloudflared tunnel --config /etc/cadastro/cloudflare-tunnel-%i.yml --no-autoupdate run
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadOnlyPaths=/etc/cadastro
+
+[Install]
+WantedBy=multi-user.target
