@@ -18,8 +18,10 @@ case "$ENV_NAME" in
 esac
 
 DEFAULT_ENV_FILE=/etc/cadastro/backup.env
+DEFAULT_RCLONE_CONFIG=/etc/cadastro/rclone-r2.conf
 if [[ "$ENV_NAME" == prod ]]; then
   DEFAULT_ENV_FILE=/etc/cadastro/backup-prod.env
+  DEFAULT_RCLONE_CONFIG=/etc/cadastro/rclone-r2-prod.conf
 fi
 BACKUP_ENV_FILE="${CADASTRO_BACKUP_ENV:-$DEFAULT_ENV_FILE}"
 if [[ -f "$BACKUP_ENV_FILE" ]]; then
@@ -30,8 +32,7 @@ fi
 DB_FILE="${CADASTRO_DB_FILE:-/var/lib/cadastro/$ENV_NAME/cadastro.sqlite}"
 BACKUP_ROOT="${CADASTRO_BACKUP_DIR:-/var/backups/cadastro/$ENV_NAME}"
 AGE_PUBKEY_FILE="${CADASTRO_BACKUP_AGE_PUBKEY_FILE:-/etc/cadastro/backup-age.pub}"
-RCLONE_REMOTE="${CADASTRO_BACKUP_RCLONE_REMOTE:-}"
-export RCLONE_CONFIG="${CADASTRO_BACKUP_RCLONE_CONFIG:-/etc/cadastro/rclone.conf}"
+export RCLONE_CONFIG="${CADASTRO_BACKUP_RCLONE_CONFIG:-$DEFAULT_RCLONE_CONFIG}"
 RESTIC_REPOSITORY="${CADASTRO_BACKUP_RESTIC_REPOSITORY:-}"
 RESTIC_PASSWORD_FILE="${CADASTRO_BACKUP_RESTIC_PASSWORD_FILE:-}"
 LOCAL_KEEP="${CADASTRO_BACKUP_LOCAL_KEEP:-28}"
@@ -115,31 +116,22 @@ for old_file in "${OLD_LOCAL[@]}"; do
   rm -f "$old_file"
 done
 
-# O Restic recebe o SQLite bruto para deduplicar antes de comprimir e criptografar.
+# O Restic recebe o SQLite bruto para deduplicar antes de comprimir e criptografar no Cloudflare R2.
 if [[ "$ENV_NAME" == prod || -n "$RESTIC_REPOSITORY" ]]; then
   if ! command -v restic >/dev/null 2>&1 || ! command -v rclone >/dev/null 2>&1; then
-    echo "ERRO: backup offsite exige os binarios 'restic' e 'rclone' instalados." >&2
+    echo "ERRO: backup offsite no Cloudflare R2 exige os binarios 'restic' e 'rclone' instalados." >&2
     exit 1
   fi
   if [[ "$RESTIC_REPOSITORY" != rclone:?*:?* || ! -s "$RESTIC_PASSWORD_FILE" || ! -r "$RCLONE_CONFIG" ]]; then
-    echo "ERRO: configure o repositorio Restic via rclone, o arquivo de senha e o rclone.conf em $BACKUP_ENV_FILE." >&2
+    echo "ERRO: configure o repositorio Restic no Cloudflare R2 (rclone:r2:<bucket>/...), o arquivo de senha e o rclone-r2 em $BACKUP_ENV_FILE." >&2
     exit 1
   fi
   if [[ -n "${CACHE_DIRECTORY:-}" ]]; then
     export RESTIC_CACHE_DIR="$CACHE_DIRECTORY"
   fi
-  echo "==> Enviando snapshot SQLite ao Restic (append-only)"
+  echo "==> Enviando snapshot SQLite ao Restic no Cloudflare R2 (append-only)"
   restic -r "$RESTIC_REPOSITORY" --password-file "$RESTIC_PASSWORD_FILE" \
     -o rclone.args="serve restic --stdio --append-only" \
     backup --stdin --stdin-filename cadastro.sqlite --tag "cadastro-$ENV_NAME" < "$RAW_SNAPSHOT"
-  echo "==> Envio Restic concluido"
-elif [[ -n "$RCLONE_REMOTE" ]]; then
-  if ! command -v rclone >/dev/null 2>&1; then
-    echo "ERRO: CADASTRO_BACKUP_RCLONE_REMOTE definido, mas 'rclone' nao esta instalado." >&2
-    exit 1
-  fi
-  REMOTE_DEST="${RCLONE_REMOTE%/}/$ENV_NAME"
-  echo "==> Enviando backup criptografado para $REMOTE_DEST"
-  rclone copy --config "$RCLONE_CONFIG" "$BACKUP_ROOT/$FINAL_NAME" "$REMOTE_DEST/"
-  echo "==> Envio offsite concluido"
+  echo "==> Envio Restic para Cloudflare R2 concluido"
 fi

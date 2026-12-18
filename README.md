@@ -27,7 +27,7 @@ VPS (Cloudflare Tunnel / Caddy TLS → smas.enzostana.space)
        ├── /api/*                            (/health, /auth/*, /orgs, /requests, /requests/export, /admin/*)
        ├── SQLite inicial e revisões em db/schema.sql + views read-only
        ├── Worker e-mail (request_completion_mail → Apps Script HTTPS ou SMTP)
-       └── Backup SQLite (cópias locais e, em produção, Restic no GDados)
+       └── Backup SQLite (cópias locais e, em produção, Restic no Cloudflare R2)
 ```
 
 - **Zero segredos ou tokens estáticos no frontend:** o bundle contém apenas `VITE_API_URL=/api` e o

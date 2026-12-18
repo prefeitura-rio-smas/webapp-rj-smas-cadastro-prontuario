@@ -6,8 +6,6 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/cadastro-backup %i
-StateDirectory=cadastro-backup/%i
-StateDirectoryMode=0700
 CacheDirectory=cadastro-backup/%i
 CacheDirectoryMode=0700
 NoNewPrivileges=true
