@@ -109,11 +109,19 @@ class _RateLimitMiddleware:
         client = scope.get("client")
         peer = client[0] if client else "unknown"
         if peer in _TRUSTED_PROXIES:
+            forwarded_for = ""
             for key, value in scope.get("headers", ()):
-                if key.lower() == b"x-forwarded-for":
-                    parts = [item.strip() for item in value.decode("latin-1").split(",") if item.strip()]
-                    if parts:
-                        return parts[-1]
+                header = key.lower()
+                if header == b"cf-connecting-ip":
+                    cf_ip = value.decode("latin-1").strip()
+                    if cf_ip:
+                        return cf_ip
+                elif header == b"x-forwarded-for":
+                    forwarded_for = value.decode("latin-1")
+            if forwarded_for:
+                parts = [item.strip() for item in forwarded_for.split(",") if item.strip()]
+                if parts:
+                    return parts[-1]
         return peer
 
     def _check_bucket(self, key: tuple[str, str], limit: int, now: float) -> int | None:

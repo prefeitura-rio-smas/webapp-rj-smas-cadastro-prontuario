@@ -1,117 +1,21 @@
-name: Deploy production
+name: Deploy Production
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-
-defaults:
-  run:
-    shell: bash
 
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
 jobs:
-  qualify:
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-    steps:
-      - name: Confirmar CI e smoke de staging para o commit da main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
-            echo "::error::Produção só pode ser publicada a partir da main."
-            exit 1
-          fi
-          runs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f branch=main -f event=push -f head_sha="$GITHUB_SHA" -f status=completed -f per_page=1)
-          run_id=$(jq -er '.workflow_runs[0].id' <<< "$runs") || {
-            echo "::error::CI concluído não encontrado para $GITHUB_SHA."
-            exit 1
-          }
-          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs")
-          jq -e '(.jobs | map(select(.conclusion == "success") | .name)) as $passed |
-            (["web", "api", "secrets"] - $passed) == []' <<< "$jobs" || {
-            echo "::error::O commit $GITHUB_SHA precisa passar nos três jobs de CI."
-            exit 1
-          }
-          if jq -e 'any(.jobs[]; .name == "staging / smoke" and .conclusion == "success")' <<< "$jobs"; then
-            exit 0
-          fi
-          runs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-staging.yml/runs" \
-            -f branch=main -f event=workflow_dispatch -f head_sha="$GITHUB_SHA" -f status=success -f per_page=1)
-          run_id=$(jq -er '.workflow_runs[0].id' <<< "$runs") || {
-            echo "::error::Smoke de staging bem-sucedido não encontrado para $GITHUB_SHA."
-            exit 1
-          }
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" |
-            jq -e 'any(.jobs[]; .name == "smoke" and .conclusion == "success")'
-
-  preflight:
-    needs: qualify
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - name: Validar configuração de produção
-        env:
-          PROD_URL: ${{ vars.PROD_URL }}
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_PORT: ${{ secrets.VPS_PORT }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-        run: |
-          missing=0
-          for name in PROD_URL VPS_HOST VPS_PORT VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Configuração de produção ausente: $name"
-              missing=1
-            fi
-          done
-          exit "$missing"
-
-  deploy:
-    needs: preflight
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - name: Deploy Web + API na VPS via SSH
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_PORT: ${{ secrets.VPS_PORT }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
-          chmod 644 ~/.ssh/known_hosts
-          ssh -i ~/.ssh/id_ed25519 \
-            -p "$VPS_PORT" \
-            -o StrictHostKeyChecking=yes \
-            -o BatchMode=yes \
-            -o ConnectTimeout=20 \
-            "$VPS_USER@$VPS_HOST" \
-            "sudo /usr/local/bin/cadastro-deploy prod ${{ github.sha }}"
-
-  smoke:
-    needs: deploy
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: deploy/smoke.sh
-          persist-credentials: false
-      - name: Verificar API, links de cadastro/painel e arquivos PWA
-        env:
-          BASE_URL: ${{ vars.PROD_URL }}
-        run: bash deploy/smoke.sh "$BASE_URL"
+  production:
+    uses: ./.github/workflows/_deploy-vps.yml
+    with:
+      environment: production
+      deploy_env: prod
+    secrets: inherit

@@ -10,11 +10,11 @@ npm run dev
 npm run lint && npm run typecheck && npm run build && npm test
 ```
 
-## Hospedagem 100% VPS
+## Hospedagem 100% VPS + Cloudflare Tunnel
 
-O build único (`npm run build`, saída em `dist/`) é compilado no deploy da VPS com
-`VITE_API_URL=/api` e servido pelo próprio FastAPI (`CADASTRO_WEB_DIST`), expondo todas as rotas no
-mesmo domínio (ex.: `https://smas.enzostana.space`):
+O build único (`npm run build`, saída em `dist/`) é compilado no GitHub Actions com
+`VITE_API_URL=/api`, empacotado com a API e servido na VPS pelo próprio FastAPI (`CADASTRO_WEB_DIST`)
+atrás do Cloudflare Tunnel, expondo todas as rotas na mesma origem:
 
 - **Cadastro:** `/cadastro` (e acompanhamento em `/minhas-solicitacoes`)
 - **Painel:** `/painel` (ou `/`, com `/admin/*`)
